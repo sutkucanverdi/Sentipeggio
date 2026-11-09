@@ -1,0 +1,108 @@
+"""Application settings, loaded from the environment or a local .env file."""
+
+from decimal import Decimal
+from enum import StrEnum
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from app.core.constants import DEFAULT_EXCHANGE_FEE_RATE
+
+BACKEND_ROOT = Path(__file__).resolve().parents[2]
+_RELATIVE_SQLITE = "sqlite+aiosqlite:///./"
+
+
+class ExecutionMode(StrEnum):
+    """Where orders may go. This build has no live mode by design."""
+
+    MOCK = "mock"
+    TESTNET = "testnet"
+
+
+class ConfirmationMode(StrEnum):
+    # The price must move in the signal's direction; net flow must not contradict it.
+    PRICE_REQUIRED = "price_required"
+    # Either a directional price move or directional net flow is enough.
+    PRICE_OR_FLOW = "price_or_flow"
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=BACKEND_ROOT / ".env", extra="ignore")
+
+    app_name: str = "ChainPulse AI"
+    environment: str = "development"
+    log_level: str = "INFO"
+
+    database_url: str = "sqlite+aiosqlite:///./chainpulse.db"
+    redis_url: str = "redis://localhost:6379/0"
+
+    # base64 of 32 random bytes. No default on purpose: the app must not start with a
+    # key that is known to anyone reading the source.
+    master_encryption_key: str
+    # Comma separated retired keys, kept only so older ciphertexts stay readable.
+    master_encryption_keys_old: str = ""
+
+    jwt_secret: str = Field(min_length=32)
+    jwt_ttl_minutes: int = 60 * 12
+
+    execution_mode: ExecutionMode = ExecutionMode.MOCK
+    # Binance testnet and Gate expose no key-permission endpoint, so such keys are refused.
+    # This opens an exception for development and is honoured only on a proven sandbox client.
+    allow_unverified_permissions_on_sandbox: bool = False
+    exchange_fee_rate: Decimal = Field(default=DEFAULT_EXCHANGE_FEE_RATE, ge=0, le=Decimal("0.01"))
+
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-2.5-flash"
+    gemini_embedding_model: str = "gemini-embedding-001"
+    embedding_dim: int = 768
+
+    confirmation_mode: ConfirmationMode = ConfirmationMode.PRICE_REQUIRED
+    market_data_max_age_seconds: int = 120
+    signal_ttl_minutes: int = 90
+
+    evm_rpc_url: str = ""
+    evm_chain_id: int = 421614
+    evm_router_address: str = ""
+
+    coingecko_base_url: str = "https://api.coingecko.com/api/v3"
+    # DefiLlama serves emission schedules on its paid API only.
+    defillama_base_url: str = "https://pro-api.llama.fi"
+    defillama_api_key: str = ""
+    snapshot_graphql_url: str = "https://hub.snapshot.org/graphql"
+
+    telegram_bot_token: str = ""
+
+    # True runs the signal and position loops inside the API process. Turn it off when
+    # Celery workers are deployed.
+    run_inline_worker: bool = True
+    worker_interval_seconds: int = 15
+
+    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    rate_limit_per_minute: int = 240
+
+    @field_validator("database_url")
+    @classmethod
+    def _anchor_sqlite_path(cls, value: str) -> str:
+        """A relative path would point to a different database per working directory."""
+        if value.startswith(_RELATIVE_SQLITE):
+            relative = value.removeprefix(_RELATIVE_SQLITE)
+            return f"sqlite+aiosqlite:///{(BACKEND_ROOT / relative).as_posix()}"
+        return value
+
+    @field_validator("execution_mode", mode="before")
+    @classmethod
+    def _refuse_live(cls, value: object) -> object:
+        if isinstance(value, str) and value.lower() in {"live", "mainnet", "production"}:
+            raise ValueError("live execution is not available in this build")
+        return value
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()  # type: ignore[call-arg]

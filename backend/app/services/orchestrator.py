@@ -1,0 +1,821 @@
+"""Connects confirmed signals to user accounts, and manages what is already open."""
+
+import logging
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from decimal import Decimal
+from typing import Any
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from web3.exceptions import Web3Exception
+
+from app.core.config import ExecutionMode, Settings
+from app.core.constants import MIN_CONFIRMATION_MOVE
+from app.core.crypto import SecretCipher
+from app.db.base import utcnow
+from app.dex.abi import ERC20_ABI
+from app.dex.executor import DexExecutor, GasTooHighError, SwapError, SwapRequest
+from app.dex.wallet import WalletSigner, checksum
+from app.intelligence.market_data import MarketDataProvider
+from app.models import (
+    AuditLog,
+    DexWalletConfig,
+    Position,
+    RiskProfile,
+    SignalEvent,
+    Token,
+    TradeOrder,
+    UserExchangeKey,
+)
+from app.models.enums import (
+    Exchange,
+    OrderRole,
+    OrderSide,
+    OrderStatus,
+    OrderType,
+    PositionStatus,
+    SignalDirection,
+    SignalStatus,
+    VenueType,
+)
+from app.services.notifications import Notifier
+from app.trading.cex_executor import (
+    CexExecutor,
+    EntryRequest,
+    ExchangeCredentials,
+    ExecutionResult,
+    ExecutionStatus,
+    client_order_id,
+    create_exchange_client,
+)
+from app.trading.risk import (
+    PortfolioState,
+    RiskLimits,
+    RiskViolation,
+    assert_can_open,
+    breakeven_stop,
+    build_bracket,
+    is_stop_hit,
+    leverage_for_score,
+    pnl_usd,
+    trade_fee_usd,
+    update_trailing_stop,
+)
+
+logger = logging.getLogger(__name__)
+
+# Below this, moving the exchange stop is not worth an API call.
+_MIN_STOP_MOVE = Decimal("0.0025")
+
+Web3Factory = Callable[[DexWalletConfig], Awaitable[Any]]
+ClientFactory = Callable[[Exchange, ExchangeCredentials, ExecutionMode], Any]
+
+
+def key_context(user_id: str, exchange: str, field: str) -> str:
+    return f"exchange-key:{user_id}:{exchange}:{field}"
+
+
+def seal_credentials(
+    cipher: SecretCipher, user_id: str, exchange: Exchange, credentials: ExchangeCredentials
+) -> dict[str, str | None]:
+    def seal(field: str, value: str | None) -> str | None:
+        return None if value is None else cipher.encrypt(
+            value, key_context(user_id, exchange.value, field)
+        )
+
+    return {
+        "api_key_enc": seal("key", credentials.api_key),
+        "api_secret_enc": seal("secret", credentials.api_secret),
+        "passphrase_enc": seal("passphrase", credentials.passphrase),
+    }
+
+
+def open_credentials(cipher: SecretCipher, key: UserExchangeKey) -> ExchangeCredentials:
+    def unseal(field: str, sealed: str | None) -> str | None:
+        return None if sealed is None else cipher.decrypt(
+            sealed, key_context(key.user_id, key.exchange.value, field)
+        )
+
+    return ExchangeCredentials(
+        api_key=unseal("key", key.api_key_enc) or "",
+        api_secret=unseal("secret", key.api_secret_enc) or "",
+        passphrase=unseal("passphrase", key.passphrase_enc),
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class DispatchOutcome:
+    user_id: str
+    status: str
+    reason: str = ""
+    position_id: str | None = None
+
+
+def _order_status(status: str | None) -> OrderStatus:
+    return {
+        "open": OrderStatus.OPEN,
+        "closed": OrderStatus.FILLED,
+        "canceled": OrderStatus.CANCELED,
+        "cancelled": OrderStatus.CANCELED,
+        "rejected": OrderStatus.REJECTED,
+        "expired": OrderStatus.CANCELED,
+    }.get(status or "", OrderStatus.PENDING)
+
+
+class ExecutionOrchestrator:
+    def __init__(
+        self,
+        session: AsyncSession,
+        settings: Settings,
+        cipher: SecretCipher,
+        notifier: Notifier | None = None,
+        client_factory: ClientFactory = create_exchange_client,
+        web3_factory: Web3Factory | None = None,
+        market: MarketDataProvider | None = None,
+    ) -> None:
+        self.session = session
+        self.settings = settings
+        self.cipher = cipher
+        self.notifier = notifier
+        self.client_factory = client_factory
+        self.web3_factory = web3_factory
+        self.market = market
+
+    # Entry --------------------------------------------------------------------------
+    async def dispatch(self, signal: SignalEvent) -> list[DispatchOutcome]:
+        """Open positions for every eligible user. One user's failure stays theirs."""
+        # Checked again here so that no other caller can bypass the hybrid rule.
+        if signal.status is not SignalStatus.CONFIRMED:
+            raise RiskViolation("unconfirmed_signal", "only confirmed signals can be executed")
+        if signal.price_move is None or signal.price_move < MIN_CONFIRMATION_MOVE:
+            raise RiskViolation("unconfirmed_signal", "signal lacks the 2% market confirmation")
+
+        user_ids = await self.session.scalars(
+            select(RiskProfile.user_id).where(
+                RiskProfile.auto_trade_enabled.is_(True),
+                RiskProfile.kill_switch_active.is_(False),
+            )
+        )
+        outcomes: list[DispatchOutcome] = []
+        for user_id in user_ids.all():
+            try:
+                profile = await self.session.get(RiskProfile, user_id)
+                outcome = await self._execute_for_user(signal, profile)
+            except Exception:
+                logger.exception("dispatch failed for user %s", user_id)
+                # A rollback expires every loaded object, the signal included.
+                await self.session.rollback()
+                await self.session.refresh(signal)
+                outcome = DispatchOutcome(user_id, "error", "internal error")
+            outcomes.append(outcome)
+
+        if any(outcome.position_id for outcome in outcomes):
+            signal.status = SignalStatus.EXECUTED
+        await self.session.commit()
+        return outcomes
+
+    async def _execute_for_user(
+        self, signal: SignalEvent, profile: RiskProfile
+    ) -> DispatchOutcome:
+        user_id = profile.user_id
+        if signal.composite_score < profile.min_signal_score:
+            return DispatchOutcome(user_id, "skipped", "score below user threshold")
+
+        token = signal.token
+        key = await self._active_key(user_id) if token.cex_symbol else None
+        if key is not None:
+            return await self._execute_cex(signal, profile, token, key)
+
+        wallet = await self._active_wallet(user_id)
+        if (
+            wallet is not None
+            and signal.direction is SignalDirection.LONG
+            and token.dex_pair_address
+            and token.contract_address
+            and token.dex_quote_address
+            and self.web3_factory is not None
+        ):
+            return await self._execute_dex(signal, profile, token, wallet)
+        return DispatchOutcome(user_id, "skipped", "no usable venue")
+
+    async def _portfolio(
+        self, profile: RiskProfile, symbol: str, equity: Decimal
+    ) -> PortfolioState:
+        user_id = profile.user_id
+        open_count = await self.session.scalar(
+            select(func.count()).select_from(Position).where(
+                Position.user_id == user_id, Position.status == PositionStatus.OPEN
+            )
+        )
+        same_symbol = await self.session.scalar(
+            select(func.count()).select_from(Position).where(
+                Position.user_id == user_id,
+                Position.status == PositionStatus.OPEN,
+                Position.symbol == symbol,
+            )
+        )
+        start_of_day = utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+        closed_today = await self.session.execute(
+            select(Position.realized_pnl_usd).where(
+                Position.user_id == user_id,
+                Position.status == PositionStatus.CLOSED,
+                Position.closed_at >= start_of_day,
+            )
+        )
+        return PortfolioState(
+            equity=equity,
+            realized_pnl_today=sum(closed_today.scalars().all(), Decimal(0)),
+            open_positions=open_count or 0,
+            has_position_on_symbol=bool(same_symbol),
+            kill_switch_active=profile.kill_switch_active,
+            auto_trade_enabled=profile.auto_trade_enabled,
+        )
+
+    async def _already_processed(self, client_id: str) -> bool:
+        return (
+            await self.session.scalar(
+                select(TradeOrder.id).where(TradeOrder.client_order_id == client_id)
+            )
+        ) is not None
+
+    def _executor(self, key: UserExchangeKey) -> CexExecutor:
+        client = self.client_factory(
+            key.exchange, open_credentials(self.cipher, key), self.settings.execution_mode
+        )
+        return CexExecutor(client, key.exchange)
+
+    async def _execute_cex(
+        self, signal: SignalEvent, profile: RiskProfile, token: Token, key: UserExchangeKey
+    ) -> DispatchOutcome:
+        user_id = profile.user_id
+        symbol = token.cex_symbol or ""
+        idempotency = f"{signal.id}:{user_id}"
+        if await self._already_processed(client_order_id(idempotency, OrderRole.ENTRY.value)):
+            return DispatchOutcome(user_id, "duplicate", "already processed")
+
+        limits = RiskLimits.from_profile(profile)
+        executor = self._executor(key)
+        try:
+            equity = await executor.fetch_equity()
+            try:
+                assert_can_open(await self._portfolio(profile, symbol, equity), limits)
+            except RiskViolation as exc:
+                self._audit(user_id, "trade_blocked", {"signal": signal.id, "code": exc.code})
+                await self.session.commit()
+                return DispatchOutcome(user_id, "blocked", exc.code)
+
+            result = await executor.open_position(
+                EntryRequest(
+                    symbol=symbol,
+                    direction=signal.direction,
+                    leverage=leverage_for_score(signal.composite_score, limits.max_leverage),
+                    limits=limits,
+                    idempotency_key=idempotency,
+                )
+            )
+        finally:
+            await executor.close()
+        return await self._record_cex(signal, profile, key, symbol, result, limits)
+
+    async def _record_cex(
+        self,
+        signal: SignalEvent,
+        profile: RiskProfile,
+        key: UserExchangeKey,
+        symbol: str,
+        result: ExecutionResult,
+        limits: RiskLimits,
+    ) -> DispatchOutcome:
+        user_id = profile.user_id
+        position: Position | None = None
+        if result.status is ExecutionStatus.FILLED and result.bracket and result.size:
+            filled, average = result.filled_base, result.average_price or Decimal(0)
+            position = Position(
+                user_id=user_id,
+                signal_id=signal.id,
+                venue_type=VenueType.CEX,
+                venue=key.exchange.value,
+                credential_id=key.id,
+                symbol=symbol,
+                direction=signal.direction,
+                entry_price=average,
+                amount=filled,
+                remaining_amount=filled,
+                leverage=result.size.leverage,
+                margin_usd=filled * average / result.size.leverage,
+                stop_price=result.bracket.stop_price,
+                watermark_price=average,
+                trailing_stop_pct=limits.trailing_stop_pct,
+                tp1_price=result.bracket.take_profits[0].price,
+                tp2_price=result.bracket.take_profits[1].price,
+                tp1_amount=result.bracket.take_profits[0].amount,
+                opened_at=utcnow(),
+            )
+            self.session.add(position)
+            await self.session.flush()
+
+        parent_id: str | None = None
+        for placed in result.orders:
+            order = TradeOrder(
+                client_order_id=placed.client_order_id,
+                user_id=user_id,
+                signal_id=signal.id,
+                position_id=position.id if position else None,
+                parent_order_id=parent_id,
+                venue_type=VenueType.CEX,
+                venue=key.exchange.value,
+                execution_mode=self.settings.execution_mode.value,
+                symbol=symbol,
+                side=OrderSide(placed.side),
+                role=placed.role,
+                order_type=OrderType(placed.order_type),
+                status=_order_status(placed.status),
+                amount=placed.amount,
+                price=placed.price,
+                trigger_price=placed.trigger_price,
+                filled_amount=placed.filled,
+                avg_fill_price=placed.average,
+                external_order_id=placed.external_id,
+                error=None if position else result.reason[:500],
+            )
+            self.session.add(order)
+            await self.session.flush()
+            parent_id = parent_id or order.id
+
+        self._audit(
+            user_id,
+            "trade_" + result.status.value,
+            {"signal": signal.id, "symbol": symbol, "reason": result.reason},
+        )
+        if result.status is ExecutionStatus.MANUAL_INTERVENTION:
+            # New entries stop until a human has dealt with the unprotected position.
+            profile.kill_switch_active = True
+            profile.kill_switch_at = utcnow()
+        await self.session.commit()
+
+        if result.status is ExecutionStatus.FILLED:
+            await self._alert(user_id, "position_opened", f"{signal.direction.value} {symbol}")
+        elif result.status in (ExecutionStatus.FLATTENED, ExecutionStatus.MANUAL_INTERVENTION):
+            await self._alert(
+                user_id, f"execution_{result.status.value}", f"{symbol}: {result.reason}"
+            )
+        return DispatchOutcome(
+            user_id, result.status.value, result.reason, position.id if position else None
+        )
+
+    async def _execute_dex(
+        self,
+        signal: SignalEvent,
+        profile: RiskProfile,
+        token: Token,
+        wallet: DexWalletConfig,
+    ) -> DispatchOutcome:
+        """Spot buy through the router. DEX positions are long-only, with software exits."""
+        user_id = profile.user_id
+        symbol = f"{token.symbol}/DEX"
+        entry_id = client_order_id(f"{signal.id}:{user_id}", "dex-entry")
+        if await self._already_processed(entry_id):
+            return DispatchOutcome(user_id, "duplicate", "already processed")
+
+        limits = RiskLimits.from_profile(profile)
+        w3 = await self.web3_factory(wallet)  # type: ignore[misc]
+        signer = WalletSigner.from_sealed(
+            self.cipher, user_id, wallet.address, wallet.private_key_enc
+        )
+        quote = w3.eth.contract(address=checksum(token.dex_quote_address), abi=ERC20_ABI)
+        decimals = await quote.functions.decimals().call()
+        balance = await quote.functions.balanceOf(signer.address).call()
+        equity = Decimal(balance) / 10**decimals
+
+        try:
+            assert_can_open(await self._portfolio(profile, symbol, equity), limits)
+            amount_in = int(Decimal(balance) * limits.max_capital_per_trade)
+            swap = await DexExecutor(w3, signer, wallet.router_address).swap(
+                SwapRequest(
+                    token_in=token.dex_quote_address or "",
+                    token_out=token.contract_address or "",
+                    pair=token.dex_pair_address or "",
+                    amount_in=amount_in,
+                    limits=limits,
+                    max_slippage_bps=wallet.max_slippage_bps,
+                    max_gas_gwei=wallet.max_gas_gwei,
+                )
+            )
+        except RiskViolation as exc:
+            self._audit(user_id, "trade_blocked", {"signal": signal.id, "code": exc.code})
+            await self.session.commit()
+            return DispatchOutcome(user_id, "blocked", exc.code)
+        except (SwapError, GasTooHighError, Web3Exception) as exc:
+            code = getattr(exc, "code", type(exc).__name__)
+            self._audit(user_id, "swap_failed", {"signal": signal.id, "code": code})
+            await self.session.commit()
+            return DispatchOutcome(user_id, "failed", str(code))
+
+        token_contract = w3.eth.contract(address=checksum(token.contract_address), abi=ERC20_ABI)
+        token_decimals = await token_contract.functions.decimals().call()
+        spent = Decimal(swap.amount_in) / 10**decimals
+        received = Decimal(swap.amount_out) / 10**token_decimals
+        entry_price = spent / received
+        bracket = build_bracket(SignalDirection.LONG, entry_price, received, limits)
+
+        position = Position(
+            user_id=user_id,
+            signal_id=signal.id,
+            venue_type=VenueType.DEX,
+            venue=str(wallet.chain_id),
+            credential_id=wallet.id,
+            symbol=symbol,
+            direction=SignalDirection.LONG,
+            entry_price=entry_price,
+            amount=received,
+            remaining_amount=received,
+            leverage=1,
+            margin_usd=spent,
+            stop_price=bracket.stop_price,
+            watermark_price=entry_price,
+            trailing_stop_pct=limits.trailing_stop_pct,
+            tp1_price=bracket.take_profits[0].price,
+            tp2_price=bracket.take_profits[1].price,
+            tp1_amount=bracket.take_profits[0].amount,
+            opened_at=utcnow(),
+        )
+        self.session.add(position)
+        await self.session.flush()
+        self.session.add(
+            TradeOrder(
+                client_order_id=entry_id,
+                user_id=user_id,
+                signal_id=signal.id,
+                position_id=position.id,
+                venue_type=VenueType.DEX,
+                venue=str(wallet.chain_id),
+                execution_mode=self.settings.execution_mode.value,
+                symbol=symbol,
+                side=OrderSide.BUY,
+                role=OrderRole.ENTRY,
+                order_type=OrderType.SWAP,
+                status=OrderStatus.FILLED,
+                amount=spent,
+                filled_amount=received,
+                avg_fill_price=entry_price,
+                tx_hash=swap.tx_hash,
+            )
+        )
+        self._audit(user_id, "trade_filled", {"signal": signal.id, "symbol": symbol})
+        await self.session.commit()
+        await self._alert(user_id, "position_opened", f"long {symbol}")
+        return DispatchOutcome(user_id, "filled", "", position.id)
+
+    # Open positions ------------------------------------------------------------------
+    async def manage_open_positions(self) -> int:
+        position_ids = await self.session.scalars(
+            select(Position.id).where(Position.status == PositionStatus.OPEN)
+        )
+        managed = 0
+        for position_id in position_ids.all():
+            try:
+                position = await self.session.get(Position, position_id)
+                if position.venue_type is VenueType.CEX:
+                    await self._manage_cex(position)
+                else:
+                    await self._manage_dex(position)
+                await self.session.commit()
+                managed += 1
+            except Exception:
+                logger.exception("could not manage position %s", position_id)
+                await self.session.rollback()
+        return managed
+
+    async def _manage_cex(self, position: Position) -> None:
+        key = await self.session.get(UserExchangeKey, position.credential_id)
+        if key is None or not key.is_active:
+            return
+        executor = self._executor(key)
+        try:
+            contract_size = await executor.contract_size(position.symbol)
+            rows = await self.session.execute(
+                select(TradeOrder).where(
+                    TradeOrder.position_id == position.id,
+                    TradeOrder.status == OrderStatus.OPEN,
+                )
+            )
+            open_orders = list(rows.scalars().all())
+            for order in open_orders:
+                remote = await executor.fetch_bracket_order(
+                    order.external_order_id, position.symbol
+                )
+                status = _order_status(remote.get("status"))
+                if status is OrderStatus.OPEN:
+                    continue
+                order.status = status
+                order.filled_amount = Decimal(str(remote.get("filled") or 0))
+                average = remote.get("average")
+                order.avg_fill_price = None if average is None else Decimal(str(average))
+
+            filled = [
+                o for o in open_orders
+                if o.status is OrderStatus.FILLED and o.avg_fill_price is not None
+            ]
+            for order in sorted(filled, key=lambda o: o.role is OrderRole.STOP_LOSS):
+                amount = order.filled_amount * contract_size
+                self._realize_cex(position, order.avg_fill_price, amount)
+                position.remaining_amount = max(position.remaining_amount - amount, Decimal(0))
+                if order.role is OrderRole.TAKE_PROFIT:
+                    position.tp1_filled = True
+
+            still_open = [o for o in open_orders if o.status is OrderStatus.OPEN]
+            stop_filled = any(o.role is OrderRole.STOP_LOSS for o in filled)
+            if stop_filled or position.remaining_amount <= 0:
+                for order in still_open:
+                    await executor.cancel_quietly(order.external_order_id, position.symbol)
+                    order.status = OrderStatus.CANCELED
+                self._close(position, "stop_loss" if stop_filled else "take_profit")
+                await self.session.flush()
+                await self._alert(
+                    position.user_id,
+                    "position_closed",
+                    f"{position.symbol}: {position.close_reason}, "
+                    f"PnL {position.realized_pnl_usd:.2f} USD",
+                )
+                return
+
+            stop_order = next((o for o in still_open if o.role is OrderRole.STOP_LOSS), None)
+            if stop_order is None:
+                logger.error("position %s has no working stop", position.id)
+                return
+
+            last = await executor.fetch_last_price(position.symbol)
+            target = await self._next_stop(position, last, took_profit=bool(filled))
+            remaining_contracts = position.remaining_amount / contract_size
+            resize = bool(filled)
+            if target == position.stop_price and not resize:
+                return
+            new_id = await executor.replace_stop(
+                position.symbol,
+                position.direction,
+                remaining_contracts,
+                stop_order.external_order_id,
+                target,
+                f"{position.id}:{len(open_orders)}:{position.remaining_amount}",
+            )
+            stop_order.status = OrderStatus.CANCELED
+            position.stop_price = target
+            self.session.add(
+                TradeOrder(
+                    client_order_id=client_order_id(f"{position.id}:{new_id}", "stop"),
+                    user_id=position.user_id,
+                    signal_id=position.signal_id,
+                    position_id=position.id,
+                    venue_type=VenueType.CEX,
+                    venue=position.venue,
+                    execution_mode=self.settings.execution_mode.value,
+                    symbol=position.symbol,
+                    side=stop_order.side,
+                    role=OrderRole.STOP_LOSS,
+                    order_type=OrderType.MARKET,
+                    status=OrderStatus.OPEN,
+                    amount=remaining_contracts,
+                    trigger_price=target,
+                    external_order_id=new_id,
+                )
+            )
+        finally:
+            await executor.close()
+
+    async def _next_stop(self, position: Position, last: Decimal, took_profit: bool) -> Decimal:
+        stop = position.stop_price
+        if took_profit:
+            stop = breakeven_stop(position.direction, position.entry_price, stop)
+        update = update_trailing_stop(
+            position.direction,
+            position.watermark_price,
+            stop,
+            last,
+            position.trailing_stop_pct,
+        )
+        position.watermark_price = update.watermark
+        if took_profit:
+            return update.stop_price
+        change = abs(update.stop_price - position.stop_price) / position.stop_price
+        return update.stop_price if change >= _MIN_STOP_MOVE else position.stop_price
+
+    async def _manage_dex(self, position: Position) -> None:
+        """DEXes have no resting orders, so stops and targets are enforced here."""
+        wallet = await self.session.get(DexWalletConfig, position.credential_id)
+        if wallet is None or not wallet.is_active or self.web3_factory is None:
+            return
+        token = await self.session.scalar(
+            select(Token).where(Token.symbol == position.symbol.split("/")[0]).limit(1)
+        )
+        if token is None:
+            return
+        price = (await self.market.snapshot(token)).price
+
+        update = update_trailing_stop(
+            position.direction,
+            position.watermark_price,
+            position.stop_price,
+            price,
+            position.trailing_stop_pct,
+        )
+        position.watermark_price, position.stop_price = update.watermark, update.stop_price
+
+        if is_stop_hit(position.direction, price, position.stop_price):
+            await self._swap_out(position, wallet, token, position.remaining_amount, price)
+            self._close(position, "stop_loss")
+        elif position.tp2_price and price >= position.tp2_price:
+            await self._swap_out(position, wallet, token, position.remaining_amount, price)
+            self._close(position, "take_profit")
+        elif position.tp1_price and price >= position.tp1_price and not position.tp1_filled:
+            await self._swap_out(position, wallet, token, position.tp1_amount or Decimal(0), price)
+            position.tp1_filled = True
+            position.stop_price = breakeven_stop(
+                position.direction, position.entry_price, position.stop_price
+            )
+
+    async def _swap_out(
+        self,
+        position: Position,
+        wallet: DexWalletConfig,
+        token: Token,
+        amount: Decimal,
+        price: Decimal,
+    ) -> None:
+        w3 = await self.web3_factory(wallet)  # type: ignore[misc]
+        signer = WalletSigner.from_sealed(
+            self.cipher, position.user_id, wallet.address, wallet.private_key_enc
+        )
+        contract = w3.eth.contract(address=checksum(token.contract_address), abi=ERC20_ABI)
+        decimals = await contract.functions.decimals().call()
+        profile = await self.session.get(RiskProfile, position.user_id)
+        swap = await DexExecutor(w3, signer, wallet.router_address).swap(
+            SwapRequest(
+                token_in=token.contract_address or "",
+                token_out=token.dex_quote_address or "",
+                pair=token.dex_pair_address or "",
+                amount_in=int(amount * 10**decimals),
+                limits=RiskLimits.from_profile(profile),
+                max_slippage_bps=wallet.max_slippage_bps,
+                max_gas_gwei=wallet.max_gas_gwei,
+            )
+        )
+        position.realized_pnl_usd += pnl_usd(
+            position.direction, position.entry_price, price, amount
+        )
+        position.remaining_amount -= amount
+        self.session.add(
+            TradeOrder(
+                client_order_id=client_order_id(f"{position.id}:{swap.tx_hash}", "dex-exit"),
+                user_id=position.user_id,
+                signal_id=position.signal_id,
+                position_id=position.id,
+                venue_type=VenueType.DEX,
+                venue=position.venue,
+                execution_mode=self.settings.execution_mode.value,
+                symbol=position.symbol,
+                side=OrderSide.SELL,
+                role=OrderRole.CLOSE,
+                order_type=OrderType.SWAP,
+                status=OrderStatus.FILLED,
+                amount=amount,
+                filled_amount=amount,
+                avg_fill_price=price,
+                tx_hash=swap.tx_hash,
+            )
+        )
+
+    # Kill switch ---------------------------------------------------------------------
+    async def activate_kill_switch(self, user_id: str) -> dict[str, list[str]]:
+        """Block new entries first, then close everything that can be closed."""
+        profile = await self.session.get(RiskProfile, user_id)
+        profile.kill_switch_active = True
+        profile.kill_switch_at = utcnow()
+        profile.auto_trade_enabled = False
+        await self.session.commit()
+
+        closed: list[str] = []
+        failed: list[str] = []
+        keys = await self.session.execute(
+            select(UserExchangeKey).where(
+                UserExchangeKey.user_id == user_id, UserExchangeKey.is_active.is_(True)
+            )
+        )
+        for key in keys.scalars().all():
+            executor = self._executor(key)
+            try:
+                outcome = await executor.flatten_all()
+            except Exception:
+                logger.exception("kill switch failed on %s", key.exchange)
+                failed.append(key.exchange.value)
+                continue
+            finally:
+                await executor.close()
+            closed += outcome["closed"]
+            failed += outcome["failed"]
+
+            for position in await self._open_cex_positions(user_id, key.id):
+                if position.symbol in outcome["closed"]:
+                    executor = self._executor(key)
+                    try:
+                        last = await executor.fetch_last_price(position.symbol)
+                    finally:
+                        await executor.close()
+                    self._realize_cex(position, last, position.remaining_amount)
+                    position.remaining_amount = Decimal(0)
+                    self._close(position, "kill_switch")
+                    await self._cancel_local_orders(position.id)
+
+        await self._close_dex_positions(user_id, closed, failed)
+        self._audit(user_id, "kill_switch_activated", {"closed": closed, "failed": failed})
+        await self.session.commit()
+        await self._alert(user_id, "kill_switch", f"closed {closed or 'nothing'}, failed {failed}")
+        return {"closed": closed, "failed": failed}
+
+    async def _close_dex_positions(
+        self, user_id: str, closed: list[str], failed: list[str]
+    ) -> None:
+        rows = await self.session.execute(
+            select(Position).where(
+                Position.user_id == user_id,
+                Position.status == PositionStatus.OPEN,
+                Position.venue_type == VenueType.DEX,
+            )
+        )
+        for position in rows.scalars().all():
+            wallet = await self.session.get(DexWalletConfig, position.credential_id)
+            token = await self.session.scalar(
+                select(Token).where(Token.symbol == position.symbol.split("/")[0]).limit(1)
+            )
+            try:
+                if wallet is None or token is None or self.web3_factory is None:
+                    raise SwapError("no_route", "wallet or token is unavailable")
+                price = (await self.market.snapshot(token)).price
+                await self._swap_out(position, wallet, token, position.remaining_amount, price)
+                self._close(position, "kill_switch")
+                closed.append(position.symbol)
+            except Exception:
+                logger.exception("kill switch could not exit %s", position.symbol)
+                failed.append(position.symbol)
+
+    async def _open_cex_positions(self, user_id: str, key_id: str) -> list[Position]:
+        rows = await self.session.execute(
+            select(Position).where(
+                Position.user_id == user_id,
+                Position.status == PositionStatus.OPEN,
+                Position.credential_id == key_id,
+            )
+        )
+        return list(rows.scalars().all())
+
+    async def _cancel_local_orders(self, position_id: str) -> None:
+        rows = await self.session.execute(
+            select(TradeOrder).where(
+                TradeOrder.position_id == position_id, TradeOrder.status == OrderStatus.OPEN
+            )
+        )
+        for order in rows.scalars().all():
+            order.status = OrderStatus.CANCELED
+
+    # Helpers -------------------------------------------------------------------------
+    def _realize_cex(self, position: Position, exit_price: Decimal, amount: Decimal) -> None:
+        """Book a closed slice net of commission. DEX pool fees are already in the swap."""
+        fee = trade_fee_usd(
+            position.entry_price, exit_price, amount, self.settings.exchange_fee_rate
+        )
+        gross = pnl_usd(position.direction, position.entry_price, exit_price, amount)
+        position.fees_usd += fee
+        position.realized_pnl_usd += gross - fee
+
+    @staticmethod
+    def _close(position: Position, reason: str) -> None:
+        position.status = PositionStatus.CLOSED
+        position.close_reason = reason
+        position.closed_at = utcnow()
+
+    def _audit(self, user_id: str | None, action: str, detail: dict) -> None:
+        self.session.add(
+            AuditLog(user_id=user_id, action=action, detail=detail, created_at=datetime.now(UTC))
+        )
+
+    async def _alert(self, user_id: str, event: str, message: str) -> None:
+        if self.notifier is not None:
+            await self.notifier.notify_user(self.session, user_id, event, message)
+
+    async def _active_key(self, user_id: str) -> UserExchangeKey | None:
+        return await self.session.scalar(
+            select(UserExchangeKey)
+            .where(UserExchangeKey.user_id == user_id, UserExchangeKey.is_active.is_(True))
+            .order_by(UserExchangeKey.created_at)
+            .limit(1)
+        )
+
+    async def _active_wallet(self, user_id: str) -> DexWalletConfig | None:
+        return await self.session.scalar(
+            select(DexWalletConfig)
+            .where(DexWalletConfig.user_id == user_id, DexWalletConfig.is_active.is_(True))
+            .order_by(DexWalletConfig.created_at)
+            .limit(1)
+        )
+

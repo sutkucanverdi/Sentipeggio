@@ -1,0 +1,413 @@
+import { CheckCircle2, FileUp, Search } from 'lucide-react'
+import { useMemo, useRef, useState, type FormEvent } from 'react'
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Legend,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts'
+import {
+  Button,
+  DirectionBadge,
+  Empty,
+  ErrorNote,
+  Loading,
+  Meter,
+  PageHeader,
+  Panel,
+  SeverityBadge,
+  StatusLabel,
+  inputClass,
+} from '../components/ui'
+import { api, type DueDiligence, type SearchHit, type Unlock } from '../lib/api'
+import { compactUsd, percent, relativeTime, shortDate, usd } from '../lib/format'
+import { useAction, useResource } from '../lib/hooks'
+
+// Validated for colour-blind separation against the panel surface.
+const CATEGORIES = [
+  { key: 'team', label: 'Ekip', color: '#2f86e0' },
+  { key: 'investors', label: 'Yatırımcı', color: '#c47a1e' },
+  { key: 'community', label: 'Topluluk', color: '#9a6df0' },
+] as const
+
+const PANEL_SURFACE = '#0d1320'
+
+type UnlockRow = { date: string; team: number; investors: number; community: number; total: number }
+
+function groupUnlocks(unlocks: Unlock[]): UnlockRow[] {
+  const byDay = new Map<string, UnlockRow>()
+  for (const unlock of unlocks) {
+    const date = shortDate(unlock.unlock_at)
+    const row = byDay.get(date) ?? { date, team: 0, investors: 0, community: 0, total: 0 }
+    const value = Number(unlock.value_usd)
+    if (unlock.category === 'team' || unlock.category === 'investors' || unlock.category === 'community') {
+      row[unlock.category] += value
+    }
+    row.total += value
+    byDay.set(date, row)
+  }
+  return [...byDay.values()]
+}
+
+function UnlockTooltip({
+  active,
+  payload,
+  label,
+}: {
+  active?: boolean
+  payload?: readonly { dataKey?: unknown; value?: unknown; color?: string }[]
+  label?: string | number
+}) {
+  if (!active || !payload?.length) return null
+  return (
+    <div className="rounded-md border border-line bg-raised px-3 py-2 text-xs shadow-lg">
+      <div className="mb-1 font-semibold">{label}</div>
+      {payload.map((entry) => (
+        <div key={String(entry.dataKey)} className="flex items-center justify-between gap-5">
+          <span className="flex items-center gap-1.5 text-ink-2">
+            <span className="size-2 rounded-sm" style={{ background: entry.color }} aria-hidden />
+            {CATEGORIES.find((category) => category.key === entry.dataKey)?.label}
+          </span>
+          <span className="num text-ink">{compactUsd(Number(entry.value))}</span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function UnlockCalendar({ unlocks }: { unlocks: Unlock[] }) {
+  const rows = useMemo(() => groupUnlocks(unlocks), [unlocks])
+  if (!rows.length) return <Empty>Yaklaşan kilit açılımı yok.</Empty>
+  const top = CATEGORIES[CATEGORIES.length - 1]?.key
+  return (
+    <>
+      <div className="h-64">
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={rows} margin={{ top: 6, right: 4, left: 0, bottom: 0 }} barCategoryGap="38%">
+            <CartesianGrid vertical={false} stroke="#1e2a3f" strokeWidth={1} />
+            <XAxis dataKey="date" tick={{ fill: '#9aa9c0', fontSize: 11 }} axisLine={false} tickLine={false} />
+            <YAxis
+              tickFormatter={(value: number) => compactUsd(value)}
+              tick={{ fill: '#9aa9c0', fontSize: 11 }}
+              axisLine={false}
+              tickLine={false}
+              width={58}
+            />
+            <Tooltip content={<UnlockTooltip />} cursor={{ fill: 'rgba(154,169,192,0.08)' }} />
+            <Legend
+              iconType="square"
+              iconSize={9}
+              itemSorter={null}
+              wrapperStyle={{ fontSize: 12, color: '#9aa9c0' }}
+              formatter={(value) => <span style={{ color: '#9aa9c0' }}>{value}</span>}
+            />
+            {CATEGORIES.map((category) => (
+              <Bar
+                key={category.key}
+                dataKey={category.key}
+                name={category.label}
+                stackId="unlock"
+                fill={category.color}
+                stroke={PANEL_SURFACE}
+                strokeWidth={2}
+                radius={category.key === top ? [4, 4, 0, 0] : 0}
+                isAnimationActive={false}
+              />
+            ))}
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+      <details className="mt-3 text-xs text-ink-2">
+        <summary className="cursor-pointer select-none">Tablo olarak göster</summary>
+        <table className="num mt-2 w-full text-left">
+          <thead className="text-ink-3">
+            <tr>
+              <th className="py-1 font-medium">Tarih</th>
+              {CATEGORIES.map((category) => (
+                <th key={category.key} className="py-1 text-right font-medium">
+                  {category.label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.date} className="border-t border-line">
+                <td className="py-1">{row.date}</td>
+                {CATEGORIES.map((category) => (
+                  <td key={category.key} className="py-1 text-right">
+                    {compactUsd(row[category.key])}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </details>
+    </>
+  )
+}
+
+function RiskSummary({ data }: { data: DueDiligence }) {
+  const tone = data.risk_score >= 60 ? 'down' : data.risk_score >= 30 ? 'warn' : 'up'
+  const label = data.risk_score >= 60 ? 'Yüksek' : data.risk_score >= 30 ? 'Orta' : 'Düşük'
+  const color = { down: 'text-down', warn: 'text-warn', up: 'text-up' }[tone]
+  return (
+    <Panel title="Risk skoru">
+      <div className="flex items-baseline gap-2">
+        <span className="num text-4xl font-semibold">{data.risk_score}</span>
+        <span className="num text-sm text-ink-3">/ 100</span>
+        <span className={`ml-auto text-[13px] font-semibold ${color}`}>{label}</span>
+      </div>
+      <div className="mt-2">
+        <Meter value={data.risk_score} tone={tone} label="Token risk skoru" />
+      </div>
+      {data.risk_factors.length ? (
+        <ul className="mt-3 space-y-1.5 text-[13px]">
+          {data.risk_factors.map((factor) => (
+            <li key={factor.label} className="flex justify-between gap-3">
+              <span className="text-ink-2">{factor.label}</span>
+              <span className="num shrink-0 text-ink">+{factor.points}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-3 text-[13px] text-ink-2">Kayıtlı bir risk faktörü yok.</p>
+      )}
+    </Panel>
+  )
+}
+
+function Documents({ symbol, count, onAdded }: { symbol: string; count: number; onAdded: () => void }) {
+  const [query, setQuery] = useState('')
+  const [hits, setHits] = useState<SearchHit[] | null>(null)
+  const [uploaded, setUploaded] = useState<number | null>(null)
+  const fileInput = useRef<HTMLInputElement>(null)
+  const { busy, error, run } = useAction()
+
+  const search = async (event: FormEvent) => {
+    event.preventDefault()
+    const result = await run(() => api.search(symbol, query))
+    if (result) setHits(result)
+  }
+
+  return (
+    <Panel
+      title="Doküman analizi"
+      aside={<span className="num text-xs text-ink-3">{count} parça</span>}
+    >
+      <form onSubmit={search} className="flex gap-2">
+        <input
+          className={inputClass}
+          aria-label="Dokümanlarda ara"
+          placeholder="Örn. ekip vesting takvimi"
+          value={query}
+          minLength={2}
+          required
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        <Button type="submit" busy={busy} aria-label="Ara">
+          <Search size={14} aria-hidden />
+        </Button>
+      </form>
+      <input
+        ref={fileInput}
+        type="file"
+        accept="application/pdf"
+        className="hidden"
+        aria-label="PDF audit raporu yükle"
+        onChange={async (e) => {
+          const file = e.target.files?.[0]
+          e.target.value = ''
+          if (!file) return
+          const result = await run(() => api.uploadPdf(symbol, file))
+          if (result) {
+            setUploaded(result.chunks_added)
+            onAdded()
+          }
+        }}
+      />
+      <Button className="mt-2 w-full" busy={busy} onClick={() => fileInput.current?.click()}>
+        <FileUp size={14} aria-hidden />
+        PDF audit raporu yükle
+      </Button>
+      {uploaded !== null && (
+        <p className="mt-2 flex items-center gap-1.5 text-xs text-up">
+          <CheckCircle2 size={14} aria-hidden />
+          {uploaded ? `${uploaded} parça eklendi` : 'Bu doküman zaten kayıtlı'}
+        </p>
+      )}
+      {error && (
+        <div className="mt-2">
+          <ErrorNote message={error} />
+        </div>
+      )}
+      {hits && (
+        <ul className="mt-3 space-y-2">
+          {!hits.length && <Empty>Sonuç bulunamadı.</Empty>}
+          {hits.map((hit) => (
+            <li key={hit.id} className="rounded-md border border-line p-2.5">
+              <div className="flex justify-between gap-2 text-xs">
+                <span className="font-semibold">{hit.title}</span>
+                <span className="num text-ink-3">{hit.score.toFixed(2)}</span>
+              </div>
+              <p className="mt-1 line-clamp-3 text-xs text-ink-2">{hit.content}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  )
+}
+
+const proposalState = {
+  active: { label: 'Oylamada', className: 'text-info' },
+  passed: { label: 'Kabul', className: 'text-up' },
+  rejected: { label: 'Red', className: 'text-down' },
+  closed: { label: 'Kapandı', className: 'text-ink-3' },
+}
+
+export function TokenXrayPage() {
+  const tokens = useResource(api.tokens)
+  const [selected, setSelected] = useState<string | null>(null)
+  const symbol = selected ?? tokens.data?.[0]?.symbol ?? null
+  const report = useResource<DueDiligence | null>(
+    () => (symbol ? api.dueDiligence(symbol) : Promise.resolve(null)),
+    [symbol],
+  )
+  const data = report.data
+
+  return (
+    <>
+      <PageHeader
+        title="Token Röntgeni"
+        description="Kilit takvimi, yönetişim kararları, audit bulguları ve dokümanlardan oluşan tek ekranlık inceleme."
+      />
+
+      <div className="mb-4 flex flex-wrap gap-1.5" role="tablist" aria-label="Token seçimi">
+        {tokens.data?.map((token) => (
+          <button
+            key={token.symbol}
+            type="button"
+            role="tab"
+            aria-selected={token.symbol === symbol}
+            onClick={() => setSelected(token.symbol)}
+            className={`num rounded-md border px-3 py-1 text-[13px] transition-colors ${
+              token.symbol === symbol
+                ? 'border-info bg-info/10 font-semibold text-ink'
+                : 'border-line text-ink-2 hover:text-ink'
+            }`}
+          >
+            {token.symbol}
+          </button>
+        ))}
+      </div>
+
+      <ErrorNote message={tokens.error ?? report.error} />
+      {report.loading && !data && <Loading />}
+
+      {data && (
+        <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
+          <div className="min-w-0 space-y-4">
+            <div className="grid grid-cols-2 gap-x-6 gap-y-1 rounded-lg border border-line bg-panel px-4 py-3 sm:grid-cols-4">
+              <div>
+                <div className="text-xs text-ink-2">Token</div>
+                <div className="text-[15px] font-semibold">{data.token.name}</div>
+              </div>
+              <div>
+                <div className="text-xs text-ink-2">Fiyat</div>
+                <div className="num text-[15px] font-semibold">{usd(data.token.price_usd, 2)}</div>
+              </div>
+              <div>
+                <div className="text-xs text-ink-2">Piyasa değeri</div>
+                <div className="num text-[15px] font-semibold">{compactUsd(data.token.market_cap_usd)}</div>
+              </div>
+              <div>
+                <div className="text-xs text-ink-2">Dolaşım</div>
+                <div className="num text-[15px] font-semibold">
+                  {data.token.circulating_supply
+                    ? compactUsd(data.token.circulating_supply).replace('$', '')
+                    : '—'}
+                </div>
+              </div>
+            </div>
+
+            <Panel title="Kilit açılım takvimi (USD)">
+              <UnlockCalendar unlocks={data.unlocks} />
+            </Panel>
+
+            <Panel title="DAO önergeleri">
+              {!data.proposals.length && <Empty>Önerge bulunamadı.</Empty>}
+              <ul className="space-y-3">
+                {data.proposals.map((proposal) => (
+                  <li key={proposal.id}>
+                    <div className="flex items-start justify-between gap-3">
+                      <span className="text-[13px] font-medium">{proposal.title}</span>
+                      <span className={`shrink-0 text-xs font-semibold ${proposalState[proposal.state].className}`}>
+                        {proposalState[proposal.state].label}
+                      </span>
+                    </div>
+                    <div className="mt-1.5 flex items-center gap-3">
+                      <Meter
+                        value={Number(proposal.approval_ratio) * 100}
+                        tone="info"
+                        label={`${proposal.title} kabul oranı`}
+                      />
+                      <span className="num w-14 shrink-0 text-right text-xs">
+                        {percent(proposal.approval_ratio, 0)}
+                      </span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+
+            <Panel title="Audit bulguları">
+              {!data.findings.length && <Empty>Kayıtlı audit bulunamadı.</Empty>}
+              <ul className="divide-y divide-line">
+                {data.findings.map((finding) => (
+                  <li key={finding.id} className="flex items-start gap-3 py-2.5 first:pt-0 last:pb-0">
+                    <SeverityBadge severity={finding.severity} />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[13px] font-medium">{finding.title}</div>
+                      <div className="text-xs text-ink-3">{finding.auditor}</div>
+                    </div>
+                    <span className={`shrink-0 text-xs ${finding.is_resolved ? 'text-up' : 'text-warn'}`}>
+                      {finding.is_resolved ? 'Çözüldü' : 'Açık'}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          </div>
+
+          <div className="space-y-4">
+            <RiskSummary data={data} />
+            <Documents symbol={data.token.symbol} count={data.document_count} onAdded={report.reload} />
+            <Panel title="Son sinyaller">
+              {!data.recent_signals.length && <Empty>Henüz sinyal yok.</Empty>}
+              <ul className="space-y-2.5">
+                {data.recent_signals.map((signal) => (
+                  <li key={signal.id}>
+                    <div className="flex items-center justify-between gap-2">
+                      <DirectionBadge direction={signal.direction} />
+                      <span className="text-xs text-ink-3">{relativeTime(signal.created_at)}</span>
+                    </div>
+                    <p className="mt-1 text-xs text-ink-2">{signal.title}</p>
+                    <div className="mt-0.5">
+                      <StatusLabel status={signal.status} />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          </div>
+        </div>
+      )}
+    </>
+  )
+}

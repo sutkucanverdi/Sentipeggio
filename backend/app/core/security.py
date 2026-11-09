@@ -1,0 +1,54 @@
+"""Password hashing (scrypt) and session tokens (JWT)."""
+
+import base64
+import hashlib
+import hmac
+import os
+from datetime import UTC, datetime, timedelta
+
+import jwt
+
+from app.core.config import get_settings
+
+_N, _R, _P = 2**14, 8, 1
+_ALGORITHM = "HS256"
+
+
+def _derive(password: str, salt: bytes, n: int, r: int, p: int) -> bytes:
+    return hashlib.scrypt(password.encode(), salt=salt, n=n, r=r, p=p, dklen=32)
+
+
+def hash_password(password: str) -> str:
+    salt = os.urandom(16)
+    digest = _derive(password, salt, _N, _R, _P)
+    encoded = (base64.b64encode(salt).decode(), base64.b64encode(digest).decode())
+    return f"scrypt${_N}${_R}${_P}${encoded[0]}${encoded[1]}"
+
+
+def verify_password(password: str, stored: str) -> bool:
+    try:
+        _scheme, n, r, p, salt, digest = stored.split("$")
+        expected = base64.b64decode(digest)
+        actual = _derive(password, base64.b64decode(salt), int(n), int(r), int(p))
+    except ValueError:
+        return False
+    return hmac.compare_digest(actual, expected)
+
+
+# Verified against when the account does not exist, so response time reveals nothing.
+DUMMY_PASSWORD_HASH = hash_password(os.urandom(16).hex())
+
+
+def create_token(user_id: str) -> str:
+    settings = get_settings()
+    now = datetime.now(UTC)
+    claims = {"sub": user_id, "iat": now, "exp": now + timedelta(minutes=settings.jwt_ttl_minutes)}
+    return jwt.encode(claims, settings.jwt_secret, algorithm=_ALGORITHM)
+
+
+def decode_token(token: str) -> str | None:
+    try:
+        claims = jwt.decode(token, get_settings().jwt_secret, algorithms=[_ALGORITHM])
+    except jwt.PyJWTError:
+        return None
+    return claims.get("sub")

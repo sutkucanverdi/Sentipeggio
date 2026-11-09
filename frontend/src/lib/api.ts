@@ -1,0 +1,385 @@
+export type Direction = 'long' | 'short' | 'neutral'
+export type SignalStatus =
+  | 'detected'
+  | 'awaiting_confirmation'
+  | 'confirmed'
+  | 'executed'
+  | 'rejected'
+  | 'expired'
+export type RiskLevel = 'low' | 'medium' | 'high' | 'critical'
+export type Severity = 'info' | 'low' | 'medium' | 'high' | 'critical'
+export type ExchangeId = 'binance' | 'bybit' | 'okx' | 'gate'
+
+export interface Signal {
+  id: string
+  token_symbol: string
+  event_type: string
+  direction: Direction
+  status: SignalStatus
+  source: string
+  title: string
+  payload: Record<string, unknown>
+  rule_score: number
+  llm_sentiment: number | null
+  llm_risk_level: RiskLevel | null
+  llm_summary: string | null
+  composite_score: number
+  baseline_price: string | null
+  last_price: string | null
+  price_move: string | null
+  confirmed_at: string | null
+  expires_at: string | null
+  rejection_reason: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface Token {
+  id: string
+  symbol: string
+  name: string
+  chain: string
+  cex_symbol: string | null
+  price_usd: string | null
+  market_cap_usd: string | null
+  circulating_supply: string | null
+}
+
+export interface Unlock {
+  id: string
+  unlock_at: string
+  category: string
+  amount_tokens: string
+  value_usd: string
+}
+
+export interface Proposal {
+  id: string
+  title: string
+  summary: string
+  state: 'active' | 'passed' | 'rejected' | 'closed'
+  category: string
+  approval_ratio: string
+  ends_at: string | null
+  url: string | null
+}
+
+export interface Finding {
+  id: string
+  auditor: string
+  severity: Severity
+  title: string
+  description: string
+  is_resolved: boolean
+  report_url: string | null
+}
+
+export interface DueDiligence {
+  token: Token
+  risk_score: number
+  risk_factors: { label: string; points: number }[]
+  unlocks: Unlock[]
+  proposals: Proposal[]
+  findings: Finding[]
+  recent_signals: Signal[]
+  document_count: number
+}
+
+export interface SearchHit {
+  id: string
+  title: string
+  source_uri: string
+  content: string
+  score: number
+}
+
+export interface ExchangeKey {
+  id: string
+  exchange: ExchangeId
+  label: string
+  key_preview: string
+  permissions: { verified?: boolean }
+  validated_at: string | null
+  is_active: boolean
+}
+
+export interface DexWallet {
+  id: string
+  label: string
+  chain_id: number
+  address: string
+  router_address: string
+  max_slippage_bps: number
+  max_gas_gwei: string
+  is_active: boolean
+}
+
+export interface RiskProfile {
+  auto_trade_enabled: boolean
+  kill_switch_active: boolean
+  kill_switch_at: string | null
+  max_capital_per_trade: string
+  max_leverage: number
+  stop_loss_pct: string
+  tp1_pct: string
+  tp2_pct: string
+  tp1_fraction: string
+  trailing_stop_pct: string | null
+  max_slippage_bps: number
+  daily_loss_limit_pct: string
+  max_open_positions: number
+  min_signal_score: number
+  dex_max_pool_share: string
+}
+
+export type RiskProfileInput = Omit<RiskProfile, 'kill_switch_active' | 'kill_switch_at'>
+
+export interface Position {
+  id: string
+  symbol: string
+  venue_type: 'cex' | 'dex'
+  venue: string
+  direction: Direction
+  status: 'open' | 'closed'
+  entry_price: string
+  amount: string
+  remaining_amount: string
+  leverage: number
+  margin_usd: string
+  stop_price: string
+  tp1_price: string | null
+  tp2_price: string | null
+  tp1_filled: boolean
+  realized_pnl_usd: string
+  fees_usd: string
+  close_reason: string | null
+  opened_at: string
+  closed_at: string | null
+}
+
+export interface Order {
+  id: string
+  symbol: string
+  venue: string
+  execution_mode: string
+  side: 'buy' | 'sell'
+  role: 'entry' | 'stop_loss' | 'take_profit' | 'close'
+  order_type: string
+  status: string
+  amount: string
+  trigger_price: string | null
+  avg_fill_price: string | null
+  error: string | null
+  created_at: string
+}
+
+export interface PnlSummary {
+  total_realized_usd: string
+  total_fees_usd: string
+  closed_trades: number
+  wins: number
+  losses: number
+  win_rate: number
+  average_win_usd: string
+  average_loss_usd: string
+  profit_factor: number | null
+  max_drawdown_usd: string
+  open_positions: number
+  curve: { time: string; cumulative_pnl: string }[]
+}
+
+export interface Simulation {
+  paths: number
+  trades_per_path: number
+  expected_per_trade_pct: number
+  median_final_equity: number
+  p05_final_equity: number
+  p95_final_equity: number
+  median_max_drawdown_pct: number
+  p95_max_drawdown_pct: number
+  probability_of_loss: number
+  probability_of_halving: number
+  curves: { p05: number[]; p50: number[]; p95: number[] }
+}
+
+export interface Channel {
+  id: string
+  kind: 'webhook' | 'telegram'
+  label: string
+  is_active: boolean
+  signing_secret?: string | null
+}
+
+export interface SystemInfo {
+  execution_mode: 'mock' | 'testnet'
+  llm_provider: string
+  live_trading_available: boolean
+}
+
+const TOKEN_KEY = 'chainpulse.session'
+
+// sessionStorage can throw in locked-down browsers; the app then keeps the token in memory.
+let memoryToken: string | null = null
+
+export function getToken(): string | null {
+  try {
+    return sessionStorage.getItem(TOKEN_KEY) ?? memoryToken
+  } catch {
+    return memoryToken
+  }
+}
+
+export function setToken(token: string | null): void {
+  memoryToken = token
+  try {
+    if (token) sessionStorage.setItem(TOKEN_KEY, token)
+    else sessionStorage.removeItem(TOKEN_KEY)
+  } catch {
+    // memoryToken already holds it
+  }
+}
+
+export class ApiError extends Error {
+  readonly status: number
+  readonly code: string | undefined
+
+  constructor(status: number, message: string, code?: string) {
+    super(message)
+    this.status = status
+    this.code = code
+  }
+}
+
+export const SESSION_EXPIRED = 'chainpulse:session-expired'
+
+function detailMessage(detail: unknown): { message: string; code?: string } {
+  if (typeof detail === 'string') return { message: detail }
+  if (Array.isArray(detail)) {
+    const first = detail[0] as { msg?: string } | undefined
+    return { message: first?.msg ?? 'Geçersiz veri' }
+  }
+  if (detail && typeof detail === 'object') {
+    const object = detail as { message?: string; code?: string }
+    return { message: object.message ?? 'İstek başarısız', code: object.code }
+  }
+  return { message: 'İstek başarısız' }
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers)
+  const token = getToken()
+  if (token) headers.set('Authorization', `Bearer ${token}`)
+  if (init.body && !(init.body instanceof FormData)) headers.set('Content-Type', 'application/json')
+
+  let response: Response
+  try {
+    response = await fetch(`/api/v1${path}`, { ...init, headers })
+  } catch {
+    throw new ApiError(0, 'Sunucuya ulaşılamıyor')
+  }
+
+  if (response.status === 401 && token) {
+    setToken(null)
+    window.dispatchEvent(new Event(SESSION_EXPIRED))
+  }
+  if (!response.ok) {
+    const body = (await response.json().catch(() => ({}))) as { detail?: unknown }
+    const { message, code } = detailMessage(body.detail)
+    throw new ApiError(response.status, message, code)
+  }
+  return (response.status === 204 ? undefined : await response.json()) as T
+}
+
+const post = <T>(path: string, body?: unknown) =>
+  request<T>(path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) })
+
+export const api = {
+  system: () => request<SystemInfo>('/system'),
+  login: (email: string, password: string) =>
+    post<{ access_token: string }>('/auth/login', { email, password }),
+  register: (email: string, password: string) =>
+    post<{ access_token: string }>('/auth/register', { email, password }),
+  me: () => request<{ id: string; email: string }>('/auth/me'),
+
+  signals: (limit = 60) => request<Signal[]>(`/signals?limit=${limit}`),
+  demoSignal: (scenario: string, symbol: string) =>
+    post<Signal>('/demo/signals', { scenario, symbol }),
+  demoMove: (id: string, body: { move_pct?: string; with_signal?: boolean } = {}) =>
+    post<Signal>(`/demo/signals/${id}/market-move`, body),
+
+  tokens: () => request<Token[]>('/tokens'),
+  dueDiligence: (symbol: string) => request<DueDiligence>(`/tokens/${symbol}/due-diligence`),
+  search: (symbol: string, q: string) =>
+    request<SearchHit[]>(`/tokens/${symbol}/search?q=${encodeURIComponent(q)}`),
+  uploadPdf: (symbol: string, file: File) => {
+    const form = new FormData()
+    form.append('file', file)
+    return request<{ chunks_added: number }>(`/tokens/${symbol}/documents/pdf`, {
+      method: 'POST',
+      body: form,
+    })
+  },
+
+  exchangeKeys: () => request<ExchangeKey[]>('/exchange-keys'),
+  addExchangeKey: (body: {
+    exchange: ExchangeId
+    label: string
+    api_key: string
+    api_secret: string
+    passphrase?: string
+  }) => post<ExchangeKey>('/exchange-keys', body),
+  deleteExchangeKey: (id: string) => request<void>(`/exchange-keys/${id}`, { method: 'DELETE' }),
+
+  wallets: () => request<DexWallet[]>('/dex-wallets'),
+  addWallet: (body: {
+    label: string
+    chain_id: number
+    router_address: string
+    private_key?: string
+    max_slippage_bps: number
+    max_gas_gwei: string
+  }) => post<DexWallet>('/dex-wallets', body),
+  deleteWallet: (id: string) => request<void>(`/dex-wallets/${id}`, { method: 'DELETE' }),
+
+  risk: () => request<RiskProfile>('/risk/profile'),
+  saveRisk: (body: RiskProfileInput) =>
+    request<RiskProfile>('/risk/profile', { method: 'PUT', body: JSON.stringify(body) }),
+  killSwitch: (active: boolean) =>
+    post<{ kill_switch_active: boolean; closed: string[]; failed: string[] }>('/risk/kill-switch', {
+      active,
+    }),
+  simulate: (body: Record<string, number>) => post<Simulation>('/risk/simulate', body),
+
+  positions: () => request<Position[]>('/trades/positions'),
+  orders: () => request<Order[]>('/trades/orders?limit=50'),
+  pnl: () => request<PnlSummary>('/trades/pnl'),
+
+  channels: () => request<Channel[]>('/notifications'),
+  addChannel: (body: { kind: string; label: string; target: string }) =>
+    post<Channel>('/notifications', body),
+  deleteChannel: (id: string) => request<void>(`/notifications/${id}`, { method: 'DELETE' }),
+  testChannels: () => post<{ delivered: number }>('/notifications/test'),
+}
+
+/** Server-sent signal updates over fetch, so the token can stay in a header. */
+export async function streamSignals(onSignal: (signal: Signal) => void, abort: AbortSignal) {
+  const response = await fetch('/api/v1/signals/stream', {
+    headers: { Authorization: `Bearer ${getToken() ?? ''}` },
+    signal: abort,
+  })
+  if (!response.ok || !response.body) throw new ApiError(response.status, 'Akış açılamadı')
+
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
+  let buffer = ''
+  for (;;) {
+    const { value, done } = await reader.read()
+    if (done) return
+    buffer += value
+    const frames = buffer.split('\n\n')
+    buffer = frames.pop() ?? ''
+    for (const frame of frames) {
+      const data = frame.split('\n').find((line) => line.startsWith('data: '))
+      if (frame.startsWith('event: signal') && data) onSignal(JSON.parse(data.slice(6)) as Signal)
+    }
+  }
+}

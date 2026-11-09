@@ -1,0 +1,34 @@
+[project]
+name = "chainpulse-ai"
+version = "0.1.0"
+description = "Crypto due-diligence intelligence and risk-gated execution engine"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+addopts = "-q --strict-markers"
+markers = [
+    "postgres: needs a real PostgreSQL + pgvector (set TEST_POSTGRES_URL)",
+]
+filterwarnings = [
+    "error::sqlalchemy.exc.SAWarning",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = [".venv", "alembic/versions"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "ASYNC", "S"]
+ignore = [
+    "B008",   # FastAPI Depends() in defaults is the framework idiom
+    "S101",   # asserts are fine in tests
+    "S311",   # random is only used for Monte Carlo simulation, never for secrets
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S105", "S106", "S108"]
+"app/core/config.py" = ["S105"]
