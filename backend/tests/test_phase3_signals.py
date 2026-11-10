@@ -6,7 +6,7 @@ import httpx
 import pytest
 from sqlalchemy.dialects import postgresql
 
-from app.core.config import ConfirmationMode
+from app.core.config import ConfirmationMode, Settings
 from app.intelligence.analyst import (
     AnalystUnavailable,
     GeminiAnalyst,
@@ -384,13 +384,35 @@ class TestGemini:
                 }
             )
 
-        analyst = GeminiAnalyst("fake-key", "gemini-2.5-flash", gemini_transport(handler))
+        analyst = GeminiAnalyst("fake-key", "gemini-3.5-flash-lite", gemini_transport(handler))
         result = await analyst.assess(detect(unlock_event()), [CHUNK])
-        assert result.sentiment == -70 and result.model == "gemini-2.5-flash"
-        assert "gemini-2.5-flash:generateContent" in seen["url"]
+        assert result.sentiment == -70 and result.model == "gemini-3.5-flash-lite"
+        assert "gemini-3.5-flash-lite:generateContent" in seen["url"]
         assert seen["key"] == "fake-key"
-        assert seen["body"]["generationConfig"]["responseMimeType"] == "application/json"
+        config = seen["body"]["generationConfig"]
+        assert config["responseMimeType"] == "application/json"
+        # Deprecated for Gemini 3.5 Flash-Lite and later; future models answer HTTP 400.
+        assert not {"temperature", "topP", "topK", "candidateCount"} & set(config)
+        assert seen["body"]["contents"][-1]["role"] == "user"
         assert "fake-key" not in seen["url"]
+
+    def test_default_model_is_the_supported_successor(self):
+        assert Settings.model_fields["gemini_model"].default == "gemini-3.5-flash-lite"
+
+    async def test_thought_and_signature_parts_are_ignored(self):
+        answer = json.dumps(
+            {"sentiment": -30, "risk_level": "medium", "summary": "s", "cited_chunk_ids": []}
+        )
+        parts = [
+            {"text": "internal reasoning", "thought": True},
+            {"thoughtSignature": "abc"},
+            {"text": answer, "thoughtSignature": "def"},
+        ]
+        reply = {"candidates": [{"content": {"parts": parts}}]}
+        analyst = GeminiAnalyst(
+            "k", "m", gemini_transport(lambda _r: httpx.Response(200, json=reply))
+        )
+        assert (await analyst.assess(detect(unlock_event()), [])).sentiment == -30
 
     @pytest.mark.parametrize(
         "response",

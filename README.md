@@ -75,7 +75,7 @@ TEST_POSTGRES_URL=postgresql+asyncpg://chainpulse:chainpulse@127.0.0.1:5433/chai
 
 - Testler mock borsa ve mock RPC üzerinde koşar. Gerçek testnet anahtarlarıyla uçtan uca çalıştırılmadı.
 - Gemini sunucudaki merkezi `GEMINI_API_KEY` ile çalışır, kullanıcıdan anahtar istenmez. Anahtar yoksa mock modda LLM kullanılmaz ve arayüz bunu belirtir. Anahtarı ekledikten sonra `python -m app.check_gemini` komutu gerçek çağrıyla doğrular.
-- `gemini-2.5-flash` Google tarafından kullanımdan kaldırıldı; model `GEMINI_MODEL` ile değiştirilebilir.
+- Varsayılan model `gemini-3.5-flash-lite`; Google, kullanımdan kaldırılan `gemini-2.5-flash` için bunu öneriyor. `GEMINI_MODEL` ile değiştirilebilir. Gemini 3.5 Flash-Lite ve sonrası `temperature`, `top_p`, `top_k` kabul etmediği için istekte gönderilmez; düşünme seviyesi modelin varsayılanı (`minimal`) olarak kalır.
 - Gate.io ve Binance testnet para çekme yetkisini doğrulayacak uç nokta sunmaz. Bu anahtarlar varsayılan olarak reddedilir. `ALLOW_UNVERIFIED_PERMISSIONS_ON_SANDBOX=True` bu anahtarlara yalnızca sandbox istemcilerinde izin verir; anahtarın çalıştığı bakiye sorgusuyla doğrulanır ve panelde "Doğrulanmadı" görünür.
 - DefiLlama emisyon verisi ücretli API anahtarı ister; yanıt şeması bu nedenle canlı doğrulanmadı.
 - DEX katmanı Uniswap V2 arayüzlü router'ları destekler. V3 ve Solana yoktur.

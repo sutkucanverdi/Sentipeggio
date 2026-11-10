@@ -94,8 +94,9 @@ class GeminiAnalyst:
             "contents": [
                 {"role": "user", "parts": [{"text": build_user_prompt(candidate, context)}]}
             ],
+            # No sampling parameters: Gemini 3.5 Flash-Lite and later ignore temperature,
+            # top_p and top_k, and future models reject them. The system prompt sets the rules.
             "generationConfig": {
-                "temperature": 0.1,
                 "responseMimeType": "application/json",
                 "responseSchema": RESPONSE_SCHEMA,
             },
@@ -104,7 +105,11 @@ class GeminiAnalyst:
             response = await self._client.post(f"/models/{self.model}:generateContent", json=body)
             response.raise_for_status()
             parts = response.json()["candidates"][0]["content"]["parts"]
-            assessment = LlmAssessment.model_validate_json("".join(p["text"] for p in parts))
+            # Thinking models may add thought or signature-only parts; only answer text counts.
+            answer = "".join(
+                part["text"] for part in parts if "text" in part and not part.get("thought")
+            )
+            assessment = LlmAssessment.model_validate_json(answer)
         except httpx.HTTPStatusError as exc:
             status = exc.response.status_code
             raise AnalystUnavailable(f"gemini call failed: HTTP {status}") from exc

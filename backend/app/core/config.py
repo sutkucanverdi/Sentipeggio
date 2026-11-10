@@ -54,7 +54,7 @@ class Settings(BaseSettings):
     exchange_fee_rate: Decimal = Field(default=DEFAULT_EXCHANGE_FEE_RATE, ge=0, le=Decimal("0.01"))
 
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"
     gemini_embedding_model: str = "gemini-embedding-001"
     embedding_dim: int = 768
 
