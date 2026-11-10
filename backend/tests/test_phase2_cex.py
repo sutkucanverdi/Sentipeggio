@@ -102,6 +102,39 @@ class TestKeyValidation:
             await validate_api_key(client, Exchange.OKX)
         assert err.value.code == "invalid_credentials"
 
+    @pytest.mark.parametrize(
+        ("overrides", "code"),
+        [
+            ({"okx_account_level": "1"}, "spot_only_account"),
+            ({"okx_position_mode": "long_short_mode"}, "hedge_position_mode"),
+        ],
+    )
+    async def test_okx_account_must_support_one_way_perpetuals(self, overrides, code):
+        client = MockExchange(exchange_id="okx", **overrides)
+        with pytest.raises(KeyRejected) as err:
+            await validate_api_key(client, Exchange.OKX)
+        assert err.value.code == code
+
+    async def test_okx_account_settings_are_recorded(self):
+        permissions = await validate_api_key(MockExchange(exchange_id="okx"), Exchange.OKX)
+        assert permissions.detail["acctLv"] == "2"
+        assert permissions.detail["posMode"] == "net_mode"
+
+    async def test_okx_environment_mismatch_is_named(self):
+        from ccxt.base.errors import AuthenticationError
+
+        client = MockExchange(exchange_id="okx")
+
+        async def mismatch(params=None):
+            raise AuthenticationError(
+                'okx {"msg":"APIKey does not match current environment.","code":"50101"}'
+            )
+
+        client.private_get_account_config = mismatch
+        with pytest.raises(KeyRejected) as err:
+            await validate_api_key(client, Exchange.OKX)
+        assert err.value.code == "wrong_environment"
+
     async def test_gate_key_is_refused_because_scope_is_unknowable(self):
         with pytest.raises(KeyRejected) as err:
             await validate_api_key(MockExchange(exchange_id="gate"), Exchange.GATE)

@@ -123,9 +123,25 @@ async def _bybit_permissions(client: Any) -> ApiPermissions:
 
 
 async def _okx_permissions(client: Any) -> ApiPermissions:
-    perm = (await client.private_get_account_config())["data"][0]["perm"]
+    config = (await client.private_get_account_config())["data"][0]
+    perm = config["perm"]
     scopes = {scope.strip().lower() for scope in str(perm).split(",")}
-    return ApiPermissions("trade" in scopes, "withdraw" in scopes, True, {"perm": perm})
+    detail = {"perm": perm, "acctLv": config.get("acctLv"), "posMode": config.get("posMode")}
+    return ApiPermissions("trade" in scopes, "withdraw" in scopes, True, detail)
+
+
+def _check_okx_account(detail: dict) -> None:
+    """Perpetual orders need a derivatives-enabled account in one-way position mode."""
+    if str(detail.get("acctLv")) == "1":
+        raise KeyRejected(
+            "spot_only_account",
+            "OKX account is in Spot mode; switch it to Spot and futures mode",
+        )
+    if detail.get("posMode") == "long_short_mode":
+        raise KeyRejected(
+            "hedge_position_mode",
+            "OKX account is in long/short mode; switch it to one-way (net) mode",
+        )
 
 
 _PERMISSION_READERS: dict[Exchange, Callable[[Any], Awaitable[ApiPermissions]]] = {
@@ -157,6 +173,11 @@ async def validate_api_key(
             raise NotSupported(f"{exchange.value} does not expose key permissions")
         permissions = await reader(client)
     except AuthenticationError as exc:
+        # OKX 50101: a live key used against demo trading, or the other way round.
+        if "50101" in str(exc) or "current environment" in str(exc):
+            raise KeyRejected(
+                "wrong_environment", "key belongs to a different environment (live vs demo)"
+            ) from exc
         raise KeyRejected("invalid_credentials", "exchange rejected the credentials") from exc
     except (NotSupported, PermissionDenied) as exc:
         if allow_unverified_sandbox and getattr(client, "isSandboxModeEnabled", False) is True:
@@ -176,6 +197,8 @@ async def validate_api_key(
         )
     if not permissions.can_trade:
         raise KeyRejected("trade_disabled", "key has no trading permission")
+    if exchange is Exchange.OKX:
+        _check_okx_account(permissions.detail)
     return permissions
 
 
@@ -471,7 +494,7 @@ class CexExecutor:
         result.status = ExecutionStatus.FILLED
         return result
 
-    def _trigger_params(self) -> dict[str, Any]:
+    def trigger_params(self) -> dict[str, Any]:
         """Binance, OKX and Gate keep stops and take-profits in a separate order service."""
         return {} if self.exchange is Exchange.BYBIT else {"trigger": True}
 
@@ -480,7 +503,7 @@ class CexExecutor:
         if external_id is None:
             return
         try:
-            await self.client.cancel_order(external_id, symbol, self._trigger_params())
+            await self.client.cancel_order(external_id, symbol, self.trigger_params())
         except BaseError as exc:
             logger.warning("could not cancel %s: %s", external_id, exc)
 
@@ -514,7 +537,7 @@ class CexExecutor:
 
     async def fetch_bracket_order(self, external_id: str, symbol: str) -> dict:
         """Conditional orders are looked up differently from plain ones on several venues."""
-        params: dict[str, Any] = {**self._trigger_params()}
+        params: dict[str, Any] = {**self.trigger_params()}
         if self.exchange is Exchange.BYBIT:
             params["acknowledged"] = True
         return await with_retry(lambda: self.client.fetch_order(external_id, symbol, params))

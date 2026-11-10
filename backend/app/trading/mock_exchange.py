@@ -55,6 +55,8 @@ class MockExchange:
     # Each entry makes one upcoming create_order raise; "ambiguous" means it was accepted.
     network_faults: list[str] = field(default_factory=list)
     auth_valid: bool = True
+    okx_account_level: str = "2"
+    okx_position_mode: str = "net_mode"
 
     def __post_init__(self) -> None:
         self.markets_config = self.markets_config or {
@@ -136,7 +138,16 @@ class MockExchange:
             scopes.append("trade")
         if self.can_withdraw:
             scopes.append("withdraw")
-        return {"code": "0", "data": [{"perm": ",".join(scopes)}]}
+        return {
+            "code": "0",
+            "data": [
+                {
+                    "perm": ",".join(scopes),
+                    "acctLv": self.okx_account_level,
+                    "posMode": self.okx_position_mode,
+                }
+            ],
+        }
 
     # Account ------------------------------------------------------------------------
     async def fetch_balance(self, params: dict | None = None) -> dict:
@@ -223,9 +234,7 @@ class MockExchange:
         remaining, filled, cost = _dec(order["amount"]), Decimal(0), Decimal(0)
         for level_price, level_size in levels:
             price = _dec(level_price)
-            if limit is not None and (
-                price > limit if order["side"] == "buy" else price < limit
-            ):
+            if limit is not None and (price > limit if order["side"] == "buy" else price < limit):
                 break
             taken = min(remaining, _dec(level_size))
             filled += taken

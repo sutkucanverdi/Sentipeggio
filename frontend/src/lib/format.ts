@@ -66,6 +66,12 @@ const REASONS: Record<string, string> = {
   withdraw_enabled: 'Anahtarda para çekme yetkisi açık. Yalnızca alım-satım yetkili anahtar kullanın.',
   trade_disabled: 'Anahtarda alım-satım yetkisi yok.',
   invalid_credentials: 'Borsa bu kimlik bilgilerini reddetti.',
+  spot_only_account:
+    "OKX hesabınız Spot modunda; vadeli işlem açılamaz. OKX'te hesap modunu \"Spot and futures\" yapın.",
+  hedge_position_mode:
+    "OKX hesabınız long/short pozisyon modunda. Pozisyon modunu tek yönlü (net / one-way) yapın.",
+  wrong_environment:
+    'Anahtar bu ortama ait değil. Testnet için anahtarı borsanın demo/testnet bölümünde oluşturun.',
   permissions_unverifiable: 'Bu borsada para çekme yetkisi doğrulanamıyor, anahtar güvenlik için reddedildi.',
   validation_failed: 'Anahtar şu anda doğrulanamadı, tekrar deneyin.',
 }

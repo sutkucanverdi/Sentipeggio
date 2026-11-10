@@ -39,6 +39,16 @@ docker compose up -d --build
 
 API `127.0.0.1:8000`, Postgres `127.0.0.1:5433` üzerinden açılır (`POSTGRES_HOST_PORT` ile değiştirilebilir).
 
+## Testnet doğrulaması
+
+Borsa katmanını gerçek bir demo hesabına karşı tek komutla dener: anahtar yetkisi, bakiye, kasanın %2'siyle bracket'lı pozisyon, stop güncelleme, acil kapatma ve geride emir kalmadığının kontrolü.
+
+```bash
+.venv/Scripts/python -m app.check_exchange okx
+```
+
+Anahtarlar `backend/.env` içinde `OKX_DEMO_API_KEY`, `OKX_DEMO_SECRET_KEY`, `OKX_DEMO_PASSPHRASE` olarak durur. OKX için anahtar **Demo Trading** modunda oluşturulmalı (yalnızca Read + Trade), hesap modu **Spot and futures** ve pozisyon modu **tek yönlü (net)** olmalıdır; aksi halde anahtar eklenirken açık bir hatayla reddedilir.
+
 ## Testler
 
 ```bash
@@ -73,7 +83,7 @@ TEST_POSTGRES_URL=postgresql+asyncpg://chainpulse:chainpulse@127.0.0.1:5433/chai
 
 ## Üretime çıkmadan önce bilinmesi gerekenler
 
-- Testler mock borsa ve mock RPC üzerinde koşar. Gerçek testnet anahtarlarıyla uçtan uca çalıştırılmadı.
+- Borsa katmanı OKX demo hesabında uçtan uca doğrulandı. Binance, Bybit ve Gate testnet'lerinde ve DEX tarafında gerçek ağda henüz çalıştırılmadı; bunlar mock borsa ve mock RPC ile test edildi.
 - Gemini sunucudaki merkezi `GEMINI_API_KEY` ile çalışır, kullanıcıdan anahtar istenmez. Anahtar yoksa mock modda LLM kullanılmaz ve arayüz bunu belirtir. Anahtarı ekledikten sonra `python -m app.check_gemini` komutu gerçek çağrıyla doğrular.
 - Varsayılan model `gemini-3.5-flash-lite`; Google, kullanımdan kaldırılan `gemini-2.5-flash` için bunu öneriyor. `GEMINI_MODEL` ile değiştirilebilir. Gemini 3.5 Flash-Lite ve sonrası `temperature`, `top_p`, `top_k` kabul etmediği için istekte gönderilmez; düşünme seviyesi modelin varsayılanı (`minimal`) olarak kalır.
 - Gate.io ve Binance testnet para çekme yetkisini doğrulayacak uç nokta sunmaz. Bu anahtarlar varsayılan olarak reddedilir. `ALLOW_UNVERIFIED_PERMISSIONS_ON_SANDBOX=True` bu anahtarlara yalnızca sandbox istemcilerinde izin verir; anahtarın çalıştığı bakiye sorgusuyla doğrulanır ve panelde "Doğrulanmadı" görünür.
