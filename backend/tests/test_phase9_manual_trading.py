@@ -219,3 +219,132 @@ async def test_a_position_the_venue_forgot_still_closes(client, tokens):  # noqa
     assert (closed["status"], closed["close_reason"]) == ("closed", "manual")
     orders = (await client.get("/api/v1/trades/orders", headers=headers)).json()
     assert all(o["status"] != "open" for o in orders)
+
+
+async def close_part(http, headers, position_id, fraction, request_id=None):
+    return await http.post(
+        f"/api/v1/trades/positions/{position_id}/close",
+        headers=headers,
+        json={"fraction": str(fraction), "request_id": request_id or uuid.uuid4().hex},
+    )
+
+
+def _open_legs(symbol="ARB/USDT:USDT"):
+    return sorted(
+        (o["role"], D(str(o["amount"])))
+        for o in _exchange().orders.values()
+        if o["symbol"] == symbol and o["status"] == "open"
+    )
+
+
+class TestPartialClose:
+    async def test_half_closes_and_the_bracket_shrinks_to_the_rest(self, client, tokens):  # noqa: F811
+        headers = await trader(client)
+        position = (await manual(client, headers)).json()["position"]
+        held = _exchange().positions["ARB/USDT:USDT"].contracts
+
+        await set_price(client, headers, "ARB", "1.02")
+        response = await close_part(client, headers, position["id"], "0.5")
+        body = response.json()
+        assert response.status_code == 200, body
+        assert body["status"] == "open"
+        assert D(body["remaining_amount"]) == D(position["amount"]) / 2
+        assert D(body["realized_pnl_usd"]) > 0
+
+        rest = _exchange().positions["ARB/USDT:USDT"].contracts
+        assert rest == held / 2
+        legs = _open_legs()
+        # One stop for everything left and take-profits that add up to it.
+        assert [role for role, _ in legs] == ["stop_loss", "take_profit", "take_profit"]
+        assert legs[0][1] == rest
+        assert legs[1][1] + legs[2][1] == rest
+
+        orders = (await client.get("/api/v1/trades/orders", headers=headers)).json()
+        assert [o["role"] for o in orders if o["status"] == "filled"].count("close") == 1
+        assert sum(1 for o in orders if o["status"] == "open") == 3
+
+    async def test_the_same_click_twice_closes_once(self, client, tokens):  # noqa: F811
+        headers = await trader(client)
+        position = (await manual(client, headers)).json()["position"]
+        first = (await close_part(client, headers, position["id"], "0.25", "click-abc-1")).json()
+        again = (await close_part(client, headers, position["id"], "0.25", "click-abc-1")).json()
+        assert first["remaining_amount"] == again["remaining_amount"]
+        assert D(again["remaining_amount"]) == D(position["amount"]) * D("0.75")
+
+    async def test_a_quarter_then_the_rest(self, client, tokens):  # noqa: F811
+        headers = await trader(client)
+        position = (await manual(client, headers)).json()["position"]
+        await close_part(client, headers, position["id"], "0.25")
+        closed = (await close_part(client, headers, position["id"], "1")).json()
+        assert (closed["status"], closed["close_reason"]) == ("closed", "manual")
+        assert _open_legs() == []
+
+    async def test_a_part_that_rounds_to_nothing_is_refused(self, client, tokens):  # noqa: F811
+        headers = await trader(client)
+        position = (await manual(client, headers)).json()["position"]
+        response = await close_part(client, headers, position["id"], "0.0000001")
+        assert response.status_code == 409
+        assert response.json()["detail"]["code"] == "size_too_small"
+
+    async def test_a_position_changed_on_the_venue_is_not_guessed(self, client, tokens):  # noqa: F811
+        headers = await trader(client)
+        position = (await manual(client, headers)).json()["position"]
+        # Take-profit 1 fills on the venue before the app has synced.
+        _exchange().set_mark("ARB/USDT:USDT", float(D(position["tp1_price"]) * D("1.001")))
+        response = await close_part(client, headers, position["id"], "0.5")
+        assert response.status_code == 409
+        assert response.json()["detail"]["code"] == "position_changed"
+
+
+class TestLiveMarks:
+    async def test_unrealized_result_follows_the_price(self, client, tokens):  # noqa: F811
+        headers = await trader(client)
+        long = (await manual(client, headers, symbol="ARB")).json()["position"]
+        short = (await manual(client, headers, symbol="UNI", direction="short")).json()["position"]
+        await set_price(client, headers, "ARB", "1.03")
+        await set_price(client, headers, "UNI", "8.12")  # against the short, above its stop
+
+        marks = {
+            m["id"]: m
+            for m in (await client.get("/api/v1/trades/positions/live", headers=headers)).json()
+        }
+        assert D(marks[long["id"]]["last_price"]) == D("1.03")
+        assert D(marks[long["id"]]["unrealized_pnl_usd"]) > 0
+        assert D(marks[short["id"]]["unrealized_pnl_usd"]) < 0
+        assert D(marks[long["id"]]["return_on_margin"]) > 0
+
+    async def test_fees_are_counted_at_an_unchanged_price(self, client, tokens):  # noqa: F811
+        headers = await trader(client)
+        position = (await manual(client, headers)).json()["position"]
+        [mark] = (await client.get("/api/v1/trades/positions/live", headers=headers)).json()
+        assert mark["id"] == position["id"]
+        # Entry ~ mid plus half the spread, so at an unchanged mid the trade is a small loss.
+        assert D(mark["unrealized_pnl_usd"]) < 0
+
+
+class TestHistory:
+    async def test_orders_filter_by_market_and_full_close_is_recorded(self, client, tokens):  # noqa: F811
+        headers = await trader(client)
+        arb = (await manual(client, headers, symbol="ARB")).json()["position"]
+        await manual(client, headers, symbol="UNI")
+        await client.post(f"/api/v1/trades/positions/{arb['id']}/close", headers=headers)
+
+        orders = (
+            await client.get(
+                "/api/v1/trades/orders", headers=headers, params={"symbol": "ARB/USDT:USDT"}
+            )
+        ).json()
+        assert {o["symbol"] for o in orders} == {"ARB/USDT:USDT"}
+        closes = [o for o in orders if o["role"] == "close"]
+        assert len(closes) == 1 and closes[0]["status"] == "filled"
+        assert closes[0]["position_id"] == arb["id"] and closes[0]["avg_fill_price"]
+
+
+async def test_kill_switch_exits_are_kept_in_the_order_history(client, tokens):  # noqa: F811
+    headers = await trader(client)
+    position = (await manual(client, headers)).json()["position"]
+    await client.post("/api/v1/risk/kill-switch", headers=headers, json={"active": True})
+    orders = (await client.get("/api/v1/trades/orders", headers=headers)).json()
+    [close] = [o for o in orders if o["role"] == "close"]
+    assert close["position_id"] == position["id"] and close["status"] == "filled"
+    assert all(o["status"] != "open" for o in orders)

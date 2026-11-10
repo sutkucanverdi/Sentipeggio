@@ -275,7 +275,9 @@ class OrderOut(ORMModel):
     avg_fill_price: Decimal | None
     tx_hash: str | None
     error: str | None
+    position_id: str | None
     created_at: datetime
+    updated_at: datetime
 
 
 class PositionOut(ORMModel):
@@ -401,3 +403,20 @@ class CandlesOut(BaseModel):
     timeframe: str
     simulated: bool
     candles: list[CandleOut]
+
+
+class ClosePositionIn(BaseModel):
+    """Omit the body, or send fraction 1, to close everything."""
+
+    fraction: Decimal = Field(default=Decimal(1), gt=0, le=1)
+    request_id: str = Field(
+        default="full", min_length=4, max_length=64, pattern=r"^[A-Za-z0-9-]+$"
+    )
+
+
+class PositionMark(BaseModel):
+    id: str
+    last_price: Decimal | None
+    unrealized_pnl_usd: Decimal | None = None
+    total_pnl_usd: Decimal | None = None
+    return_on_margin: Decimal | None = None

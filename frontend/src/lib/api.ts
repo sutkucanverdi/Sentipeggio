@@ -171,7 +171,17 @@ export interface Order {
   trigger_price: string | null
   avg_fill_price: string | null
   error: string | null
+  position_id: string | null
   created_at: string
+  updated_at: string
+}
+
+export interface PositionMark {
+  id: string
+  last_price: string | null
+  unrealized_pnl_usd?: string | null
+  total_pnl_usd?: string | null
+  return_on_margin?: string | null
 }
 
 export interface PnlSummary {
@@ -397,7 +407,11 @@ export const api = {
     leverage: number
     request_id: string
   }) => post<ManualTradeResult>('/trades/manual', body),
-  closePosition: (id: string) => post<Position>(`/trades/positions/${id}/close`),
+  closePosition: (id: string, fraction = 1, requestId = 'full') =>
+    post<Position>(`/trades/positions/${id}/close`, { fraction: String(fraction), request_id: requestId }),
+  liveMarks: () => request<PositionMark[]>('/trades/positions/live'),
+  ordersFor: (market: string) =>
+    request<Order[]>(`/trades/orders?limit=200&symbol=${encodeURIComponent(market)}`),
   candles: (symbol: string, timeframe: Timeframe, limit = 120) =>
     request<CandleSet>(`/tokens/${symbol}/candles?timeframe=${timeframe}&limit=${limit}`),
 

@@ -81,6 +81,8 @@ const REASONS: Record<string, string> = {
   no_exchange_key: 'Önce bir borsa hesabı bağlayın (Bot Ayarları → Borsa bağlantısı).',
   no_market: 'Bu token için borsada işlem yapılabilen bir piyasa yok.',
   position_closed: 'Bu işlem zaten kapanmış.',
+  position_changed: 'Bu işlem borsada az önce değişti (bir kâr al ya da stop gerçekleşmiş olabilir). Sayfayı yenileyip tekrar deneyin.',
+  partial_close_unsupported: 'DEX işlemleri yalnızca tamamen kapatılabilir.',
   order_book_empty: 'Borsada şu an alıcı/satıcı yok; işlem açılmadı.',
   'entry did not fill': 'Emir gerçekleşmedi; işlem açılmadı.',
   size_too_small: 'Hesaplanan işlem, borsanın izin verdiği en küçük tutarın altında kaldı.',

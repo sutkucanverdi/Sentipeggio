@@ -10,8 +10,9 @@ import {
   ShieldCheck,
   TrendingUp,
 } from 'lucide-react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ClosePositionButton } from '../components/ClosePosition'
+import { ClosePositionButton, closedMessage, LivePnl } from '../components/ClosePosition'
 import {
   DirectionBadge,
   Empty,
@@ -33,7 +34,7 @@ import {
   relativeTime,
   signedUsd,
 } from '../lib/format'
-import { useAction, useResource } from '../lib/hooks'
+import { useAction, useLiveMarks, useResource } from '../lib/hooks'
 
 function BotStatus({
   profile,
@@ -206,6 +207,8 @@ export function HomePage({
   const keys = useResource(api.exchangeKeys)
 
   const open = positions.data?.filter((position) => position.status === 'open') ?? []
+  const marks = useLiveMarks(open.length > 0)
+  const [closedNote, setClosedNote] = useState<string | null>(null)
   const waiting = signals.data?.filter((signal) => signal.status === 'awaiting_confirmation').length ?? 0
   const hasKey = Boolean(keys.data?.length)
   const total = pnl.data ? Number(pnl.data.total_realized_usd) : 0
@@ -282,6 +285,11 @@ export function HomePage({
           >
             {positions.loading && <Loading />}
             <ErrorNote message={positions.error} />
+            {closedNote && (
+              <p className="mb-2 text-xs font-semibold text-ink" role="status">
+                {closedNote}
+              </p>
+            )}
             {!positions.loading && !open.length && (
               <Empty>
                 Açık işlem yok. Bot onaylanan bir sinyal bulunca ya da siz{' '}
@@ -308,8 +316,16 @@ export function HomePage({
                       <CandlestickChart size={13} aria-hidden />
                       Grafiği aç
                     </Link>
+                    <LivePnl mark={marks[position.id]} />
                     <span className="ml-auto">
-                      <ClosePositionButton position={position} onClosed={() => void positions.reload()} />
+                      <ClosePositionButton
+                        position={position}
+                        onClosed={(closed, fraction) => {
+                          setClosedNote(closedMessage(closed, fraction))
+                          void positions.reload()
+                          void pnl.reload()
+                        }}
+                      />
                     </span>
                   </div>
                   <div className="num mt-1 flex flex-wrap gap-x-4 text-ink-2">

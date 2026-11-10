@@ -294,6 +294,10 @@ class CexExecutor:
         await with_retry(self.client.load_markets)
         return self._tick_and_step(symbol)[2]
 
+    def amount_step(self, symbol: str) -> Decimal:
+        """Smallest order increment, in contracts. Markets must be loaded."""
+        return self._tick_and_step(symbol)[1]
+
     def _tick_and_step(self, symbol: str) -> tuple[Decimal, Decimal, Decimal]:
         market = self.client.market(symbol)
         precision = market.get("precision") or {}
@@ -462,21 +466,8 @@ class CexExecutor:
         ]
 
         async def place(role: OrderRole, tag: str, amount: Decimal, trigger: dict) -> PlacedOrder:
-            client_id = client_order_id(request.idempotency_key, tag)
-            trigger_key, trigger_price = next(iter(trigger.items()))
-            response = await self.client.create_order(
-                symbol, "market", close_side, float(amount), None,
-                {trigger_key: float(trigger_price), "reduceOnly": True, "clientOrderId": client_id},
-            )
-            return PlacedOrder(
-                role=role,
-                side=close_side,
-                order_type="market",
-                amount=amount,
-                client_order_id=client_id,
-                external_id=response.get("id"),
-                trigger_price=trigger_price,
-                status=str(response.get("status") or "open"),
+            return await self._place_leg(
+                symbol, close_side, request.idempotency_key, role, tag, amount, trigger
             )
 
         outcomes = await asyncio.gather(*(place(*leg) for leg in legs), return_exceptions=True)
@@ -493,6 +484,91 @@ class CexExecutor:
 
         result.status = ExecutionStatus.FILLED
         return result
+
+    async def _place_leg(
+        self,
+        symbol: str,
+        close_side: str,
+        idempotency_key: str,
+        role: OrderRole,
+        tag: str,
+        amount: Decimal,
+        trigger: dict,
+    ) -> PlacedOrder:
+        client_id = client_order_id(idempotency_key, tag)
+        trigger_key, trigger_price = next(iter(trigger.items()))
+        response = await self.client.create_order(
+            symbol, "market", close_side, float(amount), None,
+            {trigger_key: float(trigger_price), "reduceOnly": True, "clientOrderId": client_id},
+        )
+        return PlacedOrder(
+            role=role,
+            side=close_side,
+            order_type="market",
+            amount=amount,
+            client_order_id=client_id,
+            external_id=response.get("id"),
+            trigger_price=trigger_price,
+            status=str(response.get("status") or "open"),
+        )
+
+    async def live_contracts(self, symbol: str) -> Decimal:
+        """Contracts the venue holds on this market right now (0 if none)."""
+        positions = await with_retry(lambda: self.client.fetch_positions([symbol]))
+        return sum(
+            (
+                Decimal(str(p.get("contracts") or 0))
+                for p in positions
+                if p.get("symbol") == symbol
+            ),
+            _ZERO,
+        )
+
+    async def reduce(
+        self, symbol: str, direction: SignalDirection, contracts: Decimal, client_id: str
+    ) -> PlacedOrder:
+        """Close part of a position at market, reduce-only so it can never flip it."""
+        close_side = "sell" if direction is SignalDirection.LONG else "buy"
+        order = await self.client.create_order(
+            symbol, "market", close_side, float(contracts), None,
+            {"reduceOnly": True, "clientOrderId": client_id},
+        )
+        average = _dec(order.get("average")) or await self.fetch_last_price(symbol)
+        return PlacedOrder(
+            role=OrderRole.CLOSE,
+            side=close_side,
+            order_type="market",
+            amount=contracts,
+            client_order_id=client_id,
+            external_id=order.get("id"),
+            status=str(order.get("status") or "closed"),
+            filled=_dec(order.get("filled")) or contracts,
+            average=average,
+        )
+
+    async def place_protection(
+        self,
+        symbol: str,
+        direction: SignalDirection,
+        legs: list[tuple[OrderRole, str, Decimal, dict]],
+        idempotency_key: str,
+    ) -> list[PlacedOrder]:
+        """Place a fresh stop and take-profits; all of them or none."""
+        close_side = "sell" if direction is SignalDirection.LONG else "buy"
+        outcomes = await asyncio.gather(
+            *(
+                self._place_leg(symbol, close_side, idempotency_key, role, tag, amount, trigger)
+                for role, tag, amount, trigger in legs
+            ),
+            return_exceptions=True,
+        )
+        placed = [o for o in outcomes if isinstance(o, PlacedOrder)]
+        failures = [o for o in outcomes if isinstance(o, BaseException)]
+        if failures:
+            for order in placed:
+                await self.cancel_quietly(order.external_id, symbol)
+            raise failures[0]
+        return placed
 
     def trigger_params(self) -> dict[str, Any]:
         """Binance, OKX and Gate keep stops and take-profits in a separate order service."""
@@ -587,10 +663,10 @@ class CexExecutor:
             except BaseError as exc:
                 logger.warning("cancel-all on %s (%s) failed: %s", symbol, listing, exc)
 
-    async def close_market(self, symbol: str) -> Decimal | None:
+    async def close_market(self, symbol: str) -> PlacedOrder | None:
         """Cancel the market's stop and take-profits, then close it reduce-only.
 
-        Returns the fill price, or None when the venue holds no position there
+        Returns the closing order, or None when the venue holds no position there
         (a stop or take-profit already closed it). Raises if the close fails.
         """
         positions = await with_retry(lambda: self.client.fetch_positions([symbol]))
@@ -606,10 +682,22 @@ class CexExecutor:
         if live is None:
             return None
         close_side = "sell" if live.get("side") == "long" else "buy"
+        contracts = Decimal(str(live["contracts"]))
         order = await self.client.create_order(
-            symbol, "market", close_side, float(live["contracts"]), None, {"reduceOnly": True}
+            symbol, "market", close_side, float(contracts), None, {"reduceOnly": True}
         )
-        return _dec(order.get("average")) or await self.fetch_last_price(symbol)
+        average = _dec(order.get("average")) or await self.fetch_last_price(symbol)
+        return PlacedOrder(
+            role=OrderRole.CLOSE,
+            side=close_side,
+            order_type="market",
+            amount=contracts,
+            client_order_id=f"close-{order.get('id')}",
+            external_id=order.get("id"),
+            status=str(order.get("status") or "closed"),
+            filled=contracts,
+            average=average,
+        )
 
     async def flatten_all(self) -> dict[str, list[str]]:
         """Kill switch: cancel resting orders and close every position."""

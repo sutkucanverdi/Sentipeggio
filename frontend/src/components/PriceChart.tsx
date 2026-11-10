@@ -2,14 +2,18 @@ import {
   CandlestickSeries,
   ColorType,
   createChart,
+  createSeriesMarkers,
   LineStyle,
   type IChartApi,
   type ISeriesApi,
+  type ISeriesMarkersPluginApi,
+  type SeriesMarker,
+  type Time,
   type UTCTimestamp,
 } from 'lightweight-charts'
 import { RefreshCw } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { api, type CandleSet, type Position, type Timeframe } from '../lib/api'
+import { api, type CandleSet, type Order, type Position, type Timeframe } from '../lib/api'
 import { price } from '../lib/format'
 import { ErrorNote, Loading } from './ui'
 
@@ -22,17 +26,57 @@ const TIMEFRAMES: { key: Timeframe; label: string }[] = [
 
 const REFRESH_MS = 30_000
 
+// The chart library draws UTC; shifting by the local offset shows the user's own clock.
+const LOCAL_OFFSET = -new Date().getTimezoneOffset() * 60
+
+const SECONDS: Record<Timeframe, number> = { '15m': 900, '1h': 3600, '4h': 14400, '1d': 86400 }
+
+const ROLE_TEXT: Record<Order['role'], string> = {
+  entry: 'Giriş',
+  take_profit: 'Kâr al',
+  stop_loss: 'Stop',
+  close: 'Kapatma',
+}
+
+/** Filled orders as chart markers, snapped to the candle they happened in. */
+function toMarkers(fills: Order[], timeframe: Timeframe, first: number, last: number): SeriesMarker<Time>[] {
+  const size = SECONDS[timeframe]
+  return fills
+    .filter((order) => order.status === 'filled' && order.avg_fill_price)
+    .map((order) => {
+      // Stops and take-profits fill after they are placed; their update time is the fill.
+      const stamp = order.role === 'entry' || order.role === 'close' ? order.created_at : order.updated_at
+      const seconds = Math.floor(new Date(stamp).getTime() / 1000)
+      return { order, bar: seconds - (seconds % size) }
+    })
+    .filter(({ bar }) => bar >= first && bar <= last)
+    .sort((a, b) => a.bar - b.bar)
+    .map(({ order, bar }) => {
+      const buy = order.side === 'buy'
+      return {
+        time: (bar + LOCAL_OFFSET) as UTCTimestamp,
+        position: buy ? 'belowBar' : 'aboveBar',
+        shape: buy ? 'arrowUp' : 'arrowDown',
+        color: buy ? '#00f5a0' : '#ff4470',
+        text: `${ROLE_TEXT[order.role]} ${price(order.avg_fill_price)}`,
+      } satisfies SeriesMarker<Time>
+    })
+}
+
 /** Candles for one token, with the open trade's entry, stop and take-profit drawn on it. */
 export default function PriceChart({
   symbol,
   position,
+  fills = [],
 }: {
   symbol: string
   position?: Position | null
+  fills?: Order[]
 }) {
   const container = useRef<HTMLDivElement>(null)
   const chart = useRef<IChartApi | null>(null)
   const series = useRef<ISeriesApi<'Candlestick'> | null>(null)
+  const markers = useRef<ISeriesMarkersPluginApi<Time> | null>(null)
   const [timeframe, setTimeframe] = useState<Timeframe>('1h')
   const [data, setData] = useState<CandleSet | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -62,11 +106,13 @@ export default function PriceChart({
       wickUpColor: '#00f5a0',
       wickDownColor: '#ff4470',
     })
+    markers.current = createSeriesMarkers(series.current, [])
     chart.current = instance
     return () => {
       instance.remove()
       chart.current = null
       series.current = null
+      markers.current = null
     }
   }, [])
 
@@ -96,7 +142,7 @@ export default function PriceChart({
     if (!target || !data) return
     target.setData(
       data.candles.map((candle) => ({
-        time: Math.floor(new Date(candle.time).getTime() / 1000) as UTCTimestamp,
+        time: (Math.floor(new Date(candle.time).getTime() / 1000) + LOCAL_OFFSET) as UTCTimestamp,
         open: Number(candle.open),
         high: Number(candle.high),
         low: Number(candle.low),
@@ -110,6 +156,13 @@ export default function PriceChart({
       fitted.current = view
     }
   }, [data])
+
+  useEffect(() => {
+    const plugin = markers.current
+    if (!plugin || !data?.candles.length) return
+    const bars = data.candles.map((candle) => Math.floor(new Date(candle.time).getTime() / 1000))
+    plugin.setMarkers(toMarkers(fills, data.timeframe, bars[0] ?? 0, bars.at(-1) ?? 0))
+  }, [fills, data])
 
   useEffect(() => {
     const target = series.current
@@ -193,6 +246,11 @@ export default function PriceChart({
         <p className="mt-2 text-[11px] text-warn">
           Demo fiyatı: bu grafik sahte, gerçek piyasa verisi değil. Testnet ortamında gerçek fiyatlar
           görünür.
+        </p>
+      )}
+      {fills.some((order) => order.status === 'filled') && (
+        <p className="mt-1 text-[11px] text-ink-3">
+          Oklar geçmiş işlemlerinizi gösterir: yeşil yukarı ok alış, kırmızı aşağı ok satış.
         </p>
       )}
       {position?.status === 'open' && (

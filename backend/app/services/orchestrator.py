@@ -4,7 +4,7 @@ import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
-from decimal import Decimal
+from decimal import ROUND_DOWN, Decimal
 from typing import Any
 
 from ccxt.base.errors import BaseError
@@ -48,6 +48,7 @@ from app.trading.cex_executor import (
     ExchangeCredentials,
     ExecutionResult,
     ExecutionStatus,
+    PlacedOrder,
     client_order_id,
     create_exchange_client,
 )
@@ -780,9 +781,12 @@ class ExecutionOrchestrator:
             raise RiskViolation("no_exchange_key", "the exchange key for this position is gone")
         executor = self._executor(key)
         try:
-            exit_price = await executor.close_market(position.symbol)
+            closing = await executor.close_market(position.symbol)
         finally:
             await executor.close()
+        exit_price = closing.average if closing else None
+        if closing is not None:
+            self.session.add(self._order_row(position, closing, f"{position.id}:close"))
         if exit_price is None:
             # A stop or take-profit already closed it on the venue: book those fills.
             try:
@@ -805,6 +809,208 @@ class ExecutionOrchestrator:
         position.remaining_amount = Decimal(0)
         self._close(position, "manual")
         await self._cancel_local_orders(position.id)
+
+    def _order_row(self, position: Position, placed: PlacedOrder, key: str) -> TradeOrder:
+        return TradeOrder(
+            client_order_id=client_order_id(key, placed.role.value),
+            user_id=position.user_id,
+            signal_id=position.signal_id,
+            position_id=position.id,
+            venue_type=VenueType.CEX,
+            venue=position.venue,
+            execution_mode=self.settings.execution_mode.value,
+            symbol=position.symbol,
+            side=OrderSide(placed.side),
+            role=placed.role,
+            order_type=OrderType(placed.order_type),
+            status=_order_status(placed.status),
+            amount=placed.amount,
+            trigger_price=placed.trigger_price,
+            filled_amount=placed.filled,
+            avg_fill_price=placed.average,
+            external_order_id=placed.external_id,
+        )
+
+    async def reduce_position(
+        self, user_id: str, position_id: str, fraction: Decimal, request_id: str
+    ) -> Position:
+        """Close part of a position and re-size its stop and take-profits to the rest."""
+        if fraction >= 1:
+            return await self.close_position(user_id, position_id)
+        position = await self.session.get(Position, position_id)
+        if position is None or position.user_id != user_id:
+            raise LookupError("position")
+        if position.status is not PositionStatus.OPEN:
+            raise RiskViolation("position_closed", "position is already closed")
+        if position.venue_type is not VenueType.CEX:
+            raise RiskViolation("partial_close_unsupported", "DEX positions close in full")
+        idempotency = f"{position.id}:reduce:{request_id}"
+        if await self._already_processed(client_order_id(idempotency, OrderRole.CLOSE.value)):
+            return position
+        key = await self.session.get(UserExchangeKey, position.credential_id)
+        if key is None:
+            raise RiskViolation("no_exchange_key", "the exchange key for this position is gone")
+
+        executor = self._executor(key)
+        try:
+            contract_size = await executor.contract_size(position.symbol)
+            step = executor.amount_step(position.symbol)
+            held = position.remaining_amount / contract_size
+            if await executor.live_contracts(position.symbol) < held:
+                # A stop or take-profit filled in the meantime: sync instead of guessing.
+                raise RiskViolation("position_changed", "the position changed; refresh and retry")
+            part = Decimal(executor.client.amount_to_precision(position.symbol, held * fraction))
+            rest = held - part
+            if part <= 0 or rest <= 0:
+                raise RiskViolation("size_too_small", "this part is too small to close separately")
+
+            closing = await executor.reduce(
+                position.symbol,
+                position.direction,
+                part,
+                client_order_id(idempotency, OrderRole.CLOSE.value),
+            )
+            self.session.add(self._order_row(position, closing, idempotency))
+            closed_base = closing.filled * contract_size
+            self._realize_cex(position, closing.average, closed_base)
+            position.remaining_amount -= closed_base
+            await self.session.flush()
+
+            legs = self._protection_legs(position, rest, step)
+            try:
+                placed = await executor.place_protection(
+                    position.symbol, position.direction, legs, f"{idempotency}:protect"
+                )
+            except Exception as exc:  # noqa: BLE001
+                # The old reduce-only legs stay in place and still cover the rest.
+                logger.warning("re-sizing the bracket of %s failed: %s", position.id, exc)
+                self._audit(
+                    user_id,
+                    "rebracket_failed",
+                    {"position": position.id, "error": type(exc).__name__},
+                )
+            else:
+                rows = await self.session.execute(
+                    select(TradeOrder).where(
+                        TradeOrder.position_id == position.id,
+                        TradeOrder.status == OrderStatus.OPEN,
+                    )
+                )
+                for order in rows.scalars().all():
+                    await executor.cancel_quietly(order.external_order_id, position.symbol)
+                    order.status = OrderStatus.CANCELED
+                for leg in placed:
+                    self.session.add(
+                        self._order_row(position, leg, f"{idempotency}:{leg.client_order_id}")
+                    )
+                take_profits = [leg for leg in placed if leg.role is OrderRole.TAKE_PROFIT]
+                if len(take_profits) == 2 and not position.tp1_filled:
+                    position.tp1_amount = take_profits[0].amount * contract_size
+        finally:
+            await executor.close()
+
+        self._audit(
+            user_id,
+            "position_reduced",
+            {"position": position.id, "fraction": str(fraction), "price": str(closing.average)},
+        )
+        await self.session.commit()
+        await self._alert(
+            user_id,
+            "position_reduced",
+            f"{position.symbol}: closed {fraction:.0%}, "
+            f"PnL so far {position.realized_pnl_usd:.2f} USD",
+        )
+        return position
+
+    @staticmethod
+    def _protection_legs(
+        position: Position, contracts: Decimal, step: Decimal
+    ) -> list[tuple[OrderRole, str, Decimal, dict]]:
+        """A stop for everything left, and the take-profits that have not filled yet."""
+        legs: list[tuple[OrderRole, str, Decimal, dict]] = [
+            (OrderRole.STOP_LOSS, "stop", contracts, {"stopLossPrice": position.stop_price})
+        ]
+        if position.tp2_price is None:
+            return legs
+        if position.tp1_filled or position.tp1_price is None:
+            legs.append(
+                (OrderRole.TAKE_PROFIT, "tp2", contracts, {"takeProfitPrice": position.tp2_price})
+            )
+            return legs
+        share = (position.tp1_amount or position.amount / 2) / position.amount
+        first = (contracts * share / step).to_integral_value(ROUND_DOWN) * step
+        second = contracts - first
+        if first <= 0 or second <= 0:
+            legs.append(
+                (OrderRole.TAKE_PROFIT, "tp1", contracts, {"takeProfitPrice": position.tp1_price})
+            )
+            return legs
+        legs.append((OrderRole.TAKE_PROFIT, "tp1", first, {"takeProfitPrice": position.tp1_price}))
+        legs.append(
+            (OrderRole.TAKE_PROFIT, "tp2", second, {"takeProfitPrice": position.tp2_price})
+        )
+        return legs
+
+    async def _mark_price(self, position: Position, executor: CexExecutor | None) -> Decimal | None:
+        try:
+            if executor is not None:
+                return await executor.fetch_last_price(position.symbol)
+            token = await self.session.scalar(
+                select(Token).where(Token.symbol == position.symbol.split("/")[0]).limit(1)
+            )
+            if token is None or self.market is None:
+                return None
+            return (await self.market.snapshot(token)).price
+        except Exception:  # noqa: BLE001
+            logger.warning("no live price for %s", position.symbol)
+            return None
+
+    async def live_marks(self, user_id: str) -> list[dict[str, Any]]:
+        """Current price and unrealized result of each open position, net of fees."""
+        rows = await self.session.execute(
+            select(Position).where(
+                Position.user_id == user_id, Position.status == PositionStatus.OPEN
+            )
+        )
+        by_venue: dict[str | None, list[Position]] = {}
+        for position in rows.scalars().all():
+            by_venue.setdefault(position.credential_id, []).append(position)
+
+        marks: list[dict[str, Any]] = []
+        for credential_id, group in by_venue.items():
+            key = (
+                await self.session.get(UserExchangeKey, credential_id)
+                if credential_id and group[0].venue_type is VenueType.CEX
+                else None
+            )
+            # One exchange client per account, reused for all its markets.
+            executor = self._executor(key) if key is not None else None
+            try:
+                for position in group:
+                    last = await self._mark_price(position, executor)
+                    marks.append(self._mark(position, last))
+            finally:
+                if executor is not None:
+                    await executor.close()
+        return marks
+
+    def _mark(self, position: Position, last: Decimal | None) -> dict[str, Any]:
+        if last is None:
+            return {"id": position.id, "last_price": None}
+        gross = pnl_usd(position.direction, position.entry_price, last, position.remaining_amount)
+        fee = trade_fee_usd(
+            position.entry_price, last, position.remaining_amount, self.settings.exchange_fee_rate
+        )
+        unrealized = gross - fee
+        total = position.realized_pnl_usd + unrealized
+        return {
+            "id": position.id,
+            "last_price": last,
+            "unrealized_pnl_usd": unrealized,
+            "total_pnl_usd": total,
+            "return_on_margin": total / position.margin_usd if position.margin_usd else None,
+        }
 
     async def _close_dex(self, position: Position) -> None:
         wallet = await self.session.get(DexWalletConfig, position.credential_id)
@@ -851,12 +1057,34 @@ class ExecutionOrchestrator:
                     executor = self._executor(key)
                     try:
                         last = await executor.fetch_last_price(position.symbol)
+                        contracts = position.remaining_amount / await executor.contract_size(
+                            position.symbol
+                        )
                     finally:
                         await executor.close()
+                    await self._cancel_local_orders(position.id)
+                    is_long = position.direction is SignalDirection.LONG
+                    # Kept in the order history so the exit shows on the chart.
+                    self.session.add(
+                        self._order_row(
+                            position,
+                            PlacedOrder(
+                                role=OrderRole.CLOSE,
+                                side="sell" if is_long else "buy",
+                                order_type="market",
+                                amount=contracts,
+                                client_order_id="",
+                                external_id=None,
+                                status="closed",
+                                filled=contracts,
+                                average=last,
+                            ),
+                            f"{position.id}:kill",
+                        )
+                    )
                     self._realize_cex(position, last, position.remaining_amount)
                     position.remaining_amount = Decimal(0)
                     self._close(position, "kill_switch")
-                    await self._cancel_local_orders(position.id)
 
         await self._close_dex_positions(user_id, closed, failed)
         self._audit(user_id, "kill_switch_activated", {"closed": closed, "failed": failed})

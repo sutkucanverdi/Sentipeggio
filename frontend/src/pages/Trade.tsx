@@ -1,7 +1,7 @@
 import { ArrowDownRight, ArrowUpRight, CandlestickChart, ShieldCheck } from 'lucide-react'
 import { lazy, Suspense, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { ClosePositionButton } from '../components/ClosePosition'
+import { ClosePositionButton, closedMessage, LivePnl } from '../components/ClosePosition'
 import {
   Button,
   DirectionBadge,
@@ -14,8 +14,8 @@ import {
   Panel,
 } from '../components/ui'
 import { api, type Position, type RiskProfile, type SystemInfo } from '../lib/api'
-import { dateTime, explain, GLOSSARY, price, signedUsd } from '../lib/format'
-import { useAction, useResource } from '../lib/hooks'
+import { dateTime, explain, GLOSSARY, price } from '../lib/format'
+import { useAction, useLiveMarks, useResource } from '../lib/hooks'
 
 // The chart library is heavy; it loads with this page only.
 const PriceChart = lazy(() => import('../components/PriceChart'))
@@ -200,18 +200,29 @@ export function TradePage({ system, risk }: { system: SystemInfo | null; risk: R
   const positions = useResource(api.positions)
   const keys = useResource(api.exchangeKeys)
   const [params, setParams] = useSearchParams()
-  const [closedNote, setClosedNote] = useState<Position | null>(null)
+  const [closedNote, setClosedNote] = useState<{ text: string; good: boolean } | null>(null)
+  const [historyVersion, setHistoryVersion] = useState(0)
 
   const tradable = useMemo(() => (tokens.data ?? []).filter((token) => token.cex_symbol), [tokens.data])
   const open = (positions.data ?? []).filter((position) => position.status === 'open')
+  const marks = useLiveMarks(open.length > 0)
   const requested = params.get('symbol')
   const symbol =
     (requested && tradable.some((token) => token.symbol === requested) && requested) ||
     (open[0] && tokenOf(open[0])) ||
     tradable[0]?.symbol ||
     null
+  const market = tradable.find((token) => token.symbol === symbol)?.cex_symbol ?? null
+  const fills = useResource(
+    () => (market ? api.ordersFor(market) : Promise.resolve([])),
+    [market, historyVersion],
+  )
   const charted = open.find((position) => tokenOf(position) === symbol) ?? null
   const choose = (next: string) => setParams({ symbol: next }, { replace: true })
+  const changed = () => {
+    void positions.reload()
+    setHistoryVersion((value) => value + 1)
+  }
 
   return (
     <>
@@ -251,25 +262,24 @@ export function TradePage({ system, risk }: { system: SystemInfo | null; risk: R
           <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
             <Panel title="Fiyat grafiği" aside={<CandlestickChart size={15} className="text-ink-3" aria-hidden />}>
               <Suspense fallback={<Loading />}>
-                <PriceChart key={symbol} symbol={symbol} position={charted} />
+                <PriceChart key={symbol} symbol={symbol} position={charted} fills={fills.data ?? []} />
               </Suspense>
             </Panel>
             <ManualTrade
               symbol={symbol}
               risk={risk}
               hasKey={Boolean(keys.data?.length)}
-              onOpened={() => void positions.reload()}
+              onOpened={changed}
             />
           </div>
 
           <Panel title="Açık işlemlerim">
             {closedNote && (
               <p
-                className={`mb-2 text-xs font-semibold ${Number(closedNote.realized_pnl_usd) >= 0 ? 'text-up' : 'text-down'}`}
+                className={`mb-2 text-xs font-semibold ${closedNote.good ? 'text-up' : 'text-down'}`}
                 role="status"
               >
-                {tokenOf(closedNote)} işlemi kapatıldı. Net sonuç: {signedUsd(closedNote.realized_pnl_usd)}
-                {' '}(ücretler dahil).
+                {closedNote.text}
               </p>
             )}
             {!positions.loading && !open.length && <Empty>Açık işlem yok.</Empty>}
@@ -293,8 +303,11 @@ export function TradePage({ system, risk }: { system: SystemInfo | null; risk: R
                       </span>
                     )}
                   </span>
+                  <LivePnl mark={marks[position.id]} />
                   <span className="text-[11px] text-ink-3">
                     {position.signal_id ? 'Sinyalden' : 'Elle açıldı'} · {dateTime(position.opened_at)}
+                    {Number(position.remaining_amount) < Number(position.amount) &&
+                      ` · %${Math.round((Number(position.remaining_amount) / Number(position.amount)) * 100)} kaldı`}
                   </span>
                   <span className="ml-auto flex items-center gap-2">
                     {tokenOf(position) !== symbol && (
@@ -304,9 +317,12 @@ export function TradePage({ system, risk }: { system: SystemInfo | null; risk: R
                     )}
                     <ClosePositionButton
                       position={position}
-                      onClosed={(closed) => {
-                        setClosedNote(closed)
-                        void positions.reload()
+                      onClosed={(closed, fraction) => {
+                        setClosedNote({
+                          text: closedMessage(closed, fraction),
+                          good: Number(closed.realized_pnl_usd) >= 0,
+                        })
+                        changed()
                       }}
                     />
                   </span>

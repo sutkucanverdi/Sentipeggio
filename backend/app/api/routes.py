@@ -21,6 +21,7 @@ from app.api.schemas import (
     ChannelCreated,
     ChannelIn,
     ChannelOut,
+    ClosePositionIn,
     Credentials,
     DemoMoveIn,
     DemoPriceIn,
@@ -39,6 +40,7 @@ from app.api.schemas import (
     OrderOut,
     PnlPoint,
     PnlSummary,
+    PositionMark,
     PositionOut,
     ProposalOut,
     RiskFactor,
@@ -648,15 +650,27 @@ async def simulate(body: SimulationIn, session: SessionDep, user: CurrentUser) -
 # Trades -------------------------------------------------------------------------------
 @router.get("/trades/orders", response_model=list[OrderOut])
 async def list_orders(
-    session: SessionDep, user: CurrentUser, limit: Annotated[int, Query(ge=1, le=500)] = 100
+    session: SessionDep,
+    user: CurrentUser,
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+    symbol: Annotated[str | None, Query(max_length=64)] = None,
 ) -> list[TradeOrder]:
-    rows = await session.execute(
+    statement = (
         select(TradeOrder)
         .where(TradeOrder.user_id == user.id)
         .order_by(TradeOrder.created_at.desc())
         .limit(limit)
     )
+    if symbol is not None:
+        statement = statement.where(TradeOrder.symbol == symbol)
+    rows = await session.execute(statement)
     return list(rows.scalars().all())
+
+
+@router.get("/trades/positions/live", response_model=list[PositionMark])
+async def live_positions(session: SessionDep, user: CurrentUser) -> list[dict]:
+    """Live price and unrealized result (net of fees) of each open position."""
+    return await build_orchestrator(session).live_marks(user.id)
 
 
 @router.get("/trades/positions", response_model=list[PositionOut])
@@ -704,9 +718,18 @@ async def manual_trade(
 
 
 @router.post("/trades/positions/{position_id}/close", response_model=PositionOut)
-async def close_position(position_id: str, session: SessionDep, user: CurrentUser) -> Position:
+async def close_position(
+    position_id: str,
+    session: SessionDep,
+    user: CurrentUser,
+    body: ClosePositionIn | None = None,
+) -> Position:
+    """Close a position, or part of it; the rest keeps a re-sized stop and take-profits."""
+    body = body or ClosePositionIn()
     try:
-        return await build_orchestrator(session).close_position(user.id, position_id)
+        return await build_orchestrator(session).reduce_position(
+            user.id, position_id, body.fraction, body.request_id
+        )
     except LookupError as exc:
         raise _not_found("position") from exc
     except RiskViolation as exc:
