@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import ExecutionMode, get_settings
 from app.core.constants import DEFAULT_EXCHANGE_FEE_RATE
-from app.core.crypto import fingerprint, get_cipher, mask
+from app.core.crypto import SecretDecryptionError, fingerprint, get_cipher, mask
 from app.core.security import hash_password
 from app.db.base import new_id, utcnow
 from app.db.session import create_schema, get_engine, get_session_factory
@@ -43,7 +43,7 @@ from app.models.enums import (
     SignalStatus,
     VenueType,
 )
-from app.services.orchestrator import seal_credentials
+from app.services.orchestrator import open_credentials, seal_credentials
 from app.services.runtime import get_embedder
 from app.trading.cex_executor import ExchangeCredentials
 
@@ -299,9 +299,38 @@ def _entry_order(
     )
 
 
+DEMO_CREDENTIALS = ExchangeCredentials("demo-mock-api-key", "demo-mock-api-secret")
+
+
+async def _repair_demo_key(session: AsyncSession, user_id: str) -> bool:
+    """Re-seal the fake demo key if the master key changed without a rotation.
+
+    The demo key's plaintext is public, so it can always be rebuilt. Real keys are
+    never touched here; they go through ``python -m app.reseal_secrets``.
+    """
+    cipher = get_cipher()
+    repaired = False
+    for key in await session.scalars(
+        select(UserExchangeKey).where(UserExchangeKey.user_id == user_id)
+    ):
+        try:
+            open_credentials(cipher, key)
+        except SecretDecryptionError:
+            for column, value in seal_credentials(
+                cipher, user_id, key.exchange, DEMO_CREDENTIALS
+            ).items():
+                setattr(key, column, value)
+            repaired = True
+    await session.commit()
+    return repaired
+
+
 async def seed(session: AsyncSession) -> bool:
     """Returns False when demo data already exists."""
-    if await session.scalar(select(User.id).where(User.email == DEMO_EMAIL)):
+    existing = await session.scalar(select(User.id).where(User.email == DEMO_EMAIL))
+    if existing:
+        if await _repair_demo_key(session, existing):
+            print("demo exchange key re-sealed with the current master key")
         return False
 
     tokens = await _seed_tokens(session)
@@ -310,7 +339,7 @@ async def seed(session: AsyncSession) -> bool:
     await session.flush()
     session.add(RiskProfile(user_id=user.id, auto_trade_enabled=True, min_signal_score=40))
 
-    credentials = ExchangeCredentials("demo-mock-api-key", "demo-mock-api-secret")
+    credentials = DEMO_CREDENTIALS
     key = UserExchangeKey(
         user_id=user.id,
         exchange=Exchange.BYBIT,
