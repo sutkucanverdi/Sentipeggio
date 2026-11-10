@@ -2,6 +2,7 @@ import {
   ArrowRight,
   Bot,
   Brain,
+  CandlestickChart,
   CheckCircle2,
   Circle,
   FileSearch,
@@ -10,6 +11,7 @@ import {
   TrendingUp,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { ClosePositionButton } from '../components/ClosePosition'
 import {
   DirectionBadge,
   Empty,
@@ -281,7 +283,13 @@ export function HomePage({
             {positions.loading && <Loading />}
             <ErrorNote message={positions.error} />
             {!positions.loading && !open.length && (
-              <Empty>Açık işlem yok. Bot onaylanan bir sinyal bulunca burada görünür.</Empty>
+              <Empty>
+                Açık işlem yok. Bot onaylanan bir sinyal bulunca ya da siz{' '}
+                <Link to="/trade" className="text-info underline">
+                  İşlem
+                </Link>{' '}
+                sayfasından elle açınca burada görünür.
+              </Empty>
             )}
             <ul className="divide-y divide-line">
               {open.map((position) => (
@@ -291,6 +299,18 @@ export function HomePage({
                     <span className="num text-[13px] font-semibold">{position.symbol}</span>
                     <span className="text-ink-3">{position.venue}</span>
                     <span className="num ml-auto text-ink-2">giriş {price(position.entry_price)}</span>
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                    <Link
+                      to={`/trade?symbol=${position.symbol.split('/')[0]}`}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-info hover:underline"
+                    >
+                      <CandlestickChart size={13} aria-hidden />
+                      Grafiği aç
+                    </Link>
+                    <span className="ml-auto">
+                      <ClosePositionButton position={position} onClosed={() => void positions.reload()} />
+                    </span>
                   </div>
                   <div className="num mt-1 flex flex-wrap gap-x-4 text-ink-2">
                     <span>

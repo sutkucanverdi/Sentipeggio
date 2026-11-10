@@ -587,6 +587,30 @@ class CexExecutor:
             except BaseError as exc:
                 logger.warning("cancel-all on %s (%s) failed: %s", symbol, listing, exc)
 
+    async def close_market(self, symbol: str) -> Decimal | None:
+        """Cancel the market's stop and take-profits, then close it reduce-only.
+
+        Returns the fill price, or None when the venue holds no position there
+        (a stop or take-profit already closed it). Raises if the close fails.
+        """
+        positions = await with_retry(lambda: self.client.fetch_positions([symbol]))
+        live = next(
+            (
+                p
+                for p in positions
+                if p.get("symbol") == symbol and Decimal(str(p.get("contracts") or 0)) > _ZERO
+            ),
+            None,
+        )
+        await self._cancel_all(symbol)
+        if live is None:
+            return None
+        close_side = "sell" if live.get("side") == "long" else "buy"
+        order = await self.client.create_order(
+            symbol, "market", close_side, float(live["contracts"]), None, {"reduceOnly": True}
+        )
+        return _dec(order.get("average")) or await self.fetch_last_price(symbol)
+
     async def flatten_all(self) -> dict[str, list[str]]:
         """Kill switch: cancel resting orders and close every position."""
         positions = await with_retry(self.client.fetch_positions)

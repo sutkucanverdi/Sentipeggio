@@ -5,7 +5,7 @@ import secrets
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Literal
 
 import httpx
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
@@ -16,6 +16,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.api.deps import CurrentUser, SessionDep, limit_login
 from app.api.schemas import (
+    CandleOut,
+    CandlesOut,
     ChannelCreated,
     ChannelIn,
     ChannelOut,
@@ -32,6 +34,8 @@ from app.api.schemas import (
     IngestResult,
     KillSwitchIn,
     KillSwitchOut,
+    ManualTradeIn,
+    ManualTradeOut,
     OrderOut,
     PnlPoint,
     PnlSummary,
@@ -121,7 +125,7 @@ from app.trading.cex_executor import (
     validate_api_key,
 )
 from app.trading.mock_exchange import move_mock_market
-from app.trading.risk import RiskLimits, simulate_risk
+from app.trading.risk import RiskLimits, RiskViolation, simulate_risk
 
 router = APIRouter(prefix="/api/v1")
 
@@ -310,6 +314,33 @@ def _risk_factors(
                 )
             )
     return factors
+
+
+@router.get("/tokens/{symbol}/candles", response_model=CandlesOut)
+async def token_candles(
+    symbol: str,
+    session: SessionDep,
+    _user: CurrentUser,
+    timeframe: Annotated[Literal["15m", "1h", "4h", "1d"], Query()] = "1h",
+    limit: Annotated[int, Query(ge=20, le=500)] = 120,
+) -> CandlesOut:
+    token = await _token_by_symbol(session, symbol)
+    market = get_market_data()
+    try:
+        candles = await market.candles(token, timeframe, limit)
+    except MarketDataError as exc:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
+    return CandlesOut(
+        symbol=token.symbol,
+        timeframe=timeframe,
+        simulated=isinstance(market, MockMarketData),
+        candles=[
+            CandleOut(
+                time=c.time, open=c.open, high=c.high, low=c.low, close=c.close, volume=c.volume
+            )
+            for c in candles
+        ],
+    )
 
 
 @router.get("/tokens/{symbol}/due-diligence", response_model=DueDiligenceOut)
@@ -644,6 +675,42 @@ async def list_positions(
     if position_status is not None:
         statement = statement.where(Position.status == position_status)
     return list((await session.execute(statement)).scalars().all())
+
+
+def _risk_error(exc: RiskViolation) -> HTTPException:
+    return HTTPException(status.HTTP_409_CONFLICT, {"code": exc.code, "message": str(exc)})
+
+
+@router.post("/trades/manual", response_model=ManualTradeOut)
+async def manual_trade(
+    body: ManualTradeIn, session: SessionDep, user: CurrentUser
+) -> ManualTradeOut:
+    """Open a trade by hand. Every risk rule still applies; only the signal gate is skipped."""
+    token = await _token_by_symbol(session, body.symbol)
+    await _profile(session, user.id)
+    orchestrator = build_orchestrator(session)
+    try:
+        outcome = await orchestrator.open_manual(
+            user.id, token, SignalDirection(body.direction), body.leverage, body.request_id
+        )
+    except RiskViolation as exc:
+        raise _risk_error(exc) from exc
+    position = await session.get(Position, outcome.position_id) if outcome.position_id else None
+    return ManualTradeOut(
+        status=outcome.status,
+        reason=outcome.reason,
+        position=PositionOut.model_validate(position) if position else None,
+    )
+
+
+@router.post("/trades/positions/{position_id}/close", response_model=PositionOut)
+async def close_position(position_id: str, session: SessionDep, user: CurrentUser) -> Position:
+    try:
+        return await build_orchestrator(session).close_position(user.id, position_id)
+    except LookupError as exc:
+        raise _not_found("position") from exc
+    except RiskViolation as exc:
+        raise _risk_error(exc) from exc
 
 
 def summarize_pnl(closed: list[Position], open_count: int) -> PnlSummary:

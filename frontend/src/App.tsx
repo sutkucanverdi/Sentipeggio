@@ -1,6 +1,7 @@
 import {
   Activity,
   Bot,
+  CandlestickChart,
   House,
   LineChart,
   LogOut,
@@ -23,6 +24,9 @@ const TokenXrayPage = lazy(() =>
 const BotSettingsPage = lazy(() =>
   import('./pages/BotSettings').then((module) => ({ default: module.BotSettingsPage })),
 )
+const TradePage = lazy(() =>
+  import('./pages/Trade').then((module) => ({ default: module.TradePage })),
+)
 const HistoryPage = lazy(() =>
   import('./pages/History').then((module) => ({ default: module.HistoryPage })),
 )
@@ -30,6 +34,7 @@ const HistoryPage = lazy(() =>
 const NAV: { to: string; label: string; icon: LucideIcon }[] = [
   { to: '/', label: 'Özet', icon: House },
   { to: '/signals', label: 'Sinyaller', icon: Activity },
+  { to: '/trade', label: 'İşlem', icon: CandlestickChart },
   { to: '/token', label: 'Token Röntgeni', icon: Radar },
   { to: '/bot', label: 'Bot Ayarları', icon: Bot },
   { to: '/history', label: 'İşlemler ve Kâr/Zarar', icon: LineChart },
@@ -99,7 +104,7 @@ export default function App() {
             <ModeBadge system={system} />
           </span>
         </div>
-        <nav aria-label="Ana menü" className="flex gap-1 overflow-x-auto px-2 pb-2 md:flex-1 md:flex-col md:overflow-visible">
+        <nav aria-label="Ana menü" className="flex gap-1 overflow-x-auto px-2 pb-2 [scrollbar-width:none] md:flex-1 md:flex-col md:overflow-visible [&::-webkit-scrollbar]:hidden">
           {NAV.map(({ to, label, icon: Icon }) => (
             <NavLink
               key={to}
@@ -150,6 +155,7 @@ export default function App() {
             <Routes>
               <Route path="/" element={<HomePage system={system} risk={risk} onRiskChange={setRisk} />} />
               <Route path="/signals" element={<FeedPage system={system} />} />
+              <Route path="/trade" element={<TradePage system={system} risk={risk} />} />
               <Route path="/token" element={<TokenXrayPage />} />
               <Route path="/bot" element={<BotSettingsPage onRiskChange={setRisk} />} />
               <Route path="/history" element={<HistoryPage />} />

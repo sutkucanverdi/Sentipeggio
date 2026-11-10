@@ -280,6 +280,7 @@ class OrderOut(ORMModel):
 
 class PositionOut(ORMModel):
     id: str
+    signal_id: str | None
     symbol: str
     venue_type: VenueType
     venue: str
@@ -370,3 +371,33 @@ class DemoMoveIn(BaseModel):
 class DemoPriceIn(BaseModel):
     symbol: str
     price: Decimal = Field(gt=0)
+
+
+class ManualTradeIn(BaseModel):
+    symbol: str = Field(min_length=1, max_length=20)
+    direction: Literal["long", "short"]
+    leverage: int = Field(default=1, ge=1, le=HARD_MAX_LEVERAGE)
+    # Sent by the client per click, so a retried request cannot open a second trade.
+    request_id: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9-]+$")
+
+
+class ManualTradeOut(BaseModel):
+    status: str
+    reason: str
+    position: PositionOut | None = None
+
+
+class CandleOut(BaseModel):
+    time: datetime
+    open: Decimal
+    high: Decimal
+    low: Decimal
+    close: Decimal
+    volume: Decimal
+
+
+class CandlesOut(BaseModel):
+    symbol: str
+    timeframe: str
+    simulated: bool
+    candles: list[CandleOut]

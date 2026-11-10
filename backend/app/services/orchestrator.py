@@ -2,11 +2,12 @@
 
 import logging
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
+from ccxt.base.errors import BaseError
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from web3.exceptions import Web3Exception
@@ -277,11 +278,14 @@ class ExecutionOrchestrator:
             )
         finally:
             await executor.close()
-        return await self._record_cex(signal, profile, key, symbol, result, limits)
+        return await self._record_cex(
+            signal.id, signal.direction, profile, key, symbol, result, limits
+        )
 
     async def _record_cex(
         self,
-        signal: SignalEvent,
+        signal_id: str | None,
+        direction: SignalDirection,
         profile: RiskProfile,
         key: UserExchangeKey,
         symbol: str,
@@ -294,12 +298,12 @@ class ExecutionOrchestrator:
             filled, average = result.filled_base, result.average_price or Decimal(0)
             position = Position(
                 user_id=user_id,
-                signal_id=signal.id,
+                signal_id=signal_id,
                 venue_type=VenueType.CEX,
                 venue=key.exchange.value,
                 credential_id=key.id,
                 symbol=symbol,
-                direction=signal.direction,
+                direction=direction,
                 entry_price=average,
                 amount=filled,
                 remaining_amount=filled,
@@ -321,7 +325,7 @@ class ExecutionOrchestrator:
             order = TradeOrder(
                 client_order_id=placed.client_order_id,
                 user_id=user_id,
-                signal_id=signal.id,
+                signal_id=signal_id,
                 position_id=position.id if position else None,
                 parent_order_id=parent_id,
                 venue_type=VenueType.CEX,
@@ -347,7 +351,12 @@ class ExecutionOrchestrator:
         self._audit(
             user_id,
             "trade_" + result.status.value,
-            {"signal": signal.id, "symbol": symbol, "reason": result.reason},
+            {
+                "signal": signal_id,
+                "manual": signal_id is None,
+                "symbol": symbol,
+                "reason": result.reason,
+            },
         )
         if result.status is ExecutionStatus.MANUAL_INTERVENTION:
             # New entries stop until a human has dealt with the unprotected position.
@@ -356,7 +365,7 @@ class ExecutionOrchestrator:
         await self.session.commit()
 
         if result.status is ExecutionStatus.FILLED:
-            await self._alert(user_id, "position_opened", f"{signal.direction.value} {symbol}")
+            await self._alert(user_id, "position_opened", f"{direction.value} {symbol}")
         elif result.status in (ExecutionStatus.FLATTENED, ExecutionStatus.MANUAL_INTERVENTION):
             await self._alert(
                 user_id, f"execution_{result.status.value}", f"{symbol}: {result.reason}"
@@ -685,6 +694,128 @@ class ExecutionOrchestrator:
                 tx_hash=swap.tx_hash,
             )
         )
+
+    # Manual trades -------------------------------------------------------------------
+    async def open_manual(
+        self,
+        user_id: str,
+        token: Token,
+        direction: SignalDirection,
+        leverage: int,
+        request_id: str,
+    ) -> DispatchOutcome:
+        """A trade the user asks for. It skips the signal gates, never the risk rules.
+
+        Position size, the leverage cap, the stop and both take-profits, the open
+        position limit, the daily loss limit and the kill switch apply exactly as they
+        do to a signal. Only "auto trading on" is not required, because a person chose
+        this trade.
+        """
+        if direction is SignalDirection.NEUTRAL:
+            raise RiskViolation("invalid_direction", "choose long or short")
+        profile = await self.session.get(RiskProfile, user_id)
+        if not token.cex_symbol:
+            raise RiskViolation("no_market", f"{token.symbol} has no exchange market")
+        key = await self._active_key(user_id)
+        if key is None:
+            raise RiskViolation("no_exchange_key", "connect an exchange account first")
+
+        symbol = token.cex_symbol
+        idempotency = f"manual:{user_id}:{request_id}"
+        if await self._already_processed(client_order_id(idempotency, OrderRole.ENTRY.value)):
+            return DispatchOutcome(user_id, "duplicate", "already processed")
+
+        limits = RiskLimits.from_profile(profile)
+        executor = self._executor(key)
+        try:
+            equity = await executor.fetch_equity()
+            state = replace(await self._portfolio(profile, symbol, equity), auto_trade_enabled=True)
+            try:
+                assert_can_open(state, limits)
+            except RiskViolation as exc:
+                self._audit(user_id, "manual_trade_blocked", {"symbol": symbol, "code": exc.code})
+                await self.session.commit()
+                return DispatchOutcome(user_id, "blocked", exc.code)
+            result = await executor.open_position(
+                EntryRequest(
+                    symbol=symbol,
+                    direction=direction,
+                    leverage=max(1, min(leverage, limits.max_leverage)),
+                    limits=limits,
+                    idempotency_key=idempotency,
+                )
+            )
+        finally:
+            await executor.close()
+        return await self._record_cex(None, direction, profile, key, symbol, result, limits)
+
+    async def close_position(self, user_id: str, position_id: str) -> Position:
+        """Close one position now: cancel its stop and take-profits, exit the rest."""
+        position = await self.session.get(Position, position_id)
+        if position is None or position.user_id != user_id:
+            raise LookupError("position")
+        if position.status is not PositionStatus.OPEN:
+            raise RiskViolation("position_closed", "position is already closed")
+
+        if position.venue_type is VenueType.CEX:
+            await self._close_cex(position)
+        else:
+            await self._close_dex(position)
+        self._audit(
+            user_id,
+            "position_closed_manually",
+            {"position": position.id, "symbol": position.symbol},
+        )
+        await self.session.commit()
+        await self._alert(
+            user_id,
+            "position_closed",
+            f"{position.symbol}: closed by you, PnL {position.realized_pnl_usd:.2f} USD",
+        )
+        return position
+
+    async def _close_cex(self, position: Position) -> None:
+        key = await self.session.get(UserExchangeKey, position.credential_id)
+        if key is None:
+            raise RiskViolation("no_exchange_key", "the exchange key for this position is gone")
+        executor = self._executor(key)
+        try:
+            exit_price = await executor.close_market(position.symbol)
+        finally:
+            await executor.close()
+        if exit_price is None:
+            # A stop or take-profit already closed it on the venue: book those fills.
+            try:
+                await self._manage_cex(position)
+            except BaseError as exc:
+                # The venue knows neither the position nor its orders any more.
+                self._audit(
+                    position.user_id,
+                    "position_missing_on_venue",
+                    {"position": position.id, "error": type(exc).__name__},
+                )
+            if position.status is PositionStatus.CLOSED:
+                return
+            executor = self._executor(key)
+            try:
+                exit_price = await executor.fetch_last_price(position.symbol)
+            finally:
+                await executor.close()
+        self._realize_cex(position, exit_price, position.remaining_amount)
+        position.remaining_amount = Decimal(0)
+        self._close(position, "manual")
+        await self._cancel_local_orders(position.id)
+
+    async def _close_dex(self, position: Position) -> None:
+        wallet = await self.session.get(DexWalletConfig, position.credential_id)
+        token = await self.session.scalar(
+            select(Token).where(Token.symbol == position.symbol.split("/")[0]).limit(1)
+        )
+        if wallet is None or token is None or self.web3_factory is None or self.market is None:
+            raise SwapError("no_route", "wallet or token is unavailable")
+        price = (await self.market.snapshot(token)).price
+        await self._swap_out(position, wallet, token, position.remaining_amount, price)
+        self._close(position, "manual")
 
     # Kill switch ---------------------------------------------------------------------
     async def activate_kill_switch(self, user_id: str) -> dict[str, list[str]]:

@@ -74,6 +74,17 @@ const REASONS: Record<string, string> = {
     'Anahtar bu ortama ait değil. Testnet için anahtarı borsanın demo/testnet bölümünde oluşturun.',
   permissions_unverifiable: 'Bu borsada para çekme yetkisi doğrulanamıyor, anahtar güvenlik için reddedildi.',
   validation_failed: 'Anahtar şu anda doğrulanamadı, tekrar deneyin.',
+  kill_switch: 'Acil durum anahtarı açık; yeni işlem açılamaz. Bot Ayarları sayfasından serbest bırakın.',
+  duplicate_position: 'Bu token için zaten açık bir işleminiz var.',
+  max_positions: 'Aynı anda açabileceğiniz işlem sayısına ulaştınız (Bot Ayarları → Risk).',
+  daily_loss_limit: 'Günlük zarar limitine ulaşıldı; bugün yeni işlem açılmaz.',
+  no_exchange_key: 'Önce bir borsa hesabı bağlayın (Bot Ayarları → Borsa bağlantısı).',
+  no_market: 'Bu token için borsada işlem yapılabilen bir piyasa yok.',
+  position_closed: 'Bu işlem zaten kapanmış.',
+  order_book_empty: 'Borsada şu an alıcı/satıcı yok; işlem açılmadı.',
+  'entry did not fill': 'Emir gerçekleşmedi; işlem açılmadı.',
+  size_too_small: 'Hesaplanan işlem, borsanın izin verdiği en küçük tutarın altında kaldı.',
+  no_equity: 'Borsa hesabınızda kullanılabilir bakiye yok.',
 }
 
 export function explain(reasonOrCode: string | null | undefined, fallback = ''): string {
@@ -85,6 +96,7 @@ const CLOSE_REASONS: Record<string, string> = {
   stop_loss: 'Stop',
   take_profit: 'Kâr al',
   kill_switch: 'Acil kapatma',
+  manual: 'Elle kapatıldı',
 }
 
 export const closeReason = (reason: string | null) =>

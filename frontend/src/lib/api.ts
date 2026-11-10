@@ -136,6 +136,7 @@ export type RiskProfileInput = Omit<RiskProfile, 'kill_switch_active' | 'kill_sw
 
 export interface Position {
   id: string
+  signal_id: string | null
   symbol: string
   venue_type: 'cex' | 'dex'
   venue: string
@@ -186,6 +187,30 @@ export interface PnlSummary {
   max_drawdown_usd: string
   open_positions: number
   curve: { time: string; cumulative_pnl: string }[]
+}
+
+export interface Candle {
+  time: string
+  open: string
+  high: string
+  low: string
+  close: string
+  volume: string
+}
+
+export interface CandleSet {
+  symbol: string
+  timeframe: Timeframe
+  simulated: boolean
+  candles: Candle[]
+}
+
+export type Timeframe = '15m' | '1h' | '4h' | '1d'
+
+export interface ManualTradeResult {
+  status: string
+  reason: string
+  position: Position | null
 }
 
 export interface Simulation {
@@ -366,6 +391,15 @@ export const api = {
   positions: () => request<Position[]>('/trades/positions'),
   orders: () => request<Order[]>('/trades/orders?limit=50'),
   pnl: () => request<PnlSummary>('/trades/pnl'),
+  manualTrade: (body: {
+    symbol: string
+    direction: 'long' | 'short'
+    leverage: number
+    request_id: string
+  }) => post<ManualTradeResult>('/trades/manual', body),
+  closePosition: (id: string) => post<Position>(`/trades/positions/${id}/close`),
+  candles: (symbol: string, timeframe: Timeframe, limit = 120) =>
+    request<CandleSet>(`/tokens/${symbol}/candles?timeframe=${timeframe}&limit=${limit}`),
 
   channels: () => request<Channel[]>('/notifications'),
   addChannel: (body: { kind: string; label: string; target: string }) =>
