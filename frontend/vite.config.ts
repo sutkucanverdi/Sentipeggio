@@ -1,11 +1,15 @@
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 
-export default defineConfig({
-  plugins: [react(), tailwindcss()],
-  server: {
-    port: 5173,
-    proxy: { '/api': 'http://127.0.0.1:8000' },
-  },
+// `vite --mode testnet` reads .env.testnet and talks to the testnet API instead.
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, '.', '')
+  return {
+    plugins: [react(), tailwindcss()],
+    server: {
+      port: Number(env.CHAINPULSE_WEB_PORT ?? 5173),
+      proxy: { '/api': env.CHAINPULSE_API ?? 'http://127.0.0.1:8000' },
+    },
+  }
 })

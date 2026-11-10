@@ -1,4 +1,4 @@
-import { Bot, FlaskConical, Radio, Zap } from 'lucide-react'
+import { Bot, FlaskConical, Globe, Radio, RefreshCw, Zap } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import {
   Button,
@@ -163,6 +163,103 @@ function SignalCard({
   )
 }
 
+const REQUIRED_TESTNET_MOVE = 0.02
+
+function TestnetPanel({ onCreated }: { onCreated: (signal: Signal) => void }) {
+  const [hours, setHours] = useState(24)
+  const moves = useResource(() => api.testnetMoves(hours), [hours])
+  const { busy, error, run } = useAction()
+
+  const replay = async (scenario: string, symbol: string) => {
+    const created = await run(() => api.testnetReplay(scenario, symbol, hours))
+    if (created) onCreated(created)
+  }
+
+  return (
+    <Panel
+      title="Testnet senaryo tekrarı"
+      aside={<Globe size={15} className="text-info" aria-label="Gerçek OKX demo verisi" />}
+    >
+      <p className="mb-3 text-xs text-ink-2">
+        Olay seçtiğiniz süre önce olmuş sayılır. O andan bu yana OKX'teki gerçek fiyat sinyal
+        yönünde en az %2 hareket ettiyse teyit oluşur ve OKX demo hesabınızda emir açılır.
+      </p>
+      <div className="mb-3 flex items-center gap-2">
+        {[6, 24, 72].map((option) => (
+          <button
+            key={option}
+            type="button"
+            aria-pressed={hours === option}
+            onClick={() => setHours(option)}
+            className={`rounded-md px-2 py-0.5 text-xs ${hours === option ? 'bg-raised font-semibold text-ink' : 'text-ink-2 hover:text-ink'}`}
+          >
+            {option} sa
+          </button>
+        ))}
+        <button
+          type="button"
+          aria-label="Fiyatları yenile"
+          onClick={() => void moves.reload()}
+          className="ml-auto text-ink-3 hover:text-ink"
+        >
+          <RefreshCw size={14} aria-hidden />
+        </button>
+      </div>
+      {moves.loading && !moves.data && <Loading />}
+      <ErrorNote message={moves.error} />
+      <ul className="divide-y divide-line">
+        {moves.data?.map((row) => {
+          const move = row.move === null ? null : Number(row.move)
+          const longReady = move !== null && move >= REQUIRED_TESTNET_MOVE
+          const shortReady = move !== null && move <= -REQUIRED_TESTNET_MOVE
+          return (
+            <li key={row.symbol} className="py-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="num text-[13px] font-semibold">{row.symbol}</span>
+                {move === null ? (
+                  <span className="text-xs text-ink-3">{row.error ?? 'veri yok'}</span>
+                ) : (
+                  <span
+                    className={`num text-xs ${move > 0 ? 'text-up' : move < 0 ? 'text-down' : 'text-ink-2'}`}
+                  >
+                    {move > 0 ? '+' : ''}
+                    {percent(move, 2)}
+                  </span>
+                )}
+              </div>
+              <div className="mt-1.5 flex gap-1.5">
+                <Button
+                  busy={busy}
+                  className="flex-1 px-2 py-1 text-xs"
+                  disabled={move === null}
+                  title={longReady ? 'Fiyat %2 kuralını karşılıyor' : '%2 kuralı karşılanmıyor; emir açılmaz'}
+                  onClick={() => replay('dao', row.symbol)}
+                >
+                  DAO long{longReady ? ' ✓' : ''}
+                </Button>
+                <Button
+                  busy={busy}
+                  className="flex-1 px-2 py-1 text-xs"
+                  disabled={move === null}
+                  title={shortReady ? 'Fiyat %2 kuralını karşılıyor' : '%2 kuralı karşılanmıyor; emir açılmaz'}
+                  onClick={() => replay('unlock', row.symbol)}
+                >
+                  Kilit short{shortReady ? ' ✓' : ''}
+                </Button>
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+      {error && (
+        <div className="mt-2">
+          <ErrorNote message={error} />
+        </div>
+      )}
+    </Panel>
+  )
+}
+
 function DemoPanel({ onCreated }: { onCreated: (signal: Signal) => void }) {
   const tokens = useResource(api.tokens)
   const [symbol, setSymbol] = useState('ARB')
@@ -302,6 +399,7 @@ export function FeedPage({ system }: { system: SystemInfo | null }) {
           ))}
         </div>
         {demo && <DemoPanel onCreated={upsert} />}
+        {system?.execution_mode === 'testnet' && <TestnetPanel onCreated={upsert} />}
       </div>
     </>
   )

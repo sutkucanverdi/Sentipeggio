@@ -565,17 +565,27 @@ class CexExecutor:
         await self.cancel_quietly(old_stop_id, symbol)
         return response["id"]
 
+    def bracket_listing_params(self) -> dict[str, Any]:
+        """How to list resting stops and take-profits.
+
+        OKX files them as "conditional" algo orders, which a plain trigger query does not
+        return (verified against the OKX demo API).
+        """
+        if self.exchange is Exchange.OKX:
+            return {"ordType": "conditional"}
+        return self.trigger_params()
+
     async def _cancel_all(self, symbol: str) -> None:
         # Conditional orders live in a separate book on several venues.
-        for params in ({}, {"trigger": True}):
+        for listing, cancel in ({}, {}), (self.bracket_listing_params(), self.trigger_params()):
             try:
                 if self.client.has.get("cancelAllOrders"):
-                    await self.client.cancel_all_orders(symbol, params)
+                    await self.client.cancel_all_orders(symbol, listing)
                 else:
-                    for order in await self.client.fetch_open_orders(symbol, params=params):
-                        await self.client.cancel_order(order["id"], symbol, params)
+                    for order in await self.client.fetch_open_orders(symbol, params=listing):
+                        await self.client.cancel_order(order["id"], symbol, cancel)
             except BaseError as exc:
-                logger.warning("cancel-all on %s (%s) failed: %s", symbol, params, exc)
+                logger.warning("cancel-all on %s (%s) failed: %s", symbol, listing, exc)
 
     async def flatten_all(self) -> dict[str, list[str]]:
         """Kill switch: cancel resting orders and close every position."""

@@ -344,6 +344,23 @@ class DemoSignalIn(BaseModel):
     symbol: str = "ARB"
 
 
+class TestnetReplayIn(BaseModel):
+    scenario: Literal["unlock", "dao", "whale", "audit"]
+    symbol: str
+    # The event is dated this many hours ago; the real price since then must confirm it.
+    hours: int = Field(default=24, ge=1, le=168)
+
+
+class TestnetMove(BaseModel):
+    symbol: str
+    cex_symbol: str | None
+    hours: int
+    price_then: Decimal | None = None
+    price_now: Decimal | None = None
+    move: Decimal | None = None
+    error: str | None = None
+
+
 class DemoMoveIn(BaseModel):
     move_pct: Decimal = Field(default=Decimal("0.025"), ge=0, le=Decimal("0.5"))
     # False moves the market against the signal.

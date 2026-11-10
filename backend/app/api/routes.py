@@ -44,6 +44,8 @@ from app.api.schemas import (
     SignalOut,
     SimulationIn,
     SystemInfo,
+    TestnetMove,
+    TestnetReplayIn,
     TextDocumentIn,
     TokenOut,
     TokenResponse,
@@ -63,7 +65,7 @@ from app.core.security import (
 from app.db.base import utcnow
 from app.db.session import get_session_factory
 from app.dex.wallet import WalletError, checksum, generate_wallet, seal_private_key
-from app.intelligence.detectors import AuditEvent, DaoEvent, TransferEvent, UnlockEvent
+from app.intelligence.detectors import AuditEvent, DaoEvent, RawEvent, TransferEvent, UnlockEvent
 from app.intelligence.documents import (
     DocumentError,
     extract_html_text,
@@ -72,7 +74,7 @@ from app.intelligence.documents import (
     search_chunks,
 )
 from app.intelligence.embeddings import EmbeddingError
-from app.intelligence.market_data import MockMarketData
+from app.intelligence.market_data import ExchangeMarketData, MarketDataError, MockMarketData
 from app.models import (
     AuditFinding,
     AuditLog,
@@ -750,53 +752,65 @@ def _require_mock() -> MockMarketData:
     return market
 
 
-@router.post("/demo/signals", response_model=SignalOut, status_code=status.HTTP_201_CREATED)
-async def demo_signal(body: DemoSignalIn, session: SessionDep, _user: CurrentUser) -> SignalOut:
-    market = _require_mock()
-    token = await _token_by_symbol(session, body.symbol)
-    now = utcnow()
+def scenario_event(
+    scenario: str,
+    token: Token,
+    now: datetime,
+    source: str,
+    reference_price: Decimal | None = None,
+) -> RawEvent:
+    """The four canned scenarios, shared by the mock simulator and the testnet replay."""
     unique = secrets.token_hex(4)
-    price = token.price_usd or Decimal(1)
-    market.set_price(token.symbol, price)
+    common = {"token_symbol": token.symbol, "source": source, "observed_at": now}
+    common["reference_price"] = reference_price
     events = {
-        "unlock": UnlockEvent(
-            token_symbol=token.symbol,
-            source="demo",
+        "unlock": lambda: UnlockEvent(
+            **common,
             unlock_at=now + timedelta(hours=1, seconds=int(unique, 16) % 3000),
             value_usd=Decimal(20_000_000),
             category="team",
             market_cap_usd=token.market_cap_usd,
             exchange_transfer_usd=Decimal(8_000_000),
         ),
-        "dao": DaoEvent(
-            token_symbol=token.symbol,
-            source="demo",
-            proposal_id=f"demo-{unique}",
+        "dao": lambda: DaoEvent(
+            **common,
+            proposal_id=f"{source}-{unique}",
             title="Activate protocol revenue buyback",
             state=ProposalState.PASSED,
             approval_ratio=Decimal("0.98"),
             category="buyback",
         ),
-        "whale": TransferEvent(
-            token_symbol=token.symbol,
-            source="demo",
-            tx_hash=f"0xdemo{unique}",
+        "whale": lambda: TransferEvent(
+            **common,
+            tx_hash=f"0x{source}{unique}",
             value_usd=Decimal(12_000_000),
             to_exchange=True,
         ),
-        "audit": AuditEvent(
-            token_symbol=token.symbol,
-            source="demo",
-            finding_id=f"demo-{unique}",
-            auditor="Demo Auditor",
+        "audit": lambda: AuditEvent(
+            **common,
+            finding_id=f"{source}-{unique}",
+            auditor="Scenario Auditor",
             severity=FindingSeverity.CRITICAL,
             title="Unprotected upgrade path",
         ),
     }
-    signal = await build_trading_pipeline(session).process(events[body.scenario], now)
+    return events[scenario]()
+
+
+async def _process_scenario(session: AsyncSession, event: RawEvent, now: datetime) -> SignalOut:
+    signal = await build_trading_pipeline(session).process(event, now)
     if signal is None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "event produced no signal")
     return signal_out(signal)
+
+
+@router.post("/demo/signals", response_model=SignalOut, status_code=status.HTTP_201_CREATED)
+async def demo_signal(body: DemoSignalIn, session: SessionDep, _user: CurrentUser) -> SignalOut:
+    market = _require_mock()
+    token = await _token_by_symbol(session, body.symbol)
+    now = utcnow()
+    market.set_price(token.symbol, token.price_usd or Decimal(1))
+    return await _process_scenario(session, scenario_event(body.scenario, token, now, "demo"), now)
 
 
 @router.post("/demo/signals/{signal_id}/market-move", response_model=SignalOut)
@@ -820,6 +834,65 @@ async def demo_market_move(
     await build_trading_pipeline(session).recheck_pending()
     await session.refresh(signal)
     return signal_out(signal)
+
+
+# Testnet scenario replay ----------------------------------------------------------------
+def _require_testnet() -> ExchangeMarketData:
+    market = get_market_data()
+    if get_settings().execution_mode is not ExecutionMode.TESTNET or not isinstance(
+        market, ExchangeMarketData
+    ):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "replay exists only in testnet mode")
+    return market
+
+
+@router.get("/testnet/moves", response_model=list[TestnetMove])
+async def testnet_moves(
+    session: SessionDep,
+    _user: CurrentUser,
+    hours: Annotated[int, Query(ge=1, le=168)] = 24,
+) -> list[TestnetMove]:
+    """Real price change per tracked market, so a replay can be judged before it runs."""
+    market = _require_testnet()
+    tokens = await session.scalars(
+        select(Token).where(Token.is_tracked.is_(True), Token.cex_symbol.is_not(None))
+    )
+    since = utcnow() - timedelta(hours=hours)
+
+    async def measure(token: Token) -> TestnetMove:
+        row = TestnetMove(symbol=token.symbol, cex_symbol=token.cex_symbol, hours=hours)
+        try:
+            then = await market.price_at(token, since)
+            now = (await market.snapshot(token)).price
+        except MarketDataError as exc:
+            row.error = str(exc)
+            return row
+        row.price_then, row.price_now, row.move = then, now, (now - then) / then
+        return row
+
+    return list(await asyncio.gather(*(measure(token) for token in tokens.all())))
+
+
+@router.post(
+    "/testnet/replay", response_model=SignalOut, status_code=status.HTTP_201_CREATED
+)
+async def testnet_replay(
+    body: TestnetReplayIn, session: SessionDep, _user: CurrentUser
+) -> SignalOut:
+    """Run a scenario dated ``hours`` ago through the real pipeline.
+
+    The price at that time becomes the baseline, so the 2% rule is judged on what the
+    market really did since. Nothing about the rule, the LLM or execution is relaxed.
+    """
+    market = _require_testnet()
+    token = await _token_by_symbol(session, body.symbol)
+    now = utcnow()
+    try:
+        reference = await market.price_at(token, now - timedelta(hours=body.hours))
+    except MarketDataError as exc:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(exc)) from exc
+    event = scenario_event(body.scenario, token, now, "testnet-replay", reference)
+    return await _process_scenario(session, event, now)
 
 
 @router.post("/demo/price")

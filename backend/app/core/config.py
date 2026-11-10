@@ -66,6 +66,8 @@ class Settings(BaseSettings):
     evm_chain_id: int = 421614
     evm_router_address: str = ""
 
+    # Testnet prices come from this venue's public sandbox API, i.e. where orders go.
+    market_data_exchange: str = "okx"
     coingecko_base_url: str = "https://api.coingecko.com/api/v3"
     # DefiLlama serves emission schedules on its paid API only.
     defillama_base_url: str = "https://pro-api.llama.fi"

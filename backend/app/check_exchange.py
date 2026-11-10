@@ -103,6 +103,12 @@ async def _trade_cycle(client, executor: CexExecutor, symbol: str) -> int:  # no
             statuses.append(remote.get("status"))
         visible = all(status == "open" for status in statuses)
         failures += not _step("bracket visible on exchange", visible, str(statuses))
+        listed = await client.fetch_open_orders(symbol, params=executor.bracket_listing_params())
+        failures += not _step(
+            "bracket found by the kill switch query",
+            len(listed) >= len(legs),
+            f"{len(listed)} of {len(legs)} listed",
+        )
 
         stop = next(o for o in legs if o.role is OrderRole.STOP_LOSS)
         tighter = (result.average_price or Decimal(0)) * Decimal("0.985")
@@ -125,7 +131,9 @@ async def _trade_cycle(client, executor: CexExecutor, symbol: str) -> int:  # no
             flat = not positions and not outcome["failed"]
             failures += not _step("kill switch flattened", flat, str(outcome))
             resting = await client.fetch_open_orders(symbol)
-            resting += await client.fetch_open_orders(symbol, params=executor.trigger_params())
+            resting += await client.fetch_open_orders(
+                symbol, params=executor.bracket_listing_params()
+            )
             failures += not _step("no orders left resting", not resting, f"{len(resting)} open")
         except Exception as exc:  # Report, never hide: the account may still hold a position.
             failures += not _step("kill switch flattened", False, f"{type(exc).__name__}: {exc}")

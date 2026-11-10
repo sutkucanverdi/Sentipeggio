@@ -210,6 +210,16 @@ export interface Channel {
   signing_secret?: string | null
 }
 
+export interface TestnetMove {
+  symbol: string
+  cex_symbol: string | null
+  hours: number
+  price_then: string | null
+  price_now: string | null
+  move: string | null
+  error: string | null
+}
+
 export interface SystemInfo {
   execution_mode: 'mock' | 'testnet'
   llm_provider: string
@@ -304,6 +314,9 @@ export const api = {
   signals: (limit = 60) => request<Signal[]>(`/signals?limit=${limit}`),
   demoSignal: (scenario: string, symbol: string) =>
     post<Signal>('/demo/signals', { scenario, symbol }),
+  testnetMoves: (hours: number) => request<TestnetMove[]>(`/testnet/moves?hours=${hours}`),
+  testnetReplay: (scenario: string, symbol: string, hours: number) =>
+    post<Signal>('/testnet/replay', { scenario, symbol, hours }),
   demoMove: (id: string, body: { move_pct?: string; with_signal?: boolean } = {}) =>
     post<Signal>(`/demo/signals/${id}/market-move`, body),
 

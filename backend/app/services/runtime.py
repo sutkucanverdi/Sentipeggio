@@ -12,14 +12,16 @@ from app.dex.executor import ChainSafetyError, connect_testnet
 from app.intelligence.analyst import Analyst, GeminiAnalyst, HeuristicAnalyst, UnavailableAnalyst
 from app.intelligence.embeddings import EmbeddingProvider, GeminiEmbedder, HashingEmbedder
 from app.intelligence.market_data import (
-    CoinGeckoMarketData,
+    ExchangeMarketData,
     MarketDataProvider,
     MockMarketData,
 )
 from app.intelligence.pipeline import OnConfirmed, PipelineConfig, SignalPipeline
 from app.models import DexWalletConfig
+from app.models.enums import Exchange
 from app.services.notifications import Notifier
 from app.services.orchestrator import ExecutionOrchestrator
+from app.trading.cex_executor import ExchangeCredentials, create_exchange_client
 
 
 @lru_cache
@@ -27,7 +29,11 @@ def get_market_data() -> MarketDataProvider:
     settings = get_settings()
     if settings.execution_mode is ExecutionMode.MOCK:
         return MockMarketData()
-    return CoinGeckoMarketData(settings.coingecko_base_url)
+    venue = Exchange(settings.market_data_exchange)
+    # Public endpoints only: the client carries no credentials.
+    return ExchangeMarketData(
+        lambda: create_exchange_client(venue, ExchangeCredentials("", ""), ExecutionMode.TESTNET)
+    )
 
 
 @lru_cache

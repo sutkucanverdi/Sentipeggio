@@ -116,6 +116,19 @@ class TestConditionalOrderParams:
         assert venue.cancel_order.await_args.args[2] == {"trigger": True}
         assert venue.fetch_order.await_args.args[2] == {"trigger": True}
 
+    async def test_okx_kill_switch_lists_conditional_orders(self):
+        venue, executor = self._executor(Exchange.OKX)
+        venue.fetch_open_orders = AsyncMock(return_value=[{"id": "algo-1"}])
+        await executor._cancel_all(SYMBOL)
+        listed_with = [call.kwargs["params"] for call in venue.fetch_open_orders.await_args_list]
+        assert listed_with == [{}, {"ordType": "conditional"}]
+        assert venue.cancel_order.await_args_list[-1].args == ("algo-1", SYMBOL, {"trigger": True})
+
+    @pytest.mark.parametrize("exchange", [Exchange.BINANCE, Exchange.GATE])
+    async def test_other_venues_list_brackets_with_the_trigger_flag(self, exchange):
+        _, executor = self._executor(exchange)
+        assert executor.bracket_listing_params() == {"trigger": True}
+
     async def test_bybit_uses_its_own_lookup_flag(self):
         venue, executor = self._executor(Exchange.BYBIT)
         await executor.cancel_quietly("1", SYMBOL)
