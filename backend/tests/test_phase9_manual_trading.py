@@ -348,3 +348,21 @@ async def test_kill_switch_exits_are_kept_in_the_order_history(client, tokens): 
     [close] = [o for o in orders if o["role"] == "close"]
     assert close["position_id"] == position["id"] and close["status"] == "filled"
     assert all(o["status"] != "open" for o in orders)
+
+
+async def test_partial_close_splits_take_profits_on_contract_markets(client, tokens):  # noqa: F811
+    """On OKX one ETH contract is 0.1 ETH; the take-profit split must still be half/half."""
+    from app.trading.mock_exchange import MockMarket
+
+    headers = await trader(client)
+    _exchange().markets_config["ARB/USDT:USDT"] = MockMarket(
+        mid=1.0, contract_size=0.1, amount_step="0.01"
+    )
+    position = (await manual(client, headers)).json()["position"]
+    response = await close_part(client, headers, position["id"], "0.5")
+    assert response.status_code == 200, response.text
+    rest = _exchange().positions["ARB/USDT:USDT"].contracts
+    legs = _open_legs()
+    assert [role for role, _ in legs] == ["stop_loss", "take_profit", "take_profit"]
+    assert legs[0][1] == rest
+    assert legs[1][1] == legs[2][1] == rest / 2

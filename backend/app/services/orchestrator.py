@@ -876,7 +876,7 @@ class ExecutionOrchestrator:
             position.remaining_amount -= closed_base
             await self.session.flush()
 
-            legs = self._protection_legs(position, rest, step)
+            legs = self._protection_legs(position, rest, step, contract_size)
             try:
                 placed = await executor.place_protection(
                     position.symbol, position.direction, legs, f"{idempotency}:protect"
@@ -905,7 +905,8 @@ class ExecutionOrchestrator:
                     )
                 take_profits = [leg for leg in placed if leg.role is OrderRole.TAKE_PROFIT]
                 if len(take_profits) == 2 and not position.tp1_filled:
-                    position.tp1_amount = take_profits[0].amount * contract_size
+                    # Stored in contracts, like the bracket placed at entry.
+                    position.tp1_amount = take_profits[0].amount
         finally:
             await executor.close()
 
@@ -925,7 +926,7 @@ class ExecutionOrchestrator:
 
     @staticmethod
     def _protection_legs(
-        position: Position, contracts: Decimal, step: Decimal
+        position: Position, contracts: Decimal, step: Decimal, contract_size: Decimal
     ) -> list[tuple[OrderRole, str, Decimal, dict]]:
         """A stop for everything left, and the take-profits that have not filled yet."""
         legs: list[tuple[OrderRole, str, Decimal, dict]] = [
@@ -938,7 +939,9 @@ class ExecutionOrchestrator:
                 (OrderRole.TAKE_PROFIT, "tp2", contracts, {"takeProfitPrice": position.tp2_price})
             )
             return legs
-        share = (position.tp1_amount or position.amount / 2) / position.amount
+        # tp1_amount is in contracts on a CEX; compare it with the entry size in contracts.
+        entry_contracts = position.amount / contract_size
+        share = (position.tp1_amount or entry_contracts / 2) / entry_contracts
         first = (contracts * share / step).to_integral_value(ROUND_DOWN) * step
         second = contracts - first
         if first <= 0 or second <= 0:
