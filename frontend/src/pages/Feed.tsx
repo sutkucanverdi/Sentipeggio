@@ -1,10 +1,11 @@
-import { Bot, FlaskConical, Globe, Radio, RefreshCw, Zap } from 'lucide-react'
+import { Bot, ChevronRight, FlaskConical, Globe, Radio, RefreshCw, Zap } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import {
   Button,
   DirectionBadge,
   Empty,
   ErrorNote,
+  Hint,
   Loading,
   Meter,
   PageHeader,
@@ -15,14 +16,14 @@ import {
   inputClass,
 } from '../components/ui'
 import { api, streamSignals, type Signal, type SignalStatus, type SystemInfo } from '../lib/api'
-import { eventLabel, explain, percent, price, relativeTime } from '../lib/format'
+import { GLOSSARY, eventLabel, explain, percent, plainSummary, price, relativeTime } from '../lib/format'
 import { useAction, useResource } from '../lib/hooks'
 
 const FILTERS: { key: SignalStatus | 'all'; label: string }[] = [
   { key: 'all', label: 'Tümü' },
-  { key: 'awaiting_confirmation', label: 'Teyit bekleyen' },
-  { key: 'executed', label: 'Emir açılan' },
-  { key: 'rejected', label: 'Reddedilen' },
+  { key: 'awaiting_confirmation', label: 'Onay bekleyen' },
+  { key: 'executed', label: 'İşlem açılan' },
+  { key: 'rejected', label: 'Elenen' },
 ]
 
 const REQUIRED_MOVE = 0.02
@@ -61,12 +62,14 @@ function Confirmation({ signal }: { signal: Signal }) {
   return (
     <div>
       <div className="mb-1 flex justify-between gap-2 text-[11px] text-ink-2">
-        <span>Piyasa teyidi</span>
+        <span className="inline-flex items-center gap-1">
+          Fiyat onayı <Hint text={GLOSSARY.confirmation} />
+        </span>
         <span className="num text-ink">
-          {percent(move)} / %2,0
+          {percent(Math.max(0, move))} / %2,0 {done ? '✓' : ''}
         </span>
       </div>
-      <Meter value={progress} tone={done ? 'up' : 'warn'} label="Yüzde iki piyasa teyidi ilerlemesi" />
+      <Meter value={progress} tone={done ? 'up' : 'warn'} label="Yüzde iki fiyat onayı ilerlemesi" />
     </div>
   )
 }
@@ -83,6 +86,7 @@ function SignalCard({
   const { busy, error, run } = useAction()
   const tradable = signal.direction !== 'neutral'
   const usesOfflineModel = signal.payload.llm_model === 'offline-heuristic'
+  const waiting = signal.status === 'awaiting_confirmation'
 
   const move = async (body: { move_pct?: string; with_signal?: boolean }) => {
     const updated = await run(() => api.demoMove(signal.id, body))
@@ -92,68 +96,107 @@ function SignalCard({
   return (
     <article className="arrive rounded-lg border border-line bg-panel p-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <DirectionBadge direction={signal.direction} />
+        <span className="inline-flex items-center gap-1">
+          <DirectionBadge direction={signal.direction} />
+          {tradable && <Hint text={signal.direction === 'long' ? GLOSSARY.long : GLOSSARY.short} />}
+        </span>
         <span className="num text-[13px] font-semibold">{signal.token_symbol}</span>
         <span className="text-xs text-ink-2">{eventLabel[signal.event_type] ?? signal.event_type}</span>
         <span className="text-xs text-ink-3">{relativeTime(signal.created_at)}</span>
         <span className="ml-auto">
-          <StatusLabel status={signal.status} />
+          <StatusLabel status={signal.status} direction={signal.direction} />
         </span>
       </div>
 
       <h3 className="mt-2 text-[14px] font-semibold leading-snug">{signal.title}</h3>
 
-      {signal.llm_summary && (
-        <p className="mt-1.5 flex items-start gap-1.5 text-[13px] text-ink-2">
-          <Bot size={14} className="mt-0.5 shrink-0" aria-hidden />
-          <span>{usesOfflineModel ? 'Çevrimdışı kural analizi; LLM kullanılmadı.' : signal.llm_summary}</span>
-        </p>
-      )}
+      <p
+        className={`mt-1.5 flex items-start gap-1.5 text-[13px] ${
+          signal.status === 'rejected' ? 'text-down' : 'text-ink'
+        }`}
+      >
+        <Bot size={14} className="mt-0.5 shrink-0 text-ink-2" aria-hidden />
+        <span>{plainSummary(signal)}</span>
+      </p>
 
-      {tradable && (
-        <div className="mt-3 grid grid-cols-1 items-end gap-x-6 gap-y-3 sm:grid-cols-[auto_auto_minmax(0,1fr)]">
-          <div>
-            <div className="mb-1 text-[11px] text-ink-2">AI duygu skoru</div>
-            {signal.llm_sentiment === null ? (
-              <span className="text-xs text-ink-3">Bekleniyor</span>
-            ) : (
-              <SentimentBar value={signal.llm_sentiment} />
-            )}
-          </div>
-          <div>
-            <div className="mb-1 text-[11px] text-ink-2">Bileşik skor</div>
-            <span className="num text-[13px] font-semibold">{signal.composite_score}</span>
-            <span className="num text-xs text-ink-3"> / 100</span>
-          </div>
+      {tradable && waiting && (
+        <div className="mt-3">
           <Confirmation signal={signal} />
         </div>
       )}
 
-      <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-ink-3">
-        {signal.llm_risk_level && <RiskBadge level={signal.llm_risk_level} />}
-        {signal.last_price && tradable && (
-          <span className="num">
-            Fiyat {price(signal.baseline_price)} → {price(signal.last_price)}
-          </span>
-        )}
-        {signal.rejection_reason && (
-          <span className="text-down">{explain(signal.rejection_reason, signal.rejection_reason)}</span>
-        )}
-        {demo && signal.status === 'awaiting_confirmation' && (
-          <span className="ml-auto flex flex-wrap gap-2">
-            <Button busy={busy} onClick={() => move({ move_pct: '0.01' })}>
-              %1 hareket
+      <details className="group/details mt-3">
+        <summary className="inline-flex cursor-pointer list-none items-center gap-1 text-xs text-ink-3 hover:text-ink">
+          <ChevronRight size={13} className="transition-transform group-open/details:rotate-90" aria-hidden />
+          Ayrıntılar
+        </summary>
+        <div className="mt-2 space-y-3 rounded-md border border-line p-3">
+          {signal.llm_summary && (
+            <p className="text-[13px] text-ink-2">
+              <span className="font-semibold text-ink">Yapay zekâ yorumu: </span>
+              {usesOfflineModel ? 'Çevrimdışı kural analizi; LLM kullanılmadı.' : signal.llm_summary}
+            </p>
+          )}
+          {tradable && (
+            <div className="grid grid-cols-1 items-end gap-x-6 gap-y-3 sm:grid-cols-[auto_auto_minmax(0,1fr)]">
+              <div>
+                <div className="mb-1 flex items-center gap-1 text-[11px] text-ink-2">
+                  Yapay zekâ puanı <Hint text={GLOSSARY.sentiment} />
+                </div>
+                {signal.llm_sentiment === null ? (
+                  <span className="text-xs text-ink-3">Bekleniyor</span>
+                ) : (
+                  <SentimentBar value={signal.llm_sentiment} />
+                )}
+              </div>
+              <div>
+                <div className="mb-1 flex items-center gap-1 text-[11px] text-ink-2">
+                  Sinyal puanı <Hint text={GLOSSARY.score} />
+                </div>
+                <span className="num text-[13px] font-semibold">{signal.composite_score}</span>
+                <span className="num text-xs text-ink-3"> / 100</span>
+              </div>
+              {!waiting && <Confirmation signal={signal} />}
+            </div>
+          )}
+          <div className="flex flex-wrap items-center gap-2 text-xs text-ink-3">
+            {signal.llm_risk_level && <RiskBadge level={signal.llm_risk_level} />}
+            {signal.last_price && tradable && (
+              <span className="num">
+                Fiyat {price(signal.baseline_price)} → {price(signal.last_price)}
+              </span>
+            )}
+            {signal.rejection_reason && (
+              <span className="text-down">{explain(signal.rejection_reason, signal.rejection_reason)}</span>
+            )}
+          </div>
+        </div>
+      </details>
+
+      {demo && waiting && (
+        <div className="mt-3 rounded-md border border-dashed border-warn/40 p-3">
+          <p className="mb-2 flex items-center gap-1.5 text-[11px] text-warn">
+            <FlaskConical size={13} aria-hidden />
+            Demo aracı: sahte fiyatı oynatıp botun nasıl tepki verdiğini görün.
+          </p>
+          <span className="flex flex-wrap gap-2">
+            <Button busy={busy} className="text-xs" onClick={() => move({ move_pct: '0.01' })}>
+              Fiyatı %1 oynat (yetmez)
             </Button>
-            <Button busy={busy} onClick={() => move({ with_signal: false, move_pct: '0.03' })}>
-              Ters yönde %3
+            <Button
+              busy={busy}
+              className="text-xs"
+              onClick={() => move({ with_signal: false, move_pct: '0.03' })}
+            >
+              Ters yöne %3 oynat
             </Button>
-            <Button tone="primary" busy={busy} onClick={() => move({ move_pct: '0.025' })}>
+            <Button tone="primary" busy={busy} className="text-xs" onClick={() => move({ move_pct: '0.025' })}>
               <Zap size={14} aria-hidden />
-              %2,5 teyit
+              %2,5 oynat (onay gelir)
             </Button>
           </span>
-        )}
-      </div>
+        </div>
+      )}
       {error && (
         <div className="mt-2">
           <ErrorNote message={error} />
@@ -274,11 +317,11 @@ function DemoPanel({ onCreated }: { onCreated: (signal: Signal) => void }) {
 
   return (
     <Panel
-      title="Senaryo simülatörü"
-      aside={<FlaskConical size={15} className="text-warn" aria-label="Yalnızca mock ortam" />}
+      title="Demo: olay oluştur"
+      aside={<FlaskConical size={15} className="text-warn" aria-label="Yalnızca demo ortamı" />}
     >
       <p className="mb-3 text-xs text-ink-2">
-        Olayı tetikleyin, ardından kartta piyasayı hareket ettirin. %2 teyit oluşmadan emir açılmaz.
+        Botu denemek için sahte bir olay oluşturun. Ardından sinyal kartındaki demo düğmeleriyle fiyatı oynatın: fiyat %2 hareket etmeden bot işlem açmaz.
       </p>
       <label className="mb-3 block">
         <span className="mb-1 block text-xs text-ink-2">Token</span>
@@ -358,15 +401,15 @@ export function FeedPage({ system }: { system: SystemInfo | null }) {
   return (
     <>
       <PageHeader
-        title="Canlı Sinyal Akışı"
-        description="Kilit açılımları, DAO kararları, balina transferleri ve audit bulguları. Her sinyal kural, AI ve piyasa teyidi kapılarından geçer."
+        title="Sinyaller"
+        description="Botun yakaladığı olaylar ve her biri için ne düşündüğü. Bir sinyalden işlem açılması için yapay zekânın onaylaması ve fiyatın aynı yönde en az %2 hareket etmesi gerekir."
       />
 
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Teyit bekleyen" value={count('awaiting_confirmation')} />
-        <Stat label="Emir açılan" value={count('executed')} tone="up" />
-        <Stat label="Teyit edilen" value={count('confirmed')} />
-        <Stat label="Reddedilen" value={count('rejected')} tone="down" />
+        <Stat label="Fiyat onayı bekleyen" value={count('awaiting_confirmation')} />
+        <Stat label="İşlem açılan" value={count('executed')} tone="up" />
+        <Stat label="Onaylanan, işlem açılmayan" value={count('confirmed')} />
+        <Stat label="Bot tarafından elenen" value={count('rejected')} tone="down" />
       </div>
 
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">

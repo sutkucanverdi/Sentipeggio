@@ -105,3 +105,61 @@ export const CHAINS: Record<number, string> = {
   84532: 'Base Sepolia',
   31337: 'Yerel Anvil',
 }
+
+/** Short definitions for the terms the panel uses, shown as hints. */
+export const GLOSSARY = {
+  confirmation:
+    'Bot yalnızca yapay zekâya güvenmez. Olaydan sonra fiyat sinyal yönünde en az %2 hareket etmeden işlem açılmaz.',
+  score:
+    'Kural analizi (%40), yapay zekâ yorumu (%40) ve piyasa tepkisinin (%20) birleşimi. Bot ayarlarındaki minimum puanın altındaki sinyallerde işlem açılmaz.',
+  sentiment: 'Yapay zekânın olayı ne kadar olumlu (+100) ya da olumsuz (−100) bulduğu.',
+  long: 'Fiyatın yükseleceği yönde işlem.',
+  short: 'Fiyatın düşeceği yönde işlem.',
+  stop: 'Zarar bu seviyeye ulaşınca pozisyon otomatik kapanır.',
+  takeProfit: 'Kâr bu seviyeye ulaşınca pozisyonun bir kısmı ya da tamamı kapanır.',
+  trailing: 'Fiyat lehinize gittikçe zarar durdur seviyesi de peşinden gelir; kârı korur.',
+  killSwitch: 'Tüm açık emirleri iptal eder ve tüm pozisyonları hemen kapatır.',
+} as const
+
+export function sentimentWord(value: number | null): string {
+  if (value === null) return 'henüz yorumlamadı'
+  if (value >= 30) return 'olumlu buluyor'
+  if (value <= -30) return 'olumsuz buluyor'
+  return 'nötr buluyor'
+}
+
+interface PlainSignal {
+  direction: 'long' | 'short' | 'neutral'
+  status: string
+  llm_sentiment: number | null
+  price_move: string | null
+  rejection_reason: string | null
+}
+
+/** One sentence that says what the bot thinks and what it will do next. */
+export function plainSummary(signal: PlainSignal): string {
+  if (signal.direction !== 'neutral' && signal.status === 'detected') {
+    return 'Yeni olay: yapay zekâ proje belgelerini inceliyor, birazdan karar verecek.'
+  }
+  if (signal.direction === 'neutral' || signal.status === 'detected') {
+    return 'Bilgi amaçlı bir olay; bunun için işlem açılmaz.'
+  }
+  const ai = `Yapay zekâ bu olayı ${sentimentWord(signal.llm_sentiment)}.`
+  const way = signal.direction === 'long' ? 'yükselirse' : 'düşerse'
+  const side = signal.direction === 'long' ? 'yükseliş (long)' : 'düşüş (short)'
+  const move = signal.price_move === null ? 0 : Number(signal.price_move)
+  switch (signal.status) {
+    case 'awaiting_confirmation':
+      return `${ai} Fiyat %2 ${way} bot ${side} işlemi açacak. Şu ana kadar ${percent(Math.max(0, move))} hareket etti.`
+    case 'confirmed':
+      return `${ai} Fiyat onayı geldi. Otomatik işlem kapalıysa ya da puan eşiğinizin altındaysa emir açılmaz.`
+    case 'executed':
+      return `${ai} Fiyat onayı geldi ve bot ${side} işlemi açtı.`
+    case 'rejected':
+      return `Bot bu sinyali eledi: ${explain(signal.rejection_reason, 'risk kurallarına uymadı').replace(/\.$/, '')}.`
+    case 'expired':
+      return 'Süre doldu: fiyat %2 hareket etmediği için işlem açılmadı.'
+    default:
+      return ai
+  }
+}

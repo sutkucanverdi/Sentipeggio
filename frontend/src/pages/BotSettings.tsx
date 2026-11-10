@@ -1,4 +1,18 @@
-import { CheckCircle2, Dices, OctagonAlert, Plus, Save, ShieldCheck, Trash2, Wallet } from 'lucide-react'
+import {
+  Bell,
+  CheckCircle2,
+  ChevronRight,
+  Dices,
+  KeyRound,
+  OctagonAlert,
+  Plus,
+  Save,
+  ShieldCheck,
+  SlidersHorizontal,
+  Trash2,
+  Wallet,
+} from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
 import { useEffect, useState, type FormEvent } from 'react'
 import {
   Area,
@@ -19,6 +33,7 @@ import {
   Loading,
   PageHeader,
   Panel,
+  Tabs,
   Toggle,
   inputClass,
 } from '../components/ui'
@@ -102,8 +117,73 @@ function KillSwitch({
   )
 }
 
-const toPercent = (value: string | null) => (value === null ? '' : String(Number(value) * 100))
+const toPercent = (value: string | null) =>
+  value === null ? '' : String(Number((Number(value) * 100).toFixed(4)))
 const fromPercent = (value: string) => String(Number(value) / 100)
+
+type RiskForm = {
+  max_capital: string
+  leverage: string
+  stop: string
+  tp1: string
+  tp2: string
+  tp1_fraction: string
+  trailing: string
+  slippage: string
+  daily: string
+  positions: string
+  score: string
+  pool: string
+}
+
+/** Ready-made profiles, all inside the platform caps (2% capital, 3x, 3% of a pool). */
+const PRESETS: { key: string; label: string; text: string; values: RiskForm }[] = [
+  {
+    key: 'careful',
+    label: 'Temkinli',
+    text: 'Küçük işlemler, kaldıraç yok, yalnızca güçlü sinyaller.',
+    values: {
+      max_capital: '1', leverage: '1', stop: '2', tp1: '4', tp2: '8', tp1_fraction: '50',
+      trailing: '1.5', slippage: '0.3', daily: '2', positions: '2', score: '75', pool: '1',
+    },
+  },
+  {
+    key: 'balanced',
+    label: 'Dengeli',
+    text: 'Önerilen ayar: zarar %3 olunca çıkış, kâr %5 ve %10 olunca satış.',
+    values: {
+      max_capital: '2', leverage: '2', stop: '3', tp1: '5', tp2: '10', tp1_fraction: '50',
+      trailing: '2', slippage: '0.5', daily: '4', positions: '4', score: '60', pool: '2',
+    },
+  },
+  {
+    key: 'bold',
+    label: 'Agresif',
+    text: 'Platform tavanında: 3x kaldıraç, daha çok sinyal, daha geniş stop.',
+    values: {
+      max_capital: '2', leverage: '3', stop: '4', tp1: '6', tp2: '12', tp1_fraction: '40',
+      trailing: '2.5', slippage: '1', daily: '6', positions: '6', score: '50', pool: '3',
+    },
+  },
+]
+
+const samePreset = (form: RiskForm, values: RiskForm) =>
+  (Object.keys(values) as (keyof RiskForm)[]).every(
+    (key) => Number(form[key] || 0) === Number(values[key] || 0),
+  )
+
+function describe(form: RiskForm): string {
+  const trailing = form.trailing
+    ? ` Kâr ilerledikçe zarar durdur seviyesi fiyatın %${form.trailing} gerisinden takip eder.`
+    : ''
+  return (
+    `Her işlemde sermayenin en fazla %${form.max_capital} kadarı, en fazla ${form.leverage}x kaldıraç. ` +
+    `Zarar %${form.stop} olunca otomatik çıkış. Kâr %${form.tp1} olunca pozisyonun %${form.tp1_fraction} kadarı, ` +
+    `%${form.tp2} olunca kalanı kapanır.${trailing} ` +
+    `Günlük kayıp %${form.daily} olunca bot durur. Aynı anda en fazla ${form.positions} işlem açılır; ` +
+    `yalnızca puanı ${form.score}/100 ve üzeri olan sinyallere girilir.`
+  )
+}
 
 function RiskForm({
   profile,
@@ -112,7 +192,7 @@ function RiskForm({
   profile: RiskProfile
   onSaved: (profile: RiskProfile) => void
 }) {
-  const [form, setForm] = useState({
+  const [form, setForm] = useState<RiskForm>({
     max_capital: toPercent(profile.max_capital_per_trade),
     leverage: String(profile.max_leverage),
     stop: toPercent(profile.stop_loss_pct),
@@ -165,6 +245,7 @@ function RiskForm({
   }
 
   const number = { type: 'number', step: 'any', required: true, min: 0 } as const
+  const active = PRESETS.find((preset) => samePreset(form, preset.values))
 
   return (
     <Panel title="Risk ayarları">
@@ -172,7 +253,7 @@ function RiskForm({
         <div className="mb-4 flex items-center justify-between gap-3 rounded-md border border-line px-3 py-2.5">
           <div>
             <div className="text-[13px] font-semibold">Otomatik işlem</div>
-            <div className="text-xs text-ink-2">Teyitli sinyallerde hesabınızda emir açılır.</div>
+            <div className="text-xs text-ink-2">Açıkken, onaylanan sinyallerde borsa hesabınızda işlem açılır.</div>
           </div>
           <Toggle
             label="Otomatik işlem"
@@ -184,7 +265,46 @@ function RiskForm({
             }}
           />
         </div>
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+        <div className="mb-1 text-[13px] font-semibold">Risk profili</div>
+        <div role="radiogroup" aria-label="Risk profili" className="mb-3 grid gap-2 sm:grid-cols-3">
+          {PRESETS.map((preset) => {
+            const selected = active?.key === preset.key
+            return (
+              <button
+                key={preset.key}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                onClick={() => {
+                  setSaved(false)
+                  setForm(preset.values)
+                }}
+                className={`rounded-md border p-3 text-left transition-colors ${
+                  selected ? 'border-info bg-info/10' : 'border-line hover:bg-raised'
+                }`}
+              >
+                <div className="flex items-center gap-1.5 text-[13px] font-semibold">
+                  {selected && <CheckCircle2 size={14} className="text-info" aria-hidden />}
+                  {preset.label}
+                </div>
+                <div className="mt-0.5 text-xs text-ink-2">{preset.text}</div>
+              </button>
+            )
+          })}
+        </div>
+        {!active && (
+          <p className="mb-2 text-xs text-ink-3">Şu an özel ayarlar kullanılıyor.</p>
+        )}
+        <p className="mb-3 rounded-md bg-raised px-3 py-2 text-xs leading-relaxed text-ink-2">
+          {describe(form)}
+        </p>
+
+        <details className="group/details mb-1">
+          <summary className="inline-flex cursor-pointer list-none items-center gap-1 text-xs font-semibold text-ink-2 hover:text-ink">
+            <ChevronRight size={13} className="transition-transform group-open/details:rotate-90" aria-hidden />
+            Gelişmiş ayarlar (tüm değerleri tek tek düzenle)
+          </summary>
+        <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-3">
           <Field label="İşlem başına sermaye (%)" hint="Üst sınır %2" max={2} {...number} {...bind('max_capital')} />
           <Field label="Maks. kaldıraç (x)" hint="Üst sınır 3x" type="number" required min={1} max={3} step={1} {...bind('leverage')} />
           <Field label="Stop-loss (%)" {...number} {...bind('stop')} />
@@ -198,6 +318,7 @@ function RiskForm({
           <Field label="Min. sinyal skoru" type="number" required min={0} max={100} step={1} {...bind('score')} />
           <Field label="DEX havuz payı (%)" hint="Üst sınır %3" max={3} {...number} {...bind('pool')} />
         </div>
+        </details>
         <div className="mt-4 flex items-center gap-3">
           <Button tone="primary" type="submit" busy={busy}>
             <Save size={14} aria-hidden />
@@ -619,8 +740,21 @@ function RiskSimulator() {
   )
 }
 
+const TABS = [
+  { key: 'risk', label: 'Risk', icon: SlidersHorizontal },
+  { key: 'keys', label: 'Borsa bağlantısı', icon: KeyRound },
+  { key: 'wallet', label: 'DEX cüzdanı', icon: Wallet },
+  { key: 'alerts', label: 'Bildirimler', icon: Bell },
+  { key: 'simulator', label: 'Risk simülatörü', icon: Dices },
+] as const
+
+type TabKey = (typeof TABS)[number]['key']
+
 export function BotSettingsPage({ onRiskChange }: { onRiskChange: (profile: RiskProfile) => void }) {
   const risk = useResource(api.risk)
+  const [params, setParams] = useSearchParams()
+  const requested = params.get('tab')
+  const tab: TabKey = TABS.some((item) => item.key === requested) ? (requested as TabKey) : 'risk'
 
   const update = (profile: RiskProfile) => {
     risk.setData(profile)
@@ -630,23 +764,28 @@ export function BotSettingsPage({ onRiskChange }: { onRiskChange: (profile: Risk
   return (
     <>
       <PageHeader
-        title="Otonom Bot ve Risk Ayarları"
-        description="Limitleriniz platform tavanlarını aşamaz: işlem başına en fazla %2 sermaye, 3x kaldıraç, DEX havuzunun %3'ü."
+        title="Bot Ayarları"
+        description="Botun ne kadar risk alacağını seçin, borsa hesabınızı bağlayın ve bildirimleri ayarlayın. Hiçbir ayar platform tavanlarını aşamaz: işlem başına en fazla %2 sermaye, 3x kaldıraç, DEX havuzunun %3'ü."
       />
       <ErrorNote message={risk.error} />
       {risk.loading && !risk.data && <Loading />}
       {risk.data && (
         <div className="space-y-4">
           <KillSwitch profile={risk.data} onChange={update} />
-          <div className="grid items-start gap-4 xl:grid-cols-2">
-            <div className="space-y-4">
-              <RiskForm key={String(risk.data.kill_switch_active)} profile={risk.data} onSaved={update} />
-              <RiskSimulator />
-            </div>
-            <div className="space-y-4">
-              <ExchangeKeys />
-              <DexWallets />
-              <Alerts />
+          <div>
+            <Tabs
+              tabs={[...TABS]}
+              active={tab}
+              onChange={(key) => setParams(key === 'risk' ? {} : { tab: key }, { replace: true })}
+            />
+            <div className="max-w-3xl">
+              {tab === 'risk' && (
+                <RiskForm key={String(risk.data.kill_switch_active)} profile={risk.data} onSaved={update} />
+              )}
+              {tab === 'keys' && <ExchangeKeys />}
+              {tab === 'wallet' && <DexWallets />}
+              {tab === 'alerts' && <Alerts />}
+              {tab === 'simulator' && <RiskSimulator />}
             </div>
           </div>
         </div>

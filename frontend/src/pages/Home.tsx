@@ -1,0 +1,317 @@
+import {
+  ArrowRight,
+  Bot,
+  Brain,
+  CheckCircle2,
+  Circle,
+  FileSearch,
+  OctagonAlert,
+  ShieldCheck,
+  TrendingUp,
+} from 'lucide-react'
+import { Link } from 'react-router-dom'
+import {
+  DirectionBadge,
+  Empty,
+  ErrorNote,
+  Hint,
+  Loading,
+  ModeNotice,
+  Panel,
+  Stat,
+  StatusLabel,
+  Toggle,
+} from '../components/ui'
+import { api, type RiskProfile, type SystemInfo } from '../lib/api'
+import {
+  GLOSSARY,
+  percent,
+  plainSummary,
+  price,
+  relativeTime,
+  signedUsd,
+} from '../lib/format'
+import { useAction, useResource } from '../lib/hooks'
+
+function BotStatus({
+  profile,
+  hasKey,
+  onChange,
+}: {
+  profile: RiskProfile
+  hasKey: boolean
+  onChange: (profile: RiskProfile) => void
+}) {
+  const { busy, error, run } = useAction()
+  const stopped = profile.kill_switch_active
+  const on = profile.auto_trade_enabled && !stopped
+
+  const toggle = async (next: boolean) => {
+    const { kill_switch_active: _active, kill_switch_at: _at, ...rest } = profile
+    const saved = await run(() => api.saveRisk({ ...rest, auto_trade_enabled: next }))
+    if (saved) onChange(saved)
+  }
+
+  const title = stopped ? 'Bot acil durumda durduruldu' : on ? 'Bot çalışıyor' : 'Bot kapalı'
+  const detail = stopped
+    ? 'Yeni işlem açılmıyor. Bot Ayarları sayfasından serbest bırakabilirsiniz.'
+    : on
+      ? 'Onaylanan sinyallerde borsa hesabınızda otomatik işlem açar.'
+      : 'Sinyalleri izler ama işlem açmaz. Açmak için düğmeyi kullanın.'
+
+  return (
+    <section
+      className={`rounded-lg border p-4 ${
+        stopped ? 'border-down/50 bg-down/10' : on ? 'border-up/40 bg-up/5' : 'border-line bg-panel'
+      }`}
+    >
+      <div className="flex items-center gap-3">
+        {stopped ? (
+          <OctagonAlert size={26} className="shrink-0 text-down" aria-hidden />
+        ) : (
+          <Bot size={26} className={`shrink-0 ${on ? 'text-up' : 'text-ink-3'}`} aria-hidden />
+        )}
+        <div className="min-w-0 flex-1">
+          <h2 className="text-[15px] font-bold">{title}</h2>
+          <p className="text-xs text-ink-2">{detail}</p>
+        </div>
+        {!stopped && (
+          <Toggle
+            label="Otomatik işlem"
+            checked={profile.auto_trade_enabled}
+            disabled={busy || (!hasKey && !profile.auto_trade_enabled)}
+            onChange={(value) => void toggle(value)}
+          />
+        )}
+      </div>
+      {!hasKey && !stopped && (
+        <p className="mt-2 text-xs text-warn">
+          Botu açmadan önce bir borsa hesabı bağlayın.{' '}
+          <Link to="/bot?tab=keys" className="underline">
+            Borsa bağla
+          </Link>
+        </p>
+      )}
+      {error && (
+        <div className="mt-2">
+          <ErrorNote message={error} />
+        </div>
+      )}
+    </section>
+  )
+}
+
+function SetupGuide({ hasKey, profile }: { hasKey: boolean; profile: RiskProfile }) {
+  const steps = [
+    {
+      done: hasKey,
+      title: 'Borsa hesabınızı bağlayın',
+      text: 'Yalnızca alım-satım yetkili bir API anahtarı. Para çekme yetkisi olan anahtarlar reddedilir.',
+      to: '/bot?tab=keys',
+      action: 'Borsa bağla',
+    },
+    {
+      done: false,
+      title: 'Risk profilinizi seçin',
+      text: 'Temkinli, Dengeli ya da Agresif. Ayrıntıları sonra da değiştirebilirsiniz.',
+      to: '/bot?tab=risk',
+      action: 'Profil seç',
+    },
+    {
+      done: false,
+      title: 'Sinyalleri izleyin',
+      text: 'Botun hangi olaya ne dediğini ve neden işlem açtığını ya da açmadığını görün.',
+      to: '/signals',
+      action: 'Sinyallere git',
+    },
+    {
+      done: profile.auto_trade_enabled,
+      title: 'Hazır olunca botu açın',
+      text: 'Yukarıdaki düğmeyle. Acil durumda tek tıkla her şeyi kapatabilirsiniz.',
+      to: null,
+      action: null,
+    },
+  ]
+  if (hasKey && profile.auto_trade_enabled) return null
+  return (
+    <Panel title="Başlarken">
+      <ol className="space-y-3">
+        {steps.map((step, index) => (
+          <li key={step.title} className="flex items-start gap-3">
+            {step.done ? (
+              <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-up" aria-label="Tamamlandı" />
+            ) : (
+              <Circle size={18} className="mt-0.5 shrink-0 text-ink-3" aria-hidden />
+            )}
+            <div className="min-w-0 flex-1">
+              <div className={`text-[13px] font-semibold ${step.done ? 'text-ink-2 line-through' : ''}`}>
+                {index + 1}. {step.title}
+              </div>
+              <div className="text-xs text-ink-2">{step.text}</div>
+            </div>
+            {step.to && !step.done && (
+              <Link
+                to={step.to}
+                className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-info hover:underline"
+              >
+                {step.action}
+                <ArrowRight size={12} aria-hidden />
+              </Link>
+            )}
+          </li>
+        ))}
+      </ol>
+    </Panel>
+  )
+}
+
+function HowItWorks() {
+  const steps = [
+    { icon: FileSearch, title: 'Olayı yakalar', text: 'Kilit açılımı, DAO kararı, balina transferi, audit bulgusu.' },
+    { icon: Brain, title: 'Yapay zekâ yorumlar', text: 'Proje belgelerini okur, olumlu mu olumsuz mu değerlendirir.' },
+    { icon: TrendingUp, title: 'Fiyat onayını bekler', text: 'Fiyat aynı yönde en az %2 hareket etmeden işlem yok.' },
+    { icon: ShieldCheck, title: 'Riskle işlem açar', text: 'Sermayenin en fazla %2’si, zarar durdur ve kâr al ile birlikte.' },
+  ]
+  return (
+    <Panel title="Bot nasıl karar veriyor?">
+      <ol className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {steps.map(({ icon: Icon, title, text }, index) => (
+          <li key={title} className="rounded-md border border-line p-3">
+            <div className="mb-1 flex items-center gap-2 text-[13px] font-semibold">
+              <Icon size={15} className="text-info" aria-hidden />
+              {index + 1}. {title}
+            </div>
+            <p className="text-xs text-ink-2">{text}</p>
+          </li>
+        ))}
+      </ol>
+    </Panel>
+  )
+}
+
+export function HomePage({
+  system,
+  risk,
+  onRiskChange,
+}: {
+  system: SystemInfo | null
+  risk: RiskProfile | null
+  onRiskChange: (profile: RiskProfile) => void
+}) {
+  const pnl = useResource(api.pnl)
+  const positions = useResource(api.positions)
+  const signals = useResource(() => api.signals())
+  const keys = useResource(api.exchangeKeys)
+
+  const open = positions.data?.filter((position) => position.status === 'open') ?? []
+  const waiting = signals.data?.filter((signal) => signal.status === 'awaiting_confirmation').length ?? 0
+  const hasKey = Boolean(keys.data?.length)
+  const total = pnl.data ? Number(pnl.data.total_realized_usd) : 0
+
+  return (
+    <>
+      <div className="mb-5">
+        <h1 className="text-xl font-bold tracking-tight">Özet</h1>
+        <p className="mt-1 text-[13px] text-ink-2">Botunuzun durumu ve son kararları, tek bakışta.</p>
+      </div>
+      <ModeNotice mode={system?.execution_mode} />
+
+      <div className="space-y-4">
+        {risk ? (
+          <BotStatus profile={risk} hasKey={hasKey} onChange={onRiskChange} />
+        ) : (
+          <Loading />
+        )}
+
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <Stat
+            label="Toplam kâr/zarar"
+            value={pnl.data ? signedUsd(total) : '—'}
+            tone={total > 0 ? 'up' : total < 0 ? 'down' : undefined}
+            hint="İşlem ücretleri düşülmüş"
+          />
+          <Stat label="Açık işlem" value={open.length} />
+          <Stat
+            label="Başarı oranı"
+            value={pnl.data?.closed_trades ? percent(pnl.data.win_rate, 0) : '—'}
+            hint={pnl.data ? `${pnl.data.closed_trades} kapanan işlem` : undefined}
+          />
+          <Stat label="Onay bekleyen sinyal" value={waiting} />
+        </div>
+
+        {risk && !keys.loading && <SetupGuide hasKey={hasKey} profile={risk} />}
+
+        <div className="grid items-start gap-4 xl:grid-cols-2">
+          <Panel
+            title="Son kararlar"
+            aside={
+              <Link to="/signals" className="text-xs text-info hover:underline">
+                Tüm sinyaller
+              </Link>
+            }
+          >
+            {signals.loading && <Loading />}
+            <ErrorNote message={signals.error} />
+            {!signals.loading && !signals.data?.length && <Empty>Henüz sinyal yok.</Empty>}
+            <ul className="divide-y divide-line">
+              {signals.data?.slice(0, 5).map((signal) => (
+                <li key={signal.id} className="py-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <DirectionBadge direction={signal.direction} />
+                    <span className="num text-[13px] font-semibold">{signal.token_symbol}</span>
+                    <span className="text-xs text-ink-3">{relativeTime(signal.created_at)}</span>
+                    <span className="ml-auto">
+                      <StatusLabel status={signal.status} direction={signal.direction} />
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-ink-2">{plainSummary(signal)}</p>
+                </li>
+              ))}
+            </ul>
+          </Panel>
+
+          <Panel
+            title="Açık işlemler"
+            aside={
+              <Link to="/history" className="text-xs text-info hover:underline">
+                Tüm işlemler
+              </Link>
+            }
+          >
+            {positions.loading && <Loading />}
+            <ErrorNote message={positions.error} />
+            {!positions.loading && !open.length && (
+              <Empty>Açık işlem yok. Bot onaylanan bir sinyal bulunca burada görünür.</Empty>
+            )}
+            <ul className="divide-y divide-line">
+              {open.map((position) => (
+                <li key={position.id} className="py-2.5 text-xs">
+                  <div className="flex items-center gap-2">
+                    <DirectionBadge direction={position.direction} />
+                    <span className="num text-[13px] font-semibold">{position.symbol}</span>
+                    <span className="text-ink-3">{position.venue}</span>
+                    <span className="num ml-auto text-ink-2">giriş {price(position.entry_price)}</span>
+                  </div>
+                  <div className="num mt-1 flex flex-wrap gap-x-4 text-ink-2">
+                    <span>
+                      Zarar durdur {price(position.stop_price)} <Hint text={GLOSSARY.stop} />
+                    </span>
+                    {position.tp1_price && (
+                      <span>
+                        Kâr al {price(position.tp1_price)}
+                        {position.tp2_price ? ` / ${price(position.tp2_price)}` : ''}{' '}
+                        <Hint text={GLOSSARY.takeProfit} />
+                      </span>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </Panel>
+        </div>
+
+        <HowItWorks />
+      </div>
+    </>
+  )
+}
