@@ -1,12 +1,29 @@
 # ChainPulse AI
 
-Kripto projeleri için analiz motoru (RAG + on-chain sinyal) ve risk kontrollü otomatik işlem platformu.
+[![CI](https://github.com/sutkucanverdi/ChainPulse-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/sutkucanverdi/ChainPulse-ai/actions/workflows/ci.yml)
+
+ChainPulse AI, kripto projelerini belgeleri (RAG) ve zincir üstü/yönetişim olaylarıyla inceleyen, bulduğu sinyalleri ancak piyasa da teyit ederse sabit risk sınırları içinde emre çeviren bir analiz ve otomatik işlem platformudur. Bir tokenı almadan önce "bu projede ne oluyor?" sorusuna kanıtlı yanıt arayan ve işlemlerini kurallara bağlamak isteyen bireysel yatırımcılar ile böyle bir sistemi inceleyip geliştirmek isteyen yazılımcılar içindir.
 
 ```
 Veri kaynakları → Kural dedektörleri → RAG + LLM analizi → %2 piyasa teyidi → Risk katmanı → CEX / DEX
 ```
 
-**Bu sürümde canlı işlem yoktur.** `EXECUTION_MODE` yalnızca `mock` veya `testnet` olabilir. ccxt istemcileri sandbox'a zorlanır, mainnet zincir kimlikleri bağlantıda reddedilir.
+> **Bu sürümde canlı işlem yoktur.** `EXECUTION_MODE` yalnızca `mock` veya `testnet` olabilir; `live`, `mainnet` ve `production` değerleri açılışta reddedilir. ccxt istemcileri sandbox'a zorlanır, mainnet zincir kimlikleri bağlantıda reddedilir. Gerçek parayla işlem yapılamaz.
+
+## Özellikler
+
+- **Token Röntgeni:** kilit açılımları, DAO oylamaları, denetim bulguları ve yüklediğiniz belgeler (metin, URL, PDF) üzerinde arama. LLM yorumu yalnızca kendisine verilen belge parçalarına atıf yapabilir.
+- **Belgelere sor:** Token Röntgeni'nde bir token hakkında düz Türkçe soru sorulur; yanıt yalnızca o token için eklenen belgelerden hazırlanır ve dayandığı bölümler gösterilir. Belgede cevap yoksa bunu söyler, yatırım tavsiyesi vermez. `GEMINI_API_KEY` yoksa belgelerden ilgili cümleler alıntılanır.
+- **Sinyal akışı:** yönü kural dedektörleri belirler, LLM onaylar veya engeller, emir ancak fiyat sinyal yönünde en az %2 hareket ederse açılır.
+- **Risk kontrollü otomatik işlem:** işlem başına en fazla %2 sermaye ve 3x kaldıraç; stop ve iki kademeli kâr al girişle birlikte kurulur; iz süren stop, ilk kâr aldan sonra başa baş stop, günlük zarar sınırı, açık pozisyon sınırı ve acil durum anahtarı.
+- **Elle işlem:** İşlem sayfasından long veya short açılır. Sinyal kapıları atlanır, risk kuralları atlanmaz: pozisyon boyutu, kaldıraç tavanı, stop ve kâr al seviyeleri, günlük zarar sınırı ve acil durum anahtarı aynen uygulanır.
+- **Tek pozisyonu veya bir kısmını kapatma:** kısmi kapatmada kalan miktar için stop ve kâr al emirleri yeniden boyutlandırılır (kısmi kapatma yalnızca borsa pozisyonlarında vardır).
+- **Canlı kâr/zarar:** açık pozisyonlar güncel fiyatla değerlenir; gerçekleşen kâr/zarar komisyon düşülerek gösterilir.
+- **Fiyat grafiği:** mum grafiği üzerinde giriş, zarar durdur ve kâr al çizgileri ile alım/satım işaretleri.
+- **Sade Türkçe panel:** Özet, Sinyaller, İşlem, Token Röntgeni, Bot Ayarları ve İşlemler ve Kâr/Zarar sayfaları teknik bilgisi olmayan kullanıcıya göre yazılmıştır; ekranda her zaman "DEMO · SAHTE PARA" veya "TESTNET · SANAL PARA" etiketi durur.
+- **Ana anahtar rotasyonu:** saklanan sırlar `python -m app.reseal_secrets` ile yeni ana anahtara taşınır.
+- **Testnet'te uçtan uca zincir:** `python -m app.run_testnet` ve `npm run dev:testnet` ile, mock demodan ayrı port ve veritabanında, borsanın demo hesabına karşı çalışır.
+- **Bildirimler:** Telegram ve imzalı webhook.
 
 ## Hızlı başlangıç (mock ortam)
 
@@ -34,33 +51,67 @@ Sinyal akışındaki simülatörle bir olay tetikleyip piyasayı kart üzerinden
 ## Docker (PostgreSQL + pgvector, Redis, Celery)
 
 ```bash
+cp backend/.env.example backend/.env   # compose bu dosyayı okur
 docker compose up -d --build
 ```
 
-API `127.0.0.1:8000`, Postgres `127.0.0.1:5433` üzerinden açılır (`POSTGRES_HOST_PORT` ile değiştirilebilir).
+API `127.0.0.1:8000`, Postgres `127.0.0.1:5433` üzerinden açılır (`POSTGRES_HOST_PORT` ile değiştirilebilir). Compose yalnızca arka ucu çalıştırır; arayüz için `frontend` altında `npm run dev` kullanın.
 
-## Testnet doğrulaması
+## Testnet
 
-Borsa katmanını gerçek bir demo hesabına karşı tek komutla dener: anahtar yetkisi, bakiye, kasanın %2'siyle bracket'lı pozisyon, stop güncelleme, acil kapatma ve geride emir kalmadığının kontrolü.
+### Borsa katmanını tek komutla doğrulama
+
+Borsa katmanını gerçek bir demo hesabına karşı dener: anahtar yetkisi, bakiye, kasanın %2'siyle bracket'lı pozisyon, stop güncelleme, acil kapatma ve geride emir kalmadığının kontrolü.
 
 ```bash
+cd backend
 .venv/Scripts/python -m app.check_exchange okx
 ```
 
 Anahtarlar `backend/.env` içinde `OKX_DEMO_API_KEY`, `OKX_DEMO_SECRET_KEY`, `OKX_DEMO_PASSPHRASE` olarak durur. OKX için anahtar **Demo Trading** modunda oluşturulmalı (yalnızca Read + Trade), hesap modu **Spot and futures** ve pozisyon modu **tek yönlü (net)** olmalıdır; aksi halde anahtar eklenirken açık bir hatayla reddedilir.
 
+### Tüm zinciri testnet'te çalıştırma
+
+```bash
+cd backend
+.venv/Scripts/python -m app.run_testnet     # API: 127.0.0.1:8001, veritabanı: chainpulse_testnet.db
+```
+
+```bash
+cd frontend
+npm run dev:testnet                         # arayüz: http://localhost:5174
+```
+
+Mock demo (8000 / 5173) etkilenmez; ikisi yan yana çalışabilir. Komut, borsanın sandbox'ında sürekli vadeli piyasası bulunan tokenları ekler; demo kullanıcı yoktur. Arayüzden kayıt olup Bot Ayarları'nda demo hesabınızın anahtarını ekleyin. Sinyaller sayfasındaki testnet paneli bir senaryoyu geçmiş bir andan başlatır ve %2 kuralını piyasanın o andan beri gerçekten yaptığı harekete göre sınar. Testnet modunda `GEMINI_API_KEY` yoksa sinyaller bekler ama teyit edilmez; elle işlem bundan etkilenmez. API portu `TESTNET_PORT` ile değişir.
+
 ## Testler
 
 ```bash
 cd backend
+.venv/Scripts/pip install ruff pytest pytest-asyncio   # geliştirme araçları requirements.txt içinde değildir
 .venv/Scripts/python -m pytest
+.venv/Scripts/python -m ruff check app tests
 ```
 
-Gerçek pgvector testi için:
+Testler bellek içi SQLite ve mock borsa ile çalışır; anahtar veya servis gerekmez. Gerçek pgvector testi için:
 
 ```bash
 TEST_POSTGRES_URL=postgresql+asyncpg://chainpulse:chainpulse@127.0.0.1:5433/chainpulse_test .venv/Scripts/python -m pytest -m postgres
 ```
+
+Arayüz için: `cd frontend && npx tsc --noEmit && npm run build`. Aynı adımlar her pull request'te [CI](.github/workflows/ci.yml) tarafından çalıştırılır.
+
+## Güvenlik modeli
+
+- **Saklama yok (non-custodial):** yalnızca işlem yetkili API anahtarı kabul edilir. Para çekme yetkisi olan veya yetkisi doğrulanamayan anahtar reddedilir; veritabanındaki CHECK kısıtı böyle bir anahtarın kaydedilmesini ayrıca engeller.
+- **Şifreli sırlar:** borsa anahtarları, DEX cüzdan anahtarları ve bildirim hedefleri AES-256-GCM ile şifrelenir ve sahibine bağlanır; başka bir kullanıcının satırına kopyalanan şifreli metin çözülemez.
+- **Ana anahtar rotasyonu:** eski `MASTER_ENCRYPTION_KEY` değerini `MASTER_ENCRYPTION_KEYS_OLD` içine taşıyın, yeni anahtarı yazın, her veritabanı için bir kez `python -m app.reseal_secrets` çalıştırın. Komut ekrana sır yazmaz, yalnızca sayıları bildirir.
+- **Yalnızca sandbox:** borsa istemcisi sandbox modunda olduğunu kanıtlayamazsa oluşturulmaz; RPC ucu izinli bir testnet zincir kimliği bildirmezse bağlantı reddedilir.
+- **Sabit tavanlar:** %2 sermaye, 3x kaldıraç ve %3 havuz payı; risk motorunda, API doğrulamasında ve veritabanı CHECK kısıtlarında ayrı ayrı uygulanır. Kullanıcı ayarı yalnızca daha sıkı olabilir.
+- **Kayıt ve operatör ayarları:** `REGISTRATION_ENABLED=false` yeni kaydı kapatır. `OPERATOR_EMAILS` doluysa senaryo/replay uçlarını ve belge eklemeyi yalnızca o hesaplar kullanabilir; bu sinyaller bütün kullanıcılara dağıtıldığı için çok kullanıcılı kurulumda ikisini de ayarlayın. Operatör hesaplarını sunucuyu açmadan önce oluşturun.
+- **SSRF denetimi:** kullanıcının verdiği URL'ler (belge adresi, webhook) yalnızca https ise ve genel IP adreslerine çözülüyorsa kabul edilir.
+
+Güvenlik açığı bildirmek için [SECURITY.md](SECURITY.md) dosyasına bakın.
 
 ## Değişmez kurallar
 
@@ -80,11 +131,18 @@ TEST_POSTGRES_URL=postgresql+asyncpg://chainpulse:chainpulse@127.0.0.1:5433/chai
 - **%2 teyit** varsayılan olarak fiyat hareketi ister (`CONFIRMATION_MODE=price_required`). Net akış tek başına yetmez, fiyatla çelişirse teyidi engeller. `price_or_flow` modu ikisinden birini yeterli sayar.
 - **Yön kararını kurallar verir.** LLM yalnızca onaylar veya engeller, kendisine verilmeyen bir dokümana atıf yaparsa skoru yarıya iner.
 - **DEX yalnızca long**: spot alım yapılır; stop ve hedefler yazılımla izlenip swap ile kapatılır.
+- **Elle işlem sinyal kapılarını atlar, risk kurallarını atlamaz.** Yalnızca "otomatik işlem açık" koşulu aranmaz, çünkü işlemi bir insan seçmiştir.
+
+## Durum
+
+- Borsa katmanı **OKX demo hesabında uçtan uca doğrulandı**. Binance, Bybit ve Gate testnet'lerinde ve DEX tarafında gerçek ağda henüz çalıştırılmadı; bunlar mock borsa ve mock RPC ile test edildi.
+- Zamanlanmış kaynaklar yalnızca Snapshot (DAO oylamaları) ve DefiLlama'dır (kilit açılımları). **Balina transferi ve denetim bulgusu sinyalleri henüz canlı veri kaynağına bağlı değil**; dedektörleri hazırdır ve şimdilik yalnızca simülatör senaryolarıyla tetiklenir.
+- **Geriye dönük test (backtest) henüz yok.** Strateji geçmiş veride sınanmadı; kârlılık hakkında hiçbir iddia yoktur.
+- Canlı işlem yoktur.
 
 ## Üretime çıkmadan önce bilinmesi gerekenler
 
-- Borsa katmanı OKX demo hesabında uçtan uca doğrulandı. Binance, Bybit ve Gate testnet'lerinde ve DEX tarafında gerçek ağda henüz çalıştırılmadı; bunlar mock borsa ve mock RPC ile test edildi.
-- Gemini sunucudaki merkezi `GEMINI_API_KEY` ile çalışır, kullanıcıdan anahtar istenmez. Anahtar yoksa mock modda LLM kullanılmaz ve arayüz bunu belirtir. Anahtarı ekledikten sonra `python -m app.check_gemini` komutu gerçek çağrıyla doğrular.
+- Gemini sunucudaki merkezi `GEMINI_API_KEY` ile çalışır, kullanıcıdan anahtar istenmez. Anahtar yoksa mock modda LLM yerine çevrimdışı kural analizi kullanılır ve arayüz bunu belirtir; testnet modunda sinyaller LLM değerlendirmesi olmadan teyit edilemez. Anahtarı ekledikten sonra `python -m app.check_gemini` komutu gerçek çağrıyla doğrular.
 - Varsayılan model `gemini-3.5-flash-lite`; Google, kullanımdan kaldırılan `gemini-2.5-flash` için bunu öneriyor. `GEMINI_MODEL` ile değiştirilebilir. Gemini 3.5 Flash-Lite ve sonrası `temperature`, `top_p`, `top_k` kabul etmediği için istekte gönderilmez; düşünme seviyesi modelin varsayılanı (`minimal`) olarak kalır.
 - Gate.io ve Binance testnet para çekme yetkisini doğrulayacak uç nokta sunmaz. Bu anahtarlar varsayılan olarak reddedilir. `ALLOW_UNVERIFIED_PERMISSIONS_ON_SANDBOX=True` bu anahtarlara yalnızca sandbox istemcilerinde izin verir; anahtarın çalıştığı bakiye sorgusuyla doğrulanır ve panelde "Doğrulanmadı" görünür.
 - DefiLlama emisyon verisi ücretli API anahtarı ister; yanıt şeması bu nedenle canlı doğrulanmadı.
@@ -92,3 +150,13 @@ TEST_POSTGRES_URL=postgresql+asyncpg://chainpulse:chainpulse@127.0.0.1:5433/chai
 - `scan_large_transfers` ve `MempoolListener` hazırdır ancak zamanlanmış işlere bağlı değildir: etiketli borsa cüzdan listesi ve salt-okunur bir RPC gerekir. Mempool yalnızca izleme içindir.
 - Gerçekleşen PnL, CEX işlemlerinde iki taraf için komisyon düşülerek hesaplanır: `(giriş + çıkış) × miktar × EXCHANGE_FEE_RATE` (varsayılan %0,075). Fonlama dahil değildir; DEX havuz ücreti swap fiyatının içindedir.
 - Hız sınırı süreç içidir; birden fazla API kopyasında proxy'de de uygulanmalıdır.
+
+## Belgeler
+
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): bir sinyalin kaynaktan emre nasıl aktığı, veri modeli, çalışma modları
+- [CONTRIBUTING.md](CONTRIBUTING.md): kurulum, testler, kod kuralları
+- [SECURITY.md](SECURITY.md): güvenlik açığı bildirme ve korunan güvenlik özellikleri
+
+## Lisans
+
+Lisans henüz belirlenmedi. Bir lisans seçilene kadar kodu kullanmadan veya dağıtmadan önce depo sahibine danışın.
