@@ -1,43 +1,72 @@
-const number = (digits: number) =>
-  new Intl.NumberFormat('tr-TR', { minimumFractionDigits: digits, maximumFractionDigits: digits })
+const number = (digits: number, maxDigits = digits) =>
+  new Intl.NumberFormat('tr-TR', { minimumFractionDigits: digits, maximumFractionDigits: maxDigits })
 
-export function usd(value: string | number | null | undefined, digits = 2): string {
-  if (value === null || value === undefined) return '—'
-  return `$${number(digits).format(Number(value))}`
+const DASH = '—'
+
+/** A finite number, or null for missing and unparseable values, so "$NaN" never reaches the screen. */
+function finite(value: string | number | null | undefined): number | null {
+  if (value === null || value === undefined || value === '') return null
+  const parsed = Number(value)
+  return Number.isFinite(parsed) ? parsed : null
 }
 
-export function signedUsd(value: string | number): string {
-  const amount = Number(value)
-  return `${amount > 0 ? '+' : amount < 0 ? '−' : ''}$${number(2).format(Math.abs(amount))}`
+export function usd(value: string | number | null | undefined, digits = 2): string {
+  const parsed = finite(value)
+  if (parsed === null) return DASH
+  return `$${number(digits).format(parsed)}`
+}
+
+export function signedUsd(value: string | number | null | undefined): string {
+  const parsed = finite(value)
+  if (parsed === null) return DASH
+  // Round first, so an amount that prints as 0,00 never carries a plus or minus sign.
+  const cents = Math.round(Math.abs(parsed) * 100) / 100
+  const sign = cents === 0 ? '' : parsed > 0 ? '+' : '−'
+  return `${sign}$${number(2).format(cents)}`
 }
 
 export function compactUsd(value: string | number | null | undefined): string {
-  if (value === null || value === undefined) return '—'
+  const parsed = finite(value)
+  if (parsed === null) return DASH
   return `$${new Intl.NumberFormat('tr-TR', {
     notation: 'compact',
     maximumFractionDigits: 1,
-  }).format(Number(value))}`
+  }).format(parsed)}`
 }
 
 export function price(value: string | number | null | undefined): string {
-  if (value === null || value === undefined) return '—'
-  const amount = Number(value)
-  return number(amount >= 100 ? 2 : 4).format(amount)
+  const parsed = finite(value)
+  if (parsed === null) return DASH
+  const size = Math.abs(parsed)
+  if (size >= 100) return number(2).format(parsed)
+  // Tokens far below one dollar keep four significant digits instead of printing as 0,0000.
+  const digits = size > 0 && size < 0.1 ? Math.min(12, 3 - Math.floor(Math.log10(size))) : 4
+  return number(4, digits).format(parsed)
 }
 
 export function amount(value: string | number): string {
-  return number(3).format(Number(value))
+  const parsed = finite(value)
+  return parsed === null ? DASH : number(3).format(parsed)
 }
 
 export function percent(ratio: string | number | null | undefined, digits = 1): string {
-  if (ratio === null || ratio === undefined) return '—'
+  const parsed = finite(ratio)
+  if (parsed === null) return DASH
   // Rounding first keeps tiny negatives from printing as "-0".
-  const rounded = Number((Number(ratio) * 100).toFixed(digits)) || 0
+  const rounded = Number((parsed * 100).toFixed(digits)) || 0
   return `%${number(digits).format(rounded)}`
+}
+
+// Intl throws on an invalid date, which would take the whole page down with it.
+function formatDate(iso: string | null | undefined, options: Intl.DateTimeFormatOptions): string {
+  const date = new Date(iso ?? Number.NaN)
+  if (Number.isNaN(date.getTime())) return DASH
+  return new Intl.DateTimeFormat('tr-TR', options).format(date)
 }
 
 export function relativeTime(iso: string, now = Date.now()): string {
   const minutes = Math.round((now - new Date(iso).getTime()) / 60000)
+  if (Number.isNaN(minutes)) return DASH
   if (minutes < 1) return 'şimdi'
   if (minutes < 60) return `${minutes} dk önce`
   const hours = Math.round(minutes / 60)
@@ -46,16 +75,11 @@ export function relativeTime(iso: string, now = Date.now()): string {
 }
 
 export function dateTime(iso: string): string {
-  return new Intl.DateTimeFormat('tr-TR', {
-    day: '2-digit',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(new Date(iso))
+  return formatDate(iso, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
 }
 
 export function shortDate(iso: string): string {
-  return new Intl.DateTimeFormat('tr-TR', { day: '2-digit', month: 'short' }).format(new Date(iso))
+  return formatDate(iso, { day: '2-digit', month: 'short' })
 }
 
 const REASONS: Record<string, string> = {
@@ -91,7 +115,8 @@ const REASONS: Record<string, string> = {
 
 export function explain(reasonOrCode: string | null | undefined, fallback = ''): string {
   if (!reasonOrCode) return fallback
-  return REASONS[reasonOrCode] ?? (fallback || reasonOrCode)
+  // Own keys only: a code such as "constructor" must not resolve to something inherited.
+  return (Object.hasOwn(REASONS, reasonOrCode) && REASONS[reasonOrCode]) || fallback || reasonOrCode
 }
 
 const CLOSE_REASONS: Record<string, string> = {
@@ -102,7 +127,7 @@ const CLOSE_REASONS: Record<string, string> = {
 }
 
 export const closeReason = (reason: string | null) =>
-  reason ? (CLOSE_REASONS[reason] ?? reason) : '—'
+  reason ? (Object.hasOwn(CLOSE_REASONS, reason) && CLOSE_REASONS[reason]) || reason : DASH
 
 export const eventLabel: Record<string, string> = {
   token_unlock: 'Kilit açılımı',
@@ -161,7 +186,7 @@ export function plainSummary(signal: PlainSignal): string {
   const ai = `Yapay zekâ bu olayı ${sentimentWord(signal.llm_sentiment)}.`
   const way = signal.direction === 'long' ? 'yükselirse' : 'düşerse'
   const side = signal.direction === 'long' ? 'yükseliş (long)' : 'düşüş (short)'
-  const move = signal.price_move === null ? 0 : Number(signal.price_move)
+  const move = finite(signal.price_move) ?? 0
   switch (signal.status) {
     case 'awaiting_confirmation':
       return `${ai} Fiyat %2 ${way} bot ${side} işlemi açacak. Şu ana kadar ${percent(Math.max(0, move))} hareket etti.`

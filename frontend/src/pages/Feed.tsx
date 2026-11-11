@@ -412,7 +412,7 @@ export function FeedPage({ system }: { system: SystemInfo | null }) {
         <Stat label="Bot tarafından elenen" value={count('rejected')} tone="down" />
       </div>
 
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
         <div className="min-w-0 space-y-3">
           <div className="flex flex-wrap items-center gap-2">
             {FILTERS.map(({ key, label }) => (

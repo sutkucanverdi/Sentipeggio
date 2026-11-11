@@ -116,7 +116,7 @@ function ManualTrade({
             Kaldıraç
             <Hint text="Kaldıraç kazancı da kaybı da büyütür. 1x en güvenlisi. Üst sınır risk ayarlarınızdan gelir." />
           </span>
-          <span className="flex gap-1.5">
+          <span className="flex flex-wrap gap-1.5">
             {Array.from({ length: maxLeverage }, (_, index) => index + 1).map((value) => (
               <button
                 key={value}
@@ -259,7 +259,7 @@ export function TradePage({ system, risk }: { system: SystemInfo | null; risk: R
             })}
           </div>
 
-          <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
+          <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
             <Panel title="Fiyat grafiği" aside={<CandlestickChart size={15} className="text-ink-3" aria-hidden />}>
               <Suspense fallback={<Loading />}>
                 <PriceChart key={symbol} symbol={symbol} position={charted} fills={fills.data ?? []} />

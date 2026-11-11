@@ -266,7 +266,7 @@ function RiskForm({
           />
         </div>
         <div className="mb-1 text-[13px] font-semibold">Risk profili</div>
-        <div role="radiogroup" aria-label="Risk profili" className="mb-3 grid gap-2 sm:grid-cols-3">
+        <div role="radiogroup" aria-label="Risk profili" className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
           {PRESETS.map((preset) => {
             const selected = active?.key === preset.key
             return (

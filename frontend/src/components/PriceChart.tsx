@@ -39,7 +39,7 @@ const ROLE_TEXT: Record<Order['role'], string> = {
 }
 
 /** Filled orders as chart markers, snapped to the candle they happened in. */
-function toMarkers(fills: Order[], timeframe: Timeframe, first: number, last: number): SeriesMarker<Time>[] {
+export function toMarkers(fills: Order[], timeframe: Timeframe, first: number, last: number): SeriesMarker<Time>[] {
   const size = SECONDS[timeframe]
   return fills
     .filter((order) => order.status === 'filled' && order.avg_fill_price)
@@ -228,7 +228,7 @@ export default function PriceChart({
           </button>
         </span>
       </div>
-      <div className="relative">
+      <div className="relative min-w-0 overflow-hidden">
         <div
           ref={container}
           className="h-80"

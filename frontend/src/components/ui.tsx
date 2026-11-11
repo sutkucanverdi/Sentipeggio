@@ -80,7 +80,7 @@ export function Stat({
   return (
     <div className="rounded-lg border border-line bg-panel px-4 py-3">
       <div className="text-xs text-ink-2">{label}</div>
-      <div className={`num mt-1 text-[22px] font-semibold leading-tight ${color}`}>{value}</div>
+      <div className={`num mt-1 text-[22px] font-semibold leading-tight wrap-anywhere ${color}`}>{value}</div>
       {hint && <div className="mt-1 text-xs text-ink-3">{hint}</div>}
     </div>
   )

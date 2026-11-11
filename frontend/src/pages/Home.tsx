@@ -177,7 +177,7 @@ function HowItWorks() {
   ]
   return (
     <Panel title="Bot nasıl karar veriyor?">
-      <ol className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <ol className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {steps.map(({ icon: Icon, title, text }, index) => (
           <li key={title} className="rounded-md border border-line p-3">
             <div className="mb-1 flex items-center gap-2 text-[13px] font-semibold">
@@ -246,7 +246,7 @@ export function HomePage({
 
         {risk && !keys.loading && <SetupGuide hasKey={hasKey} profile={risk} />}
 
-        <div className="grid items-start gap-4 xl:grid-cols-2">
+        <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
           <Panel
             title="Son kararlar"
             aside={
