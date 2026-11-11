@@ -1,5 +1,6 @@
 """Application settings, loaded from the environment or a local .env file."""
 
+import logging
 from decimal import Decimal
 from enum import StrEnum
 from functools import lru_cache
@@ -80,6 +81,14 @@ class Settings(BaseSettings):
     # Celery workers are deployed.
     run_inline_worker: bool = True
     worker_interval_seconds: int = 15
+    # External sources (Snapshot, DefiLlama) are rate limited; they are not polled per tick.
+    source_poll_interval_seconds: int = Field(default=300, ge=1)
+
+    # False closes sign-up; existing accounts keep working.
+    registration_enabled: bool = True
+    # Comma separated. When set, only these accounts may create scenario signals (which
+    # reach every auto-trading user) or add to the shared document base. Empty: everyone.
+    operator_emails: str = ""
 
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     rate_limit_per_minute: int = 240
@@ -104,7 +113,18 @@ class Settings(BaseSettings):
     def cors_origin_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
 
+    @property
+    def operator_email_set(self) -> frozenset[str]:
+        emails = (email.strip().lower() for email in self.operator_emails.split(","))
+        return frozenset(email for email in emails if email)
+
 
 @lru_cache
 def get_settings() -> Settings:
     return Settings()  # type: ignore[call-arg]
+
+
+def quiet_http_client_logs() -> None:
+    """httpx logs every request URL at INFO, and some URLs carry a secret in the path."""
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(logging.WARNING)

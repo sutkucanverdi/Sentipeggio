@@ -7,6 +7,7 @@ import ipaddress
 import json
 import logging
 import socket
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from urllib.parse import urlparse
 
@@ -26,23 +27,67 @@ class UnsafeUrlError(ValueError):
     pass
 
 
-async def validate_public_url(url: str, require_https: bool = True) -> str:
-    """Refuse URLs that would make the server call into its own network (SSRF)."""
-    parsed = urlparse(url)
+async def _resolve(host: str, port: int) -> list[str]:
+    loop = asyncio.get_running_loop()
+    resolved = await loop.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    return [sockaddr[0] for *_rest, sockaddr in resolved]
+
+
+async def resolve_public_address(url: str, require_https: bool = True) -> str:
+    """Resolve the host once and return an address that is safe to connect to."""
     allowed = {"https"} if require_https else {"https", "http"}
-    if parsed.scheme not in allowed or not parsed.hostname:
+    try:
+        parsed = urlparse(url)
+        host, port = parsed.hostname, parsed.port
+    except ValueError as exc:
+        raise UnsafeUrlError("URL must be an absolute https address") from exc
+    if parsed.scheme not in allowed or not host:
         raise UnsafeUrlError("URL must be an absolute https address")
     try:
-        loop = asyncio.get_running_loop()
-        resolved = await loop.getaddrinfo(
-            parsed.hostname, parsed.port or 443, type=socket.SOCK_STREAM
-        )
+        addresses = await _resolve(host, port or 443)
     except OSError as exc:
         raise UnsafeUrlError("host could not be resolved") from exc
-    for *_rest, sockaddr in resolved:
-        if not ipaddress.ip_address(sockaddr[0]).is_global:
+    if not addresses:
+        raise UnsafeUrlError("host could not be resolved")
+    for address in addresses:
+        if not ipaddress.ip_address(address).is_global:
             raise UnsafeUrlError("URL points to a private or reserved address")
+    return addresses[0]
+
+
+async def validate_public_url(url: str, require_https: bool = True) -> str:
+    """Refuse URLs that would make the server call into its own network (SSRF)."""
+    await resolve_public_address(url, require_https)
     return url
+
+
+@dataclass(frozen=True, slots=True)
+class PinnedRequest:
+    """A request aimed at an already vetted address, still presented as the original host."""
+
+    url: httpx.URL
+    headers: dict[str, str]
+    extensions: dict[str, str]
+
+
+async def pin_public_url(url: str) -> PinnedRequest:
+    """Vet the URL and pin the connection to the vetted address.
+
+    Letting the HTTP client resolve the name again would allow a DNS answer that changed
+    after the check (rebinding) to point the request at an internal address. TLS still
+    verifies the certificate against the original host name.
+    """
+    address = await resolve_public_address(url)
+    try:
+        original = httpx.URL(url)
+        pinned = original.copy_with(host=address)
+    except httpx.InvalidURL as exc:
+        raise UnsafeUrlError("URL must be an absolute https address") from exc
+    return PinnedRequest(
+        url=pinned,
+        headers={"host": original.netloc.decode("ascii")},
+        extensions={"sni_hostname": original.host},
+    )
 
 
 def channel_context(user_id: str, kind: str) -> str:
@@ -102,17 +147,24 @@ class Notifier:
         token = get_settings().telegram_bot_token
         if not token:
             raise httpx.TransportError("telegram bot token is not configured")
-        response = await self._client.post(
-            f"https://api.telegram.org/bot{token}/sendMessage",
-            json={"chat_id": chat_id, "text": text[:4000]},
-        )
-        response.raise_for_status()
+        # The token is part of the URL path, and httpx puts the URL into its error
+        # messages, so failures are re-raised without the original exception attached.
+        try:
+            response = await self._client.post(
+                f"https://api.telegram.org/bot{token}/sendMessage",
+                json={"chat_id": chat_id, "text": text[:4000]},
+            )
+        except httpx.HTTPError as exc:
+            raise httpx.HTTPError(f"telegram request failed: {type(exc).__name__}") from None
+        if not response.is_success:
+            raise httpx.HTTPError(f"telegram request failed: HTTP {response.status_code}")
 
     async def _webhook(
         self, channel: NotificationChannel, url: str, event: str, message: str, data: dict
     ) -> None:
-        # Resolved again at send time, in case DNS changed after registration.
-        await validate_public_url(url)
+        # Resolved again at send time, in case DNS changed after registration, and the
+        # request goes to exactly the address that passed the check.
+        target = await pin_public_url(url)
         body = json.dumps(
             {
                 "event": event,
@@ -122,12 +174,14 @@ class Notifier:
             },
             default=str,
         ).encode()
-        headers = {"content-type": "application/json"}
+        headers = {"content-type": "application/json", **target.headers}
         if channel.signing_secret_enc:
             secret = self.cipher.decrypt(
                 channel.signing_secret_enc,
                 channel_context(channel.user_id, "webhook-secret"),
             )
             headers["x-chainpulse-signature"] = sign_payload(secret, body)
-        response = await self._client.post(url, content=body, headers=headers)
+        response = await self._client.post(
+            target.url, content=body, headers=headers, extensions=target.extensions
+        )
         response.raise_for_status()

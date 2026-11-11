@@ -14,7 +14,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.api.deps import CurrentUser, SessionDep, limit_login
+from app.api.deps import CurrentUser, OperatorUser, SessionDep, limit_login, registration_open
 from app.api.schemas import (
     CandleOut,
     CandlesOut,
@@ -109,6 +109,7 @@ from app.models.enums import (
 from app.services.notifications import (
     UnsafeUrlError,
     channel_context,
+    pin_public_url,
     seal_channel_target,
     validate_public_url,
 )
@@ -132,6 +133,7 @@ from app.trading.risk import RiskLimits, RiskViolation, simulate_risk
 router = APIRouter(prefix="/api/v1")
 
 MAX_PDF_BYTES = 20 * 1024 * 1024
+MAX_PAGE_BYTES = 5 * 1024 * 1024
 
 
 def _not_found(what: str) -> HTTPException:
@@ -169,7 +171,7 @@ async def _profile(session: AsyncSession, user_id: str) -> RiskProfile:
     "/auth/register",
     response_model=TokenResponse,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(limit_login)],
+    dependencies=[Depends(limit_login), Depends(registration_open)],
 )
 async def register(body: Credentials, session: SessionDep) -> TokenResponse:
     user = User(
@@ -397,29 +399,66 @@ async def _ingest(
 
 @router.post("/tokens/{symbol}/documents/text", response_model=IngestResult)
 async def ingest_text(
-    symbol: str, body: TextDocumentIn, session: SessionDep, _user: CurrentUser
+    symbol: str, body: TextDocumentIn, session: SessionDep, _user: OperatorUser
 ) -> IngestResult:
     token = await _token_by_symbol(session, symbol)
     return await _ingest(session, token, body.text, body.source_type, "manual", body.title)
 
 
-@router.post("/tokens/{symbol}/documents/url", response_model=IngestResult)
-async def ingest_url(
-    symbol: str, body: UrlDocumentIn, session: SessionDep, _user: CurrentUser
-) -> IngestResult:
-    token = await _token_by_symbol(session, symbol)
+def page_client() -> httpx.AsyncClient:
+    return httpx.AsyncClient(timeout=20, follow_redirects=False)
+
+
+def _is_text_page(content_type: str) -> bool:
+    media_type = content_type.split(";", 1)[0].strip().lower()
+    return media_type.startswith("text/") or media_type == "application/xhtml+xml"
+
+
+async def fetch_page_text(url: str) -> str:
+    """Download a public text page, bounded in size, from the address that was vetted."""
     try:
-        url = await validate_public_url(body.url)
+        target = await pin_public_url(url)
     except UnsafeUrlError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+    too_large = HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "page is too large")
     try:
-        async with httpx.AsyncClient(timeout=20, follow_redirects=False) as client:
-            response = await client.get(url)
+        async with (
+            page_client() as client,
+            client.stream(
+                "GET", target.url, headers=target.headers, extensions=target.extensions
+            ) as response,
+        ):
             response.raise_for_status()
+            if not _is_text_page(response.headers.get("content-type", "")):
+                raise HTTPException(
+                    status.HTTP_422_UNPROCESSABLE_CONTENT, "URL does not serve a text page"
+                )
+            declared = response.headers.get("content-length", "")
+            if declared.isdigit() and int(declared) > MAX_PAGE_BYTES:
+                raise too_large
+            # Counted after decompression, so a small compressed body cannot expand freely.
+            body = bytearray()
+            async for chunk in response.aiter_bytes():
+                body += chunk
+                if len(body) > MAX_PAGE_BYTES:
+                    raise too_large
+            encoding = response.charset_encoding or "utf-8"
     except httpx.HTTPError as exc:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, "could not fetch the page") from exc
+    try:
+        return body.decode(encoding, errors="replace")
+    except LookupError:
+        return body.decode("utf-8", errors="replace")
+
+
+@router.post("/tokens/{symbol}/documents/url", response_model=IngestResult)
+async def ingest_url(
+    symbol: str, body: UrlDocumentIn, session: SessionDep, _user: OperatorUser
+) -> IngestResult:
+    token = await _token_by_symbol(session, symbol)
+    text = await fetch_page_text(body.url)
     return await _ingest(
-        session, token, extract_html_text(response.text), body.source_type, url, body.title
+        session, token, extract_html_text(text), body.source_type, body.url, body.title
     )
 
 
@@ -427,7 +466,7 @@ async def ingest_url(
 async def ingest_pdf(
     symbol: str,
     session: SessionDep,
-    _user: CurrentUser,
+    _user: OperatorUser,
     file: Annotated[UploadFile, File()],
     title: Annotated[str, Form(max_length=300)] = "",
 ) -> IngestResult:
@@ -895,7 +934,7 @@ async def _process_scenario(session: AsyncSession, event: RawEvent, now: datetim
 
 
 @router.post("/demo/signals", response_model=SignalOut, status_code=status.HTTP_201_CREATED)
-async def demo_signal(body: DemoSignalIn, session: SessionDep, _user: CurrentUser) -> SignalOut:
+async def demo_signal(body: DemoSignalIn, session: SessionDep, _user: OperatorUser) -> SignalOut:
     market = _require_mock()
     token = await _token_by_symbol(session, body.symbol)
     now = utcnow()
@@ -905,7 +944,7 @@ async def demo_signal(body: DemoSignalIn, session: SessionDep, _user: CurrentUse
 
 @router.post("/demo/signals/{signal_id}/market-move", response_model=SignalOut)
 async def demo_market_move(
-    signal_id: str, body: DemoMoveIn, session: SessionDep, _user: CurrentUser
+    signal_id: str, body: DemoMoveIn, session: SessionDep, _user: OperatorUser
 ) -> SignalOut:
     """Move the simulated market, then run the same checks the worker runs."""
     market = _require_mock()
@@ -967,7 +1006,7 @@ async def testnet_moves(
     "/testnet/replay", response_model=SignalOut, status_code=status.HTTP_201_CREATED
 )
 async def testnet_replay(
-    body: TestnetReplayIn, session: SessionDep, _user: CurrentUser
+    body: TestnetReplayIn, session: SessionDep, _user: OperatorUser
 ) -> SignalOut:
     """Run a scenario dated ``hours`` ago through the real pipeline.
 
@@ -986,7 +1025,7 @@ async def testnet_replay(
 
 
 @router.post("/demo/price")
-async def demo_price(body: DemoPriceIn, session: SessionDep, _user: CurrentUser) -> dict:
+async def demo_price(body: DemoPriceIn, session: SessionDep, _user: OperatorUser) -> dict:
     market = _require_mock()
     token = await _token_by_symbol(session, body.symbol)
     market.set_price(token.symbol, body.price)

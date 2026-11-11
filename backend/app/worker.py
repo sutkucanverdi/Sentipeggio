@@ -20,7 +20,10 @@ celery_app.conf.update(
     timezone="UTC",
     beat_schedule={
         "tick": {"task": "chainpulse.tick", "schedule": settings.worker_interval_seconds},
-        "poll-sources": {"task": "chainpulse.poll_sources", "schedule": 300.0},
+        "poll-sources": {
+            "task": "chainpulse.poll_sources",
+            "schedule": float(settings.source_poll_interval_seconds),
+        },
     },
 )
 
