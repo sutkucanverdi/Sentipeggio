@@ -43,6 +43,7 @@ logger = logging.getLogger(__name__)
 T = TypeVar("T")
 _TRANSIENT = (NetworkError, ExchangeNotAvailable, RateLimitExceeded, RequestTimeout)
 _FILL_POLL_ATTEMPTS = 5
+_TERMINAL = ("closed", "canceled", "cancelled", "rejected", "expired")
 _ZERO = Decimal(0)
 
 
@@ -347,7 +348,14 @@ class CexExecutor:
             result.reason = f"depth: {depth.reason}"
             return result
 
-        await self.client.set_leverage(request.leverage, request.symbol)
+        try:
+            await self.client.set_leverage(request.leverage, request.symbol)
+        except BaseError as exc:
+            # Bybit answers "leverage not modified" (110043) when it is already set.
+            message = str(exc).lower()
+            if "not modified" not in message and "110043" not in message:
+                result.reason = f"leverage_failed: {type(exc).__name__}"
+                return result
 
         entry_id = client_order_id(request.idempotency_key, OrderRole.ENTRY.value)
         params: dict[str, Any] = {"clientOrderId": entry_id}
@@ -366,7 +374,7 @@ class CexExecutor:
             result.reason = "entry_state_unknown"
             return result
 
-        order = await self._await_terminal(order, request.symbol)
+        order, timed_out = await self._await_terminal(order, request.symbol)
         filled = Decimal(str(order.get("filled") or 0))
         average = _dec(order.get("average")) or price
         result.orders.append(
@@ -383,9 +391,14 @@ class CexExecutor:
                 average=average,
             )
         )
+        if timed_out:
+            result.reason = "entry cancelled after a timeout"
+            if order.get("status") not in _TERMINAL:
+                logger.error("entry %s on %s may still be live", order.get("id"), request.symbol)
+                result.reason += " (cancel unconfirmed)"
         if filled <= _ZERO or average is None:
             result.status = ExecutionStatus.NO_FILL
-            result.reason = "entry did not fill"
+            result.reason = result.reason or "entry did not fill"
             return result
 
         result.filled_base = filled * contract_size
@@ -420,10 +433,15 @@ class CexExecutor:
                     return order
         return None
 
-    async def _await_terminal(self, order: dict, symbol: str) -> dict:
-        """Market responses on several venues are acknowledgements without fill data."""
+    async def _await_terminal(self, order: dict, symbol: str) -> tuple[dict, bool]:
+        """The entry's final state, and whether it had to be cancelled to get there.
+
+        Market responses on several venues are acknowledgements without fill data. An
+        entry still working after the polls is cancelled, so that nothing can fill once
+        the bracket has been sized.
+        """
         if order.get("status") in ("closed", "canceled", "rejected") and order.get("filled"):
-            return order
+            return order, False
         params = {"acknowledged": True} if self.exchange is Exchange.BYBIT else {}
         current = order
         for attempt in range(_FILL_POLL_ATTEMPTS):
@@ -433,10 +451,22 @@ class CexExecutor:
                 )
             except OrderNotFound:
                 pass
-            if current.get("status") in ("closed", "canceled", "rejected", "expired"):
-                return current
+            if current.get("status") in _TERMINAL:
+                return current, False
             await asyncio.sleep(0.05 * 2**attempt)
-        return current
+
+        try:
+            await self.client.cancel_order(order["id"], symbol)
+        except BaseError as exc:
+            # Also raised when the order finished in the meantime; the re-read decides.
+            logger.warning("could not cancel entry %s: %s", order["id"], exc)
+        try:
+            current = await with_retry(
+                lambda: self.client.fetch_order(order["id"], symbol, params)
+            )
+        except BaseError as exc:
+            logger.warning("could not re-read entry %s: %s", order["id"], exc)
+        return current, True
 
     async def _attach_bracket(
         self,

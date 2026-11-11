@@ -1,6 +1,8 @@
 """Connects confirmed signals to user accounts, and manages what is already open."""
 
+import asyncio
 import logging
+import weakref
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -73,6 +75,19 @@ _MIN_STOP_MOVE = Decimal("0.0025")
 
 Web3Factory = Callable[[DexWalletConfig], Awaitable[Any]]
 ClientFactory = Callable[[Exchange, ExchangeCredentials, ExecutionMode], Any]
+
+# "Check the portfolio, trade, record it" must not interleave for one user, or two
+# requests both pass the checks before either position exists. This guards a single
+# process only: several API replicas need a database-level guard as well.
+_USER_LOCKS: weakref.WeakValueDictionary[str, asyncio.Lock] = weakref.WeakValueDictionary()
+
+
+def user_lock(user_id: str) -> asyncio.Lock:
+    """The lock for one user's trading actions. Not re-entrant; never hold two of them."""
+    lock = _USER_LOCKS.get(user_id)
+    if lock is None:
+        lock = _USER_LOCKS[user_id] = asyncio.Lock()
+    return lock
 
 
 def key_context(user_id: str, exchange: str, field: str) -> str:
@@ -162,15 +177,18 @@ class ExecutionOrchestrator:
         )
         outcomes: list[DispatchOutcome] = []
         for user_id in user_ids.all():
-            try:
-                profile = await self.session.get(RiskProfile, user_id)
-                outcome = await self._execute_for_user(signal, profile)
-            except Exception:
-                logger.exception("dispatch failed for user %s", user_id)
-                # A rollback expires every loaded object, the signal included.
-                await self.session.rollback()
-                await self.session.refresh(signal)
-                outcome = DispatchOutcome(user_id, "error", "internal error")
+            async with user_lock(user_id):
+                try:
+                    profile = await self.session.get(
+                        RiskProfile, user_id, populate_existing=True
+                    )
+                    outcome = await self._execute_for_user(signal, profile)
+                except Exception:
+                    logger.exception("dispatch failed for user %s", user_id)
+                    # A rollback expires every loaded object, the signal included.
+                    await self.session.rollback()
+                    await self.session.refresh(signal)
+                    outcome = DispatchOutcome(user_id, "error", "internal error")
             outcomes.append(outcome)
 
         if any(outcome.position_id for outcome in outcomes):
@@ -480,22 +498,28 @@ class ExecutionOrchestrator:
 
     # Open positions ------------------------------------------------------------------
     async def manage_open_positions(self) -> int:
-        position_ids = await self.session.scalars(
-            select(Position.id).where(Position.status == PositionStatus.OPEN)
+        rows = await self.session.execute(
+            select(Position.id, Position.user_id).where(Position.status == PositionStatus.OPEN)
         )
         managed = 0
-        for position_id in position_ids.all():
-            try:
-                position = await self.session.get(Position, position_id)
-                if position.venue_type is VenueType.CEX:
-                    await self._manage_cex(position)
-                else:
-                    await self._manage_dex(position)
-                await self.session.commit()
-                managed += 1
-            except Exception:
-                logger.exception("could not manage position %s", position_id)
-                await self.session.rollback()
+        for position_id, user_id in rows.all():
+            async with user_lock(user_id):
+                try:
+                    # Re-read under the lock: an API close may have finished meanwhile.
+                    position = await self.session.get(
+                        Position, position_id, populate_existing=True
+                    )
+                    if position is None or position.status is not PositionStatus.OPEN:
+                        continue
+                    if position.venue_type is VenueType.CEX:
+                        await self._manage_cex(position)
+                    else:
+                        await self._manage_dex(position)
+                    await self.session.commit()
+                    managed += 1
+                except Exception:
+                    logger.exception("could not manage position %s", position_id)
+                    await self.session.rollback()
         return managed
 
     async def _manage_cex(self, position: Position) -> None:
@@ -671,8 +695,13 @@ class ExecutionOrchestrator:
                 max_gas_gwei=wallet.max_gas_gwei,
             )
         )
+        # Book what the pool actually paid, fee and slippage included, not the feed price.
+        quote = w3.eth.contract(address=checksum(token.dex_quote_address), abi=ERC20_ABI)
+        received = Decimal(swap.amount_out or 0) / 10 ** await quote.functions.decimals().call()
+        sold = Decimal(swap.amount_in) / 10**decimals
+        exit_price = received / sold if received > 0 and sold > 0 else price
         position.realized_pnl_usd += pnl_usd(
-            position.direction, position.entry_price, price, amount
+            position.direction, position.entry_price, exit_price, amount
         )
         position.remaining_amount -= amount
         self.session.add(
@@ -691,7 +720,7 @@ class ExecutionOrchestrator:
                 status=OrderStatus.FILLED,
                 amount=amount,
                 filled_amount=amount,
-                avg_fill_price=price,
+                avg_fill_price=exit_price,
                 tx_hash=swap.tx_hash,
             )
         )
@@ -714,7 +743,19 @@ class ExecutionOrchestrator:
         """
         if direction is SignalDirection.NEUTRAL:
             raise RiskViolation("invalid_direction", "choose long or short")
-        profile = await self.session.get(RiskProfile, user_id)
+        async with user_lock(user_id):
+            return await self._open_manual(user_id, token, direction, leverage, request_id)
+
+    async def _open_manual(
+        self,
+        user_id: str,
+        token: Token,
+        direction: SignalDirection,
+        leverage: int,
+        request_id: str,
+    ) -> DispatchOutcome:
+        # Re-read under the lock: the kill switch may have been set while waiting for it.
+        profile = await self.session.get(RiskProfile, user_id, populate_existing=True)
         if not token.cex_symbol:
             raise RiskViolation("no_market", f"{token.symbol} has no exchange market")
         key = await self._active_key(user_id)
@@ -752,12 +793,20 @@ class ExecutionOrchestrator:
 
     async def close_position(self, user_id: str, position_id: str) -> Position:
         """Close one position now: cancel its stop and take-profits, exit the rest."""
-        position = await self.session.get(Position, position_id)
+        async with user_lock(user_id):
+            return await self._close_position(user_id, position_id)
+
+    async def _owned_open_position(self, user_id: str, position_id: str) -> Position:
+        """Read under the user's lock, so a close that just finished is seen."""
+        position = await self.session.get(Position, position_id, populate_existing=True)
         if position is None or position.user_id != user_id:
             raise LookupError("position")
         if position.status is not PositionStatus.OPEN:
             raise RiskViolation("position_closed", "position is already closed")
+        return position
 
+    async def _close_position(self, user_id: str, position_id: str) -> Position:
+        position = await self._owned_open_position(user_id, position_id)
         if position.venue_type is VenueType.CEX:
             await self._close_cex(position)
         else:
@@ -835,13 +884,15 @@ class ExecutionOrchestrator:
         self, user_id: str, position_id: str, fraction: Decimal, request_id: str
     ) -> Position:
         """Close part of a position and re-size its stop and take-profits to the rest."""
-        if fraction >= 1:
-            return await self.close_position(user_id, position_id)
-        position = await self.session.get(Position, position_id)
-        if position is None or position.user_id != user_id:
-            raise LookupError("position")
-        if position.status is not PositionStatus.OPEN:
-            raise RiskViolation("position_closed", "position is already closed")
+        async with user_lock(user_id):
+            if fraction >= 1:
+                return await self._close_position(user_id, position_id)
+            return await self._reduce_position(user_id, position_id, fraction, request_id)
+
+    async def _reduce_position(
+        self, user_id: str, position_id: str, fraction: Decimal, request_id: str
+    ) -> Position:
+        position = await self._owned_open_position(user_id, position_id)
         if position.venue_type is not VenueType.CEX:
             raise RiskViolation("partial_close_unsupported", "DEX positions close in full")
         idempotency = f"{position.id}:reduce:{request_id}"
@@ -1029,6 +1080,10 @@ class ExecutionOrchestrator:
     # Kill switch ---------------------------------------------------------------------
     async def activate_kill_switch(self, user_id: str) -> dict[str, list[str]]:
         """Block new entries first, then close everything that can be closed."""
+        async with user_lock(user_id):
+            return await self._activate_kill_switch(user_id)
+
+    async def _activate_kill_switch(self, user_id: str) -> dict[str, list[str]]:
         profile = await self.session.get(RiskProfile, user_id)
         profile.kill_switch_active = True
         profile.kill_switch_at = utcnow()
