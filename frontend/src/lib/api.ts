@@ -359,6 +359,8 @@ export const api = {
   dueDiligence: (symbol: string) => request<DueDiligence>(`/tokens/${symbol}/due-diligence`),
   search: (symbol: string, q: string) =>
     request<SearchHit[]>(`/tokens/${symbol}/search?q=${encodeURIComponent(q)}`),
+  ask: (symbol: string, question: string) =>
+    post<AskAnswer>(`/tokens/${symbol}/ask`, { question }),
   uploadPdf: (symbol: string, file: File) => {
     const form = new FormData()
     form.append('file', file)
@@ -443,4 +445,23 @@ export async function streamSignals(onSignal: (signal: Signal) => void, abort: A
       if (frame.startsWith('event: signal') && data) onSignal(JSON.parse(data.slice(6)) as Signal)
     }
   }
+}
+
+export interface AskCitation {
+  id: string
+  title: string
+  source_uri: string
+  snippet: string
+  score: number
+}
+
+export interface AskAnswer {
+  answer: string
+  answerable: boolean
+  /** False when the answer claims something but points to none of the documents. */
+  grounded: boolean
+  /** 'offline-extract' when no AI key is configured; empty when no document was searched. */
+  model: string
+  citations: AskCitation[]
+  documents_searched: number
 }

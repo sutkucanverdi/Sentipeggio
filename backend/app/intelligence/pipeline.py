@@ -36,6 +36,36 @@ class PipelineConfig:
     context_chunks: int = 5
 
 
+# Identifiers, timestamps and bookkeeping carry no meaning for document retrieval.
+_QUERY_SKIPPED_FACTS = {"tx_hash", "proposal_id", "unlock_at", "llm_model"}
+_QUERY_MAX_CHARS = 400
+
+
+def _is_number(text: str) -> bool:
+    try:
+        float(text)
+    except ValueError:
+        return False
+    return True
+
+
+def retrieval_query(candidate: SignalCandidate) -> str:
+    """Title plus event type and the descriptive facts, as one short plain-text query."""
+    title = " ".join(candidate.title.split())
+    parts = [candidate.event_type.value.replace("_", " ")]
+    for key in sorted(candidate.facts):
+        value = candidate.facts[key]
+        if key in _QUERY_SKIPPED_FACTS:
+            continue
+        if value is True:
+            parts.append(key.replace("_", " "))
+        elif isinstance(value, str) and not _is_number(value):
+            parts.append(" ".join(value.replace("_", " ").split()))
+    # Facts the title already spells out would only repeat words.
+    extra = [part for part in dict.fromkeys(parts) if part and part.lower() not in title.lower()]
+    return " ".join([title, *extra])[:_QUERY_MAX_CHARS]
+
+
 class SignalPipeline:
     def __init__(
         self,
@@ -160,7 +190,7 @@ class SignalPipeline:
             return await search_chunks(
                 self.session,
                 self.embedder,
-                candidate.title,
+                retrieval_query(candidate),
                 token.id,
                 self.config.context_chunks,
             )
