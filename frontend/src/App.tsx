@@ -1,6 +1,8 @@
 import {
   Activity,
   Bot,
+  CandlestickChart,
+  House,
   LineChart,
   LogOut,
   Radar,
@@ -12,6 +14,7 @@ import { Navigate, NavLink, Route, Routes } from 'react-router-dom'
 import { api, getToken, SESSION_EXPIRED, setToken, type RiskProfile, type SystemInfo } from './lib/api'
 import { Loading } from './components/ui'
 import { FeedPage } from './pages/Feed'
+import { HomePage } from './pages/Home'
 import { LoginPage } from './pages/Login'
 
 // The chart libraries are heavy, so the pages that use them load on demand.
@@ -21,20 +24,25 @@ const TokenXrayPage = lazy(() =>
 const BotSettingsPage = lazy(() =>
   import('./pages/BotSettings').then((module) => ({ default: module.BotSettingsPage })),
 )
+const TradePage = lazy(() =>
+  import('./pages/Trade').then((module) => ({ default: module.TradePage })),
+)
 const HistoryPage = lazy(() =>
   import('./pages/History').then((module) => ({ default: module.HistoryPage })),
 )
 
 const NAV: { to: string; label: string; icon: LucideIcon }[] = [
-  { to: '/', label: 'Canlı Sinyal Akışı', icon: Activity },
+  { to: '/', label: 'Özet', icon: House },
+  { to: '/signals', label: 'Sinyaller', icon: Activity },
+  { to: '/trade', label: 'İşlem', icon: CandlestickChart },
   { to: '/token', label: 'Token Röntgeni', icon: Radar },
-  { to: '/bot', label: 'Bot ve Risk', icon: Bot },
-  { to: '/history', label: 'İşlem ve PnL', icon: LineChart },
+  { to: '/bot', label: 'Bot Ayarları', icon: Bot },
+  { to: '/history', label: 'İşlemler ve Kâr/Zarar', icon: LineChart },
 ]
 
 function ModeBadge({ system }: { system: SystemInfo | null }) {
   if (!system) return null
-  const label = system.execution_mode === 'mock' ? 'MOCK ORTAM' : 'TESTNET'
+  const label = system.execution_mode === 'mock' ? 'DEMO · SAHTE PARA' : 'TESTNET · SANAL PARA'
   return (
     <span className="num inline-flex items-center gap-1.5 rounded border border-warn/40 bg-warn/10 px-2 py-0.5 text-[11px] font-semibold text-warn">
       <span className="live-dot size-1.5 rounded-full bg-warn" aria-hidden />
@@ -96,7 +104,7 @@ export default function App() {
             <ModeBadge system={system} />
           </span>
         </div>
-        <nav aria-label="Ana menü" className="flex gap-1 overflow-x-auto px-2 pb-2 md:flex-1 md:flex-col md:overflow-visible">
+        <nav aria-label="Ana menü" className="flex gap-1 overflow-x-auto px-2 pb-2 [scrollbar-width:none] md:flex-1 md:flex-col md:overflow-visible [&::-webkit-scrollbar]:hidden">
           {NAV.map(({ to, label, icon: Icon }) => (
             <NavLink
               key={to}
@@ -145,7 +153,9 @@ export default function App() {
         <main className="p-4 md:p-6 md:pt-2">
           <Suspense fallback={<Loading />}>
             <Routes>
-              <Route path="/" element={<FeedPage system={system} />} />
+              <Route path="/" element={<HomePage system={system} risk={risk} onRiskChange={setRisk} />} />
+              <Route path="/signals" element={<FeedPage system={system} />} />
+              <Route path="/trade" element={<TradePage system={system} risk={risk} />} />
               <Route path="/token" element={<TokenXrayPage />} />
               <Route path="/bot" element={<BotSettingsPage onRiskChange={setRisk} />} />
               <Route path="/history" element={<HistoryPage />} />

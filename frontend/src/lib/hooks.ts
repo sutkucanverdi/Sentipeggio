@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { api, type PositionMark } from './api'
 
 export interface Resource<T> {
   data: T | null
@@ -62,4 +63,27 @@ export function useAction() {
   }, [])
 
   return { busy, error, run, setError }
+}
+
+/** Live price and unrealized result per open position id, refreshed every few seconds. */
+export function useLiveMarks(enabled: boolean, intervalMs = 5000): Record<string, PositionMark> {
+  const [marks, setMarks] = useState<Record<string, PositionMark>>({})
+  useEffect(() => {
+    if (!enabled) return
+    let cancelled = false
+    const load = () =>
+      api
+        .liveMarks()
+        .then((rows) => {
+          if (!cancelled) setMarks(Object.fromEntries(rows.map((row) => [row.id, row])))
+        })
+        .catch(() => undefined)
+    void load()
+    const timer = window.setInterval(load, intervalMs)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+    }
+  }, [enabled, intervalMs])
+  return marks
 }

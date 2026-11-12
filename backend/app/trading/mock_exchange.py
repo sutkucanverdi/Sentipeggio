@@ -57,6 +57,8 @@ class MockExchange:
     auth_valid: bool = True
     okx_account_level: str = "2"
     okx_position_mode: str = "net_mode"
+    # Fills only this share of an entry and leaves the order "open", like a slow venue.
+    stuck_entry_fill: Decimal | None = None
 
     def __post_init__(self) -> None:
         self.markets_config = self.markets_config or {
@@ -232,6 +234,11 @@ class MockExchange:
         levels = book["asks"] if order["side"] == "buy" else book["bids"]
         limit = None if order["type"] == "market" else _dec(order["price"])
         remaining, filled, cost = _dec(order["amount"]), Decimal(0), Decimal(0)
+        held_back = Decimal(0)
+        if order["role"] == "entry" and self.stuck_entry_fill is not None:
+            share = remaining * self.stuck_entry_fill
+            fillable = _dec(self.amount_to_precision(order["symbol"], share))
+            held_back, remaining = remaining - fillable, fillable
         for level_price, level_size in levels:
             price = _dec(level_price)
             if limit is not None and (price > limit if order["side"] == "buy" else price < limit):
@@ -242,6 +249,7 @@ class MockExchange:
             remaining -= taken
             if remaining == 0:
                 break
+        remaining += held_back
 
         if filled > 0 and order["role"] == "entry":
             leverage = self.leverage.get(order["symbol"], 1)
@@ -257,6 +265,8 @@ class MockExchange:
         order["status"] = "closed" if remaining == 0 or tif_cancels_rest else "open"
         if tif_cancels_rest and remaining > 0:
             order["status"] = "canceled"
+        if held_back > 0:
+            order["status"] = "open"
         if filled > 0:
             self._apply_fill(order["symbol"], order["side"], filled, cost / filled)
 

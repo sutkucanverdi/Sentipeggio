@@ -66,6 +66,9 @@ class SnapshotSource:
         self.url = url
         self._client = httpx.AsyncClient(timeout=20, transport=transport)
 
+    async def aclose(self) -> None:
+        await self._client.aclose()
+
     async def fetch(self, token_symbol: str, space: str, first: int = 20) -> list[DaoEvent]:
         response = await self._client.post(
             self.url,
@@ -87,6 +90,9 @@ class DefiLlamaUnlockSource:
         self.api_key = api_key
         self._client = httpx.AsyncClient(timeout=20, transport=transport)
 
+    async def aclose(self) -> None:
+        await self._client.aclose()
+
     async def fetch(
         self,
         token_symbol: str,
@@ -98,11 +104,23 @@ class DefiLlamaUnlockSource:
         if not self.api_key:
             logger.info("DEFILLAMA_API_KEY not set; skipping unlock data for %s", token_symbol)
             return []
-        response = await self._client.get(f"{self.base_url}/{self.api_key}/api/emission/{slug}")
+        # The key is part of the URL path, and httpx puts the URL into its error messages,
+        # so failures are re-raised without the original exception attached.
+        try:
+            response = await self._client.get(
+                f"{self.base_url}/{self.api_key}/api/emission/{slug}"
+            )
+        except httpx.HTTPError as exc:
+            raise httpx.HTTPError(
+                f"DefiLlama emission request failed: {type(exc).__name__}"
+            ) from None
         if response.status_code in (401, 402, 403):
             logger.warning("DefiLlama refused the emission request: %s", response.status_code)
             return []
-        response.raise_for_status()
+        if not response.is_success:
+            raise httpx.HTTPError(
+                f"DefiLlama emission request failed: HTTP {response.status_code}"
+            )
         return self.parse(
             response.json(), token_symbol, price_usd, now or datetime.now(UTC), market_cap_usd
         )

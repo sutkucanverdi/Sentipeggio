@@ -17,6 +17,7 @@ from app.intelligence.market_data import (
     MockMarketData,
 )
 from app.intelligence.pipeline import OnConfirmed, PipelineConfig, SignalPipeline
+from app.intelligence.qa import Answerer, GeminiAnswerer, OfflineAnswerer
 from app.models import DexWalletConfig
 from app.models.enums import Exchange
 from app.services.notifications import Notifier
@@ -44,6 +45,14 @@ def get_analyst() -> Analyst:
     if settings.execution_mode is ExecutionMode.MOCK:
         return HeuristicAnalyst()
     return UnavailableAnalyst()
+
+
+@lru_cache
+def get_answerer() -> Answerer:
+    settings = get_settings()
+    if settings.gemini_api_key:
+        return GeminiAnswerer(settings.gemini_api_key, settings.gemini_model)
+    return OfflineAnswerer()
 
 
 @lru_cache

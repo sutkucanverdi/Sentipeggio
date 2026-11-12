@@ -11,9 +11,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 
 from app import __version__
+from app.api.ask import router as ask_router
 from app.api.deps import SlidingWindowLimiter, client_ip
 from app.api.routes import router
-from app.core.config import ExecutionMode, get_settings
+from app.core.config import ExecutionMode, get_settings, quiet_http_client_logs
 from app.db.session import check_connection, create_schema, get_engine, get_session_factory
 from app.services.jobs import inline_worker
 from app.trading.risk import RiskViolation
@@ -25,6 +26,7 @@ logger = logging.getLogger("chainpulse")
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     logging.basicConfig(level=settings.log_level)
+    quiet_http_client_logs()
     await create_schema(get_engine())
     stop = asyncio.Event()
     worker = None
@@ -87,6 +89,7 @@ def create_app() -> FastAPI:
         return {"status": "ready"}
 
     app.include_router(router)
+    app.include_router(ask_router)
     return app
 
 

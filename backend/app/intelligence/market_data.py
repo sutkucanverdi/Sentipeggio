@@ -1,6 +1,9 @@
 """Market snapshots used by the confirmation gate."""
 
+import hashlib
+import random
 from collections.abc import Callable
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any, Protocol
@@ -18,6 +21,24 @@ class MarketDataError(RuntimeError):
 
 class MarketDataProvider(Protocol):
     async def snapshot(self, token: Token) -> MarketSnapshot: ...
+
+
+TIMEFRAMES: dict[str, int] = {"15m": 900, "1h": 3600, "4h": 14400, "1d": 86400}
+
+
+@dataclass(frozen=True, slots=True)
+class Candle:
+    time: datetime
+    open: Decimal
+    high: Decimal
+    low: Decimal
+    close: Decimal
+    volume: Decimal
+
+
+def _bucket_start(now: datetime, seconds: int) -> datetime:
+    stamp = int(now.timestamp())
+    return datetime.fromtimestamp(stamp - stamp % seconds, UTC)
 
 
 class MockMarketData:
@@ -45,6 +66,47 @@ class MockMarketData:
         if token.price_usd is None:
             raise MarketDataError(f"no price for {token.symbol}")
         return MarketSnapshot(price=token.price_usd, observed_at=datetime.now(UTC))
+
+    async def candles(self, token: Token, timeframe: str, limit: int) -> list[Candle]:
+        """A made-up but stable price path that ends at the current mock price.
+
+        The same token, timeframe and bucket always draw the same path, so the chart
+        does not jump between refreshes. It is demo scenery, not market data.
+        """
+        seconds = TIMEFRAMES[timeframe]
+        last = (await self.snapshot(token)).price
+        end = _bucket_start(datetime.now(UTC), seconds)
+        seed = hashlib.sha256(f"{token.symbol}:{timeframe}:{end.isoformat()}".encode()).digest()
+        rng = random.Random(int.from_bytes(seed[:8], "big"))
+        step = {"15m": 0.004, "1h": 0.008, "4h": 0.016, "1d": 0.03}[timeframe]
+        closes = [float(last)]
+        for _ in range(limit - 1):
+            closes.append(closes[-1] / (1 + rng.gauss(0, step)))
+        closes.reverse()
+        rows: list[Candle] = []
+        previous = closes[0] * (1 + rng.gauss(0, step / 2))
+        for index, close in enumerate(closes):
+            wick = abs(rng.gauss(0, step / 2))
+            high = max(previous, close) * (1 + wick)
+            low = min(previous, close) * (1 - wick)
+            rows.append(
+                Candle(
+                    time=datetime.fromtimestamp(
+                        end.timestamp() - (limit - 1 - index) * seconds, UTC
+                    ),
+                    open=Decimal(str(round(previous, 8))),
+                    high=Decimal(str(round(high, 8))),
+                    low=Decimal(str(round(low, 8))),
+                    close=Decimal(str(round(close, 8))),
+                    volume=Decimal(str(round(rng.uniform(0.5, 2) * 1_000_000, 2))),
+                )
+            )
+            previous = close
+        # The last candle closes exactly on the live mock price.
+        rows[-1] = replace(
+            rows[-1], close=last, high=max(rows[-1].high, last), low=min(rows[-1].low, last)
+        )
+        return rows
 
 
 class ExchangeMarketData:
@@ -98,6 +160,29 @@ class ExchangeMarketData:
         if not candles:
             raise MarketDataError(f"no candles for {symbol} at {hour_start.isoformat()}")
         return Decimal(str(candles[0][1]))
+
+    async def candles(self, token: Token, timeframe: str, limit: int) -> list[Candle]:
+        symbol = self._market(token)
+        client = self._client_factory()
+        try:
+            rows = await client.fetch_ohlcv(symbol, timeframe, limit=limit)
+        except BaseError as exc:
+            raise MarketDataError(f"candles failed: {type(exc).__name__}") from exc
+        finally:
+            await client.close()
+        if not rows:
+            raise MarketDataError(f"no candles for {symbol}")
+        return [
+            Candle(
+                time=datetime.fromtimestamp(row[0] / 1000, UTC),
+                open=Decimal(str(row[1])),
+                high=Decimal(str(row[2])),
+                low=Decimal(str(row[3])),
+                close=Decimal(str(row[4])),
+                volume=Decimal(str(row[5] or 0)),
+            )
+            for row in rows
+        ]
 
 
 class CoinGeckoMarketData:

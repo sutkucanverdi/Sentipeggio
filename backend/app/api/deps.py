@@ -1,13 +1,14 @@
 """Request dependencies: database session, current user, rate limiting."""
 
 import time
-from collections import defaultdict, deque
+from collections import deque
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.core.security import decode_token
 from app.db.session import get_session
 from app.models import User
@@ -31,26 +32,56 @@ async def current_user(
 CurrentUser = Annotated[User, Depends(current_user)]
 
 
+async def operator_user(user: CurrentUser) -> User:
+    """Gate for actions that affect every user. An empty operator list allows everyone."""
+    operators = get_settings().operator_email_set
+    if operators and user.email.lower() not in operators:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "this action is limited to operators")
+    return user
+
+
+OperatorUser = Annotated[User, Depends(operator_user)]
+
+
+async def registration_open() -> None:
+    if not get_settings().registration_enabled:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "registration is disabled on this server")
+
+
 class SlidingWindowLimiter:
     """In-process limiter. Behind several API replicas, enforce limits at the proxy too."""
 
     def __init__(self, limit: int, window_seconds: float = 60.0) -> None:
         self.limit = limit
         self.window = window_seconds
-        self._hits: dict[str, deque[float]] = defaultdict(deque)
+        self._hits: dict[str, deque[float]] = {}
+        self._next_sweep: float | None = None
 
     def allow(self, key: str, now: float | None = None) -> bool:
         now = time.monotonic() if now is None else now
-        hits = self._hits[key]
+        self._sweep(now)
+        hits = self._hits.get(key)
+        if hits is None:
+            hits = deque()
         while hits and now - hits[0] >= self.window:
             hits.popleft()
         if len(hits) >= self.limit:
             return False
         hits.append(now)
+        self._hits[key] = hits
         return True
+
+    def _sweep(self, now: float) -> None:
+        """Drop clients with no hit left in the window, at most once per window."""
+        if self._next_sweep is not None and now < self._next_sweep:
+            return
+        self._next_sweep = now + self.window
+        for key in [key for key, hits in self._hits.items() if now - hits[-1] >= self.window]:
+            del self._hits[key]
 
     def reset(self) -> None:
         self._hits.clear()
+        self._next_sweep = None
 
 
 login_limiter = SlidingWindowLimiter(limit=10)

@@ -4,6 +4,8 @@ import {
   ArrowUpRight,
   CheckCircle2,
   Clock3,
+  FlaskConical,
+  Info,
   LoaderCircle,
   Minus,
   ShieldAlert,
@@ -48,6 +50,21 @@ export function PageHeader({ title, description }: { title: string; description:
   )
 }
 
+/** Says in plain words what the current environment means for the user's money. */
+export function ModeNotice({ mode }: { mode: 'mock' | 'testnet' | undefined }) {
+  if (!mode) return null
+  const text =
+    mode === 'mock'
+      ? 'Demo ortamındasınız: fiyatlar, borsa ve bakiye sahte. Gerçek para ya da gerçek borsa yok; her şeyi gönül rahatlığıyla deneyebilirsiniz.'
+      : 'Testnet ortamındasınız: fiyatlar gerçek piyasadan gelir, emirler borsanın demo hesabına gider. Bakiye sanal, gerçek para kullanılmaz.'
+  return (
+    <p className="mb-4 flex items-start gap-2 rounded-md border border-warn/30 bg-warn/5 px-3 py-2 text-[12px] text-ink-2">
+      <FlaskConical size={14} className="mt-0.5 shrink-0 text-warn" aria-hidden />
+      {text}
+    </p>
+  )
+}
+
 export function Stat({
   label,
   value,
@@ -63,7 +80,7 @@ export function Stat({
   return (
     <div className="rounded-lg border border-line bg-panel px-4 py-3">
       <div className="text-xs text-ink-2">{label}</div>
-      <div className={`num mt-1 text-[22px] font-semibold leading-tight ${color}`}>{value}</div>
+      <div className={`num mt-1 text-[22px] font-semibold leading-tight wrap-anywhere ${color}`}>{value}</div>
       {hint && <div className="mt-1 text-xs text-ink-3">{hint}</div>}
     </div>
   )
@@ -97,8 +114,11 @@ const statusStyle: Record<SignalStatus, { label: string; icon: LucideIcon; class
   expired: { label: 'Süresi doldu', icon: Clock3, className: 'text-ink-3' },
 }
 
-export function StatusLabel({ status }: { status: SignalStatus }) {
-  const style = statusStyle[status]
+export function StatusLabel({ status, direction }: { status: SignalStatus; direction?: Direction }) {
+  const style =
+    status === 'detected' && direction && direction !== 'neutral'
+      ? { label: 'Analiz ediliyor', icon: LoaderCircle, className: 'text-info' }
+      : statusStyle[status]
   const Icon = style.icon
   return (
     <span className={`inline-flex items-center gap-1 text-xs font-semibold ${style.className}`}>
@@ -228,6 +248,60 @@ export function ErrorNote({ message }: { message: string | null }) {
       <AlertTriangle size={15} className="mt-0.5 shrink-0" aria-hidden />
       {explain(message, message)}
     </p>
+  )
+}
+
+/** A small "i" that explains a term on hover, focus or tap. */
+export function Hint({ text, label = 'Açıklama' }: { text: string; label?: string }) {
+  return (
+    <span className="group/hint relative inline-flex align-middle">
+      <button
+        type="button"
+        aria-label={`${label}: ${text}`}
+        className="inline-flex text-ink-3 hover:text-ink focus:text-ink focus:outline-none"
+      >
+        <Info size={12} aria-hidden />
+      </button>
+      <span
+        role="tooltip"
+        className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-1.5 hidden w-60 -translate-x-1/2 rounded-md border border-line bg-raised px-2.5 py-2 text-[11px] font-normal leading-snug text-ink-2 shadow-lg group-focus-within/hint:block group-hover/hint:block"
+      >
+        {text}
+      </span>
+    </span>
+  )
+}
+
+/** Horizontal tabs whose choice lives in the URL, so other pages can link to a tab. */
+export function Tabs<T extends string>({
+  tabs,
+  active,
+  onChange,
+}: {
+  tabs: { key: T; label: string; icon?: LucideIcon }[]
+  active: T
+  onChange: (key: T) => void
+}) {
+  return (
+    <div role="tablist" className="mb-4 flex gap-1 overflow-x-auto border-b border-line">
+      {tabs.map(({ key, label, icon: Icon }) => (
+        <button
+          key={key}
+          type="button"
+          role="tab"
+          aria-selected={active === key}
+          onClick={() => onChange(key)}
+          className={`-mb-px inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2 text-[13px] transition-colors ${
+            active === key
+              ? 'border-info font-semibold text-ink'
+              : 'border-transparent text-ink-2 hover:text-ink'
+          }`}
+        >
+          {Icon && <Icon size={14} aria-hidden />}
+          {label}
+        </button>
+      ))}
+    </div>
   )
 }
 

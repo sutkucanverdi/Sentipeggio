@@ -136,6 +136,7 @@ export type RiskProfileInput = Omit<RiskProfile, 'kill_switch_active' | 'kill_sw
 
 export interface Position {
   id: string
+  signal_id: string | null
   symbol: string
   venue_type: 'cex' | 'dex'
   venue: string
@@ -170,7 +171,17 @@ export interface Order {
   trigger_price: string | null
   avg_fill_price: string | null
   error: string | null
+  position_id: string | null
   created_at: string
+  updated_at: string
+}
+
+export interface PositionMark {
+  id: string
+  last_price: string | null
+  unrealized_pnl_usd?: string | null
+  total_pnl_usd?: string | null
+  return_on_margin?: string | null
 }
 
 export interface PnlSummary {
@@ -186,6 +197,30 @@ export interface PnlSummary {
   max_drawdown_usd: string
   open_positions: number
   curve: { time: string; cumulative_pnl: string }[]
+}
+
+export interface Candle {
+  time: string
+  open: string
+  high: string
+  low: string
+  close: string
+  volume: string
+}
+
+export interface CandleSet {
+  symbol: string
+  timeframe: Timeframe
+  simulated: boolean
+  candles: Candle[]
+}
+
+export type Timeframe = '15m' | '1h' | '4h' | '1d'
+
+export interface ManualTradeResult {
+  status: string
+  reason: string
+  position: Position | null
 }
 
 export interface Simulation {
@@ -324,6 +359,8 @@ export const api = {
   dueDiligence: (symbol: string) => request<DueDiligence>(`/tokens/${symbol}/due-diligence`),
   search: (symbol: string, q: string) =>
     request<SearchHit[]>(`/tokens/${symbol}/search?q=${encodeURIComponent(q)}`),
+  ask: (symbol: string, question: string) =>
+    post<AskAnswer>(`/tokens/${symbol}/ask`, { question }),
   uploadPdf: (symbol: string, file: File) => {
     const form = new FormData()
     form.append('file', file)
@@ -366,6 +403,19 @@ export const api = {
   positions: () => request<Position[]>('/trades/positions'),
   orders: () => request<Order[]>('/trades/orders?limit=50'),
   pnl: () => request<PnlSummary>('/trades/pnl'),
+  manualTrade: (body: {
+    symbol: string
+    direction: 'long' | 'short'
+    leverage: number
+    request_id: string
+  }) => post<ManualTradeResult>('/trades/manual', body),
+  closePosition: (id: string, fraction = 1, requestId = 'full') =>
+    post<Position>(`/trades/positions/${id}/close`, { fraction: String(fraction), request_id: requestId }),
+  liveMarks: () => request<PositionMark[]>('/trades/positions/live'),
+  ordersFor: (market: string) =>
+    request<Order[]>(`/trades/orders?limit=200&symbol=${encodeURIComponent(market)}`),
+  candles: (symbol: string, timeframe: Timeframe, limit = 120) =>
+    request<CandleSet>(`/tokens/${symbol}/candles?timeframe=${timeframe}&limit=${limit}`),
 
   channels: () => request<Channel[]>('/notifications'),
   addChannel: (body: { kind: string; label: string; target: string }) =>
@@ -395,4 +445,23 @@ export async function streamSignals(onSignal: (signal: Signal) => void, abort: A
       if (frame.startsWith('event: signal') && data) onSignal(JSON.parse(data.slice(6)) as Signal)
     }
   }
+}
+
+export interface AskCitation {
+  id: string
+  title: string
+  source_uri: string
+  snippet: string
+  score: number
+}
+
+export interface AskAnswer {
+  answer: string
+  answerable: boolean
+  /** False when the answer claims something but points to none of the documents. */
+  grounded: boolean
+  /** 'offline-extract' when no AI key is configured; empty when no document was searched. */
+  model: string
+  citations: AskCitation[]
+  documents_searched: number
 }

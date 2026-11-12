@@ -1,4 +1,4 @@
-import { CheckCircle2, FileUp, Search } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, FileUp, Info, LoaderCircle, Search } from 'lucide-react'
 import { useMemo, useRef, useState, type FormEvent } from 'react'
 import {
   Bar,
@@ -23,7 +23,7 @@ import {
   StatusLabel,
   inputClass,
 } from '../components/ui'
-import { api, type DueDiligence, type SearchHit, type Unlock } from '../lib/api'
+import { api, type AskAnswer, type DueDiligence, type SearchHit, type Unlock } from '../lib/api'
 import { compactUsd, percent, relativeTime, shortDate, usd } from '../lib/format'
 import { useAction, useResource } from '../lib/hooks'
 
@@ -177,6 +177,157 @@ function RiskSummary({ data }: { data: DueDiligence }) {
         </ul>
       ) : (
         <p className="mt-3 text-[13px] text-ink-2">Kayıtlı bir risk faktörü yok.</p>
+      )}
+    </Panel>
+  )
+}
+
+const ASK_EXAMPLES = [
+  'Bu projenin en büyük riski ne?',
+  'Audit raporunda kritik bulgu var mı?',
+  'Ekibin tokenları ne zaman açılıyor?',
+]
+
+const ASK_ERRORS: Record<string, string> = {
+  ask_answer_failed: 'Yapay zekâ şu anda yanıt veremedi. Biraz sonra tekrar deneyin.',
+  ask_search_failed: 'Belgelerde arama yapılamadı. Biraz sonra tekrar deneyin.',
+}
+
+const OFFLINE_MODEL = 'offline-extract'
+
+function AskNote({ tone, children }: { tone: 'warn' | 'info'; children: string }) {
+  const Icon = tone === 'warn' ? AlertTriangle : Info
+  const color = tone === 'warn' ? 'border-warn/30 bg-warn/10 text-warn' : 'border-line text-ink-2'
+  return (
+    <p className={`flex items-start gap-1.5 rounded-md border px-2.5 py-2 text-xs ${color}`}>
+      <Icon size={14} className="mt-0.5 shrink-0" aria-hidden />
+      <span className="min-w-0">{children}</span>
+    </p>
+  )
+}
+
+function AskDocuments({ symbol }: { symbol: string }) {
+  const [question, setQuestion] = useState('')
+  const [result, setResult] = useState<AskAnswer | null>(null)
+  const { busy, error, run } = useAction()
+
+  const ask = async (text: string) => {
+    const cleaned = text.trim()
+    if (cleaned.length < 3 || busy) return
+    setQuestion(cleaned)
+    setResult(null)
+    const answer = await run(() => api.ask(symbol, cleaned))
+    if (answer) setResult(answer)
+  }
+
+  const noDocuments = result?.documents_searched === 0
+
+  return (
+    <Panel title="Belgelere sor">
+      <p className="mb-2 text-xs text-ink-2">
+        Sorunuzu yazın; yanıt yalnızca bu token için eklenen belgelerden hazırlanır.
+      </p>
+      <form
+        className="flex gap-2"
+        onSubmit={(event: FormEvent) => {
+          event.preventDefault()
+          void ask(question)
+        }}
+      >
+        <input
+          className={`${inputClass} min-w-0`}
+          aria-label="Belgelere sorulacak soru"
+          placeholder="Sorunuzu yazın"
+          value={question}
+          minLength={3}
+          maxLength={500}
+          required
+          onChange={(e) => setQuestion(e.target.value)}
+        />
+        <Button type="submit" tone="primary" className="shrink-0" busy={busy}>
+          Sor
+        </Button>
+      </form>
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        {ASK_EXAMPLES.map((example) => (
+          <button
+            key={example}
+            type="button"
+            disabled={busy}
+            onClick={() => void ask(example)}
+            className="rounded-md border border-line px-2 py-1 text-left text-xs text-ink-2 transition-colors hover:text-ink disabled:opacity-50"
+          >
+            {example}
+          </button>
+        ))}
+      </div>
+
+      {busy && (
+        <p role="status" className="mt-3 flex items-center gap-2 text-xs text-ink-2">
+          <LoaderCircle size={14} className="animate-spin" aria-hidden />
+          Belgeler okunuyor, yanıt hazırlanıyor
+        </p>
+      )}
+      {error && (
+        <div className="mt-3">
+          <ErrorNote message={ASK_ERRORS[error] ?? error} />
+        </div>
+      )}
+
+      {result && (
+        <div className="mt-3 space-y-2" aria-live="polite">
+          {noDocuments ? (
+            <AskNote tone="warn">{result.answer}</AskNote>
+          ) : (
+            <>
+              {result.model === OFFLINE_MODEL && (
+                <AskNote tone="info">
+                  Yapay zekâ anahtarı tanımlı değil; belgelerden ilgili bölümler gösteriliyor.
+                </AskNote>
+              )}
+              <p className="break-words whitespace-pre-line text-[13px] leading-relaxed text-ink">
+                {result.answer}
+              </p>
+              {result.answerable && !result.grounded && (
+                <AskNote tone="warn">
+                  Bu yanıt belgelerdeki bir bölüme dayandırılamadı. Yanlış olabilir; güvenmeden önce belgeleri kendiniz kontrol edin.
+                </AskNote>
+              )}
+              {!result.answerable && result.model !== OFFLINE_MODEL && (
+                <AskNote tone="info">
+                  Belgelerde bu sorunun yanıtı bulunamadı. Soruyu farklı sözcüklerle sormayı ya da ilgili belgeyi eklemeyi deneyin.
+                </AskNote>
+              )}
+              {result.citations.length > 0 && (
+                <div>
+                  <div className="mb-1 text-xs font-semibold text-ink-2">
+                    {result.answerable ? 'Yanıtın dayandığı bölümler' : 'En yakın bölümler'}
+                  </div>
+                  <ul className="space-y-1.5">
+                    {result.citations.map((citation, index) => (
+                      <li key={citation.id}>
+                        <details className="rounded-md border border-line px-2.5 py-2 text-xs">
+                          <summary className="cursor-pointer select-none break-words font-medium">
+                            {index + 1}. {citation.title || 'Adsız belge'}
+                          </summary>
+                          <p className="mt-1.5 break-words text-ink-2">{citation.snippet}</p>
+                          {citation.source_uri && (
+                            <p className="mt-1 break-all text-[11px] text-ink-3">
+                              Kaynak: {citation.source_uri}
+                            </p>
+                          )}
+                        </details>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              <p className="text-[11px] text-ink-3">
+                Bu, belgelerin kısa bir özetidir; yatırım tavsiyesi değildir.
+              </p>
+            </>
+          )}
+        </div>
       )}
     </Panel>
   )
@@ -387,6 +538,7 @@ export function TokenXrayPage() {
 
           <div className="space-y-4">
             <RiskSummary data={data} />
+            <AskDocuments key={data.token.symbol} symbol={data.token.symbol} />
             <Documents symbol={data.token.symbol} count={data.document_count} onAdded={report.reload} />
             <Panel title="Son sinyaller">
               {!data.recent_signals.length && <Empty>Henüz sinyal yok.</Empty>}
