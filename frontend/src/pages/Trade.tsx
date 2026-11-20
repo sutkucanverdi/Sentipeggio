@@ -35,16 +35,18 @@ function newRequestId(): string {
   }
 }
 
-function ManualTrade({
+export function ManualTrade({
   symbol,
   risk,
   hasKey,
   onOpened,
+  title = 'Elle işlem aç',
 }: {
   symbol: string
   risk: RiskProfile | null
   hasKey: boolean
   onOpened: (position: Position) => void
+  title?: string
 }) {
   const [direction, setDirection] = useState<'long' | 'short'>('long')
   const [leverage, setLeverage] = useState(1)
@@ -78,7 +80,7 @@ function ManualTrade({
   }
 
   return (
-    <Panel title="Elle işlem aç">
+    <Panel title={title}>
       <div className="space-y-3">
         <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="İşlem yönü">
           {(['long', 'short'] as const).map((key) => {
@@ -230,7 +232,7 @@ export function TradePage({ system, risk }: { system: SystemInfo | null; risk: R
         title="İşlem"
         description="Bir token seçin, grafiğini izleyin, isterseniz elle işlem açın. Açık işlemlerinizin giriş, zarar durdur ve kâr al seviyeleri grafikte çizgi olarak görünür."
       />
-      <ModeNotice mode={system?.execution_mode} />
+      <ModeNotice mode={system?.execution_mode} realPrices={system?.real_prices} />
       <ErrorNote message={tokens.error ?? positions.error} />
       {tokens.loading && <Loading />}
       {!tokens.loading && !tradable.length && <Empty>İşlem yapılabilen token yok.</Empty>}

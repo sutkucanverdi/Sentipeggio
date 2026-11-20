@@ -13,10 +13,12 @@ from fastapi.responses import JSONResponse, Response
 from app import __version__
 from app.api.ask import router as ask_router
 from app.api.deps import SlidingWindowLimiter, client_ip
+from app.api.outlook import router as outlook_router
 from app.api.routes import router
 from app.core.config import ExecutionMode, get_settings, quiet_http_client_logs
 from app.db.session import check_connection, create_schema, get_engine, get_session_factory
 from app.services.jobs import inline_worker
+from app.services.outlook import ensure_major_coins
 from app.trading.risk import RiskViolation
 
 logger = logging.getLogger("chainpulse")
@@ -28,6 +30,8 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     logging.basicConfig(level=settings.log_level)
     quiet_http_client_logs()
     await create_schema(get_engine())
+    async with get_session_factory()() as session:
+        await ensure_major_coins(session)
     stop = asyncio.Event()
     worker = None
     # The simulated venue exists only inside this process, so mock mode always ticks here.
@@ -90,6 +94,7 @@ def create_app() -> FastAPI:
 
     app.include_router(router)
     app.include_router(ask_router)
+    app.include_router(outlook_router)
     return app
 
 

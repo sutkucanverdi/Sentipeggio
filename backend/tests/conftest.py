@@ -17,6 +17,9 @@ os.environ.update(
         "CONFIRMATION_MODE": "price_required",
         "DEFILLAMA_API_KEY": "",
         "TELEGRAM_BOT_TOKEN": "",
+        # Tests never reach the internet; outlook tests inject their own transports.
+        "PUBLIC_MARKET_DATA": "false",
+        "NEWS_FEEDS": "",
     }
 )
 

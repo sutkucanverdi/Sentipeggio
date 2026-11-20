@@ -2,6 +2,7 @@ import {
   Activity,
   Bot,
   CandlestickChart,
+  Compass,
   House,
   LineChart,
   LogOut,
@@ -27,12 +28,16 @@ const BotSettingsPage = lazy(() =>
 const TradePage = lazy(() =>
   import('./pages/Trade').then((module) => ({ default: module.TradePage })),
 )
+const CoinsPage = lazy(() =>
+  import('./pages/Coins').then((module) => ({ default: module.CoinsPage })),
+)
 const HistoryPage = lazy(() =>
   import('./pages/History').then((module) => ({ default: module.HistoryPage })),
 )
 
 const NAV: { to: string; label: string; icon: LucideIcon }[] = [
   { to: '/', label: 'Özet', icon: House },
+  { to: '/coins', label: 'Coin İncele', icon: Compass },
   { to: '/signals', label: 'Sinyaller', icon: Activity },
   { to: '/trade', label: 'İşlem', icon: CandlestickChart },
   { to: '/token', label: 'Token Röntgeni', icon: Radar },
@@ -154,6 +159,7 @@ export default function App() {
           <Suspense fallback={<Loading />}>
             <Routes>
               <Route path="/" element={<HomePage system={system} risk={risk} onRiskChange={setRisk} />} />
+              <Route path="/coins" element={<CoinsPage system={system} risk={risk} />} />
               <Route path="/signals" element={<FeedPage system={system} />} />
               <Route path="/trade" element={<TradePage system={system} risk={risk} />} />
               <Route path="/token" element={<TokenXrayPage />} />

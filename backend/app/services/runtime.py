@@ -16,7 +16,10 @@ from app.intelligence.market_data import (
     MarketDataProvider,
     MockMarketData,
 )
+from app.intelligence.news import NewsFeed
+from app.intelligence.outlook import GeminiNewsReader, LexiconNewsReader, NewsReader
 from app.intelligence.pipeline import OnConfirmed, PipelineConfig, SignalPipeline
+from app.intelligence.public_market import PublicMarketData
 from app.intelligence.qa import Answerer, GeminiAnswerer, OfflineAnswerer
 from app.models import DexWalletConfig
 from app.models.enums import Exchange
@@ -35,6 +38,29 @@ def get_market_data() -> MarketDataProvider:
     return ExchangeMarketData(
         lambda: create_exchange_client(venue, ExchangeCredentials("", ""), ExecutionMode.TESTNET)
     )
+
+
+@lru_cache
+def get_public_market() -> PublicMarketData | None:
+    """Keyless, read-only real prices; None when turned off."""
+    settings = get_settings()
+    if not settings.public_market_data:
+        return None
+    return PublicMarketData(settings.binance_public_url, settings.okx_public_url)
+
+
+@lru_cache
+def get_news_feed() -> NewsFeed | None:
+    feeds = get_settings().news_feed_list
+    return NewsFeed(feeds) if feeds else None
+
+
+@lru_cache
+def get_news_reader() -> NewsReader:
+    settings = get_settings()
+    if settings.gemini_api_key:
+        return GeminiNewsReader(settings.gemini_api_key, settings.gemini_model)
+    return LexiconNewsReader()
 
 
 @lru_cache

@@ -44,6 +44,7 @@ from app.models.enums import (
     VenueType,
 )
 from app.services.orchestrator import open_credentials, seal_credentials
+from app.services.outlook import ensure_major_coins
 from app.services.runtime import get_embedder
 from app.trading.cex_executor import ExchangeCredentials
 
@@ -365,6 +366,7 @@ async def main() -> None:
     await create_schema(get_engine())
     async with get_session_factory()() as session:
         created = await seed(session)
+        await ensure_major_coins(session)
     print("demo data created" if created else "demo data already present")
     await get_engine().dispose()
 

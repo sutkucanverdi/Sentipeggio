@@ -5,6 +5,7 @@ import {
   CandlestickChart,
   CheckCircle2,
   Circle,
+  Compass,
   FileSearch,
   OctagonAlert,
   ShieldCheck,
@@ -35,6 +36,51 @@ import {
   signedUsd,
 } from '../lib/format'
 import { useAction, useLiveMarks, useResource } from '../lib/hooks'
+
+const START_ACTIONS = [
+  {
+    to: '/coins',
+    icon: Compass,
+    title: 'Bir coini incele',
+    text: 'BTC, ETH, SOL: gerçek fiyat, 7 günlük senaryolar ve haberler.',
+  },
+  {
+    to: '/coins?coin=BTC',
+    icon: CandlestickChart,
+    title: 'Demo parayla işlem yap',
+    text: 'Sahte parayla, gerçek fiyattan dene. Zarar sınırı otomatik.',
+  },
+  {
+    to: '/bot',
+    icon: Bot,
+    title: 'Botu benim yerime çalıştır',
+    text: 'Kuralları siz koyun, bot sinyalleri izleyip uygulasın.',
+  },
+] as const
+
+/** Three plain doors for someone who does not know where to begin. */
+function StartHere() {
+  return (
+    <nav aria-label="Ne yapmak istiyorsunuz?" className="grid grid-cols-1 gap-3 md:grid-cols-3">
+      {START_ACTIONS.map(({ to, icon: Icon, title, text }) => (
+        <Link
+          key={title}
+          to={to}
+          className="group flex min-w-0 items-start gap-3 rounded-lg border border-line bg-panel p-4 transition-colors hover:border-info hover:bg-raised"
+        >
+          <Icon size={22} className="mt-0.5 shrink-0 text-info" aria-hidden />
+          <span className="min-w-0 flex-1">
+            <span className="flex items-center gap-1 text-[14px] font-bold">
+              {title}
+              <ArrowRight size={13} className="text-ink-3 group-hover:text-info" aria-hidden />
+            </span>
+            <span className="mt-0.5 block text-xs text-ink-2">{text}</span>
+          </span>
+        </Link>
+      ))}
+    </nav>
+  )
+}
 
 function BotStatus({
   profile,
@@ -219,9 +265,10 @@ export function HomePage({
         <h1 className="text-xl font-bold tracking-tight">Özet</h1>
         <p className="mt-1 text-[13px] text-ink-2">Botunuzun durumu ve son kararları, tek bakışta.</p>
       </div>
-      <ModeNotice mode={system?.execution_mode} />
+      <ModeNotice mode={system?.execution_mode} realPrices={system?.real_prices} />
 
       <div className="space-y-4">
+        <StartHere />
         {risk ? (
           <BotStatus profile={risk} hasKey={hasKey} onChange={onRiskChange} />
         ) : (

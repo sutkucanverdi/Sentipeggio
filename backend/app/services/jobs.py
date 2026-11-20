@@ -14,6 +14,7 @@ from app.core.config import ExecutionMode, Settings, get_settings, quiet_http_cl
 from app.intelligence.detectors import RawEvent
 from app.intelligence.sources import DefiLlamaUnlockSource, SnapshotSource
 from app.models import Token
+from app.services.price_sync import sync_real_prices
 from app.services.runtime import build_orchestrator, build_trading_pipeline, get_market_data
 
 logger = logging.getLogger(__name__)
@@ -29,6 +30,12 @@ class TickResult:
 
 
 async def run_tick(factory: async_sessionmaker[AsyncSession]) -> TickResult:
+    # Mock mode only: demo BTC/ETH/SOL follow the real price before stops are checked.
+    async with factory() as session:
+        try:
+            await sync_real_prices(session)
+        except Exception:
+            logger.exception("real price sync failed")
     async with factory() as session:
         confirmed = await build_trading_pipeline(session).recheck_pending()
     async with factory() as session:
