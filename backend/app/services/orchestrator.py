@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from decimal import ROUND_DOWN, Decimal
 from typing import Any
 
-from ccxt.base.errors import BaseError
+from ccxt.base.errors import BaseError, OrderNotFound
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from web3.exceptions import Web3Exception
@@ -512,7 +512,7 @@ class ExecutionOrchestrator:
                     if position is None or position.status is not PositionStatus.OPEN:
                         continue
                     if position.venue_type is VenueType.CEX:
-                        await self._manage_cex(position)
+                        await self._manage_cex(position, close_lost_demo=True)
                     else:
                         await self._manage_dex(position)
                     await self.session.commit()
@@ -522,7 +522,9 @@ class ExecutionOrchestrator:
                     await self.session.rollback()
         return managed
 
-    async def _manage_cex(self, position: Position) -> None:
+    async def _manage_cex(self, position: Position, close_lost_demo: bool = False) -> None:
+        """``close_lost_demo``: background checks only. A user's own close books a
+        forgotten demo trade as "manual" through its own fallback."""
         key = await self.session.get(UserExchangeKey, position.credential_id)
         if key is None or not key.is_active:
             return
@@ -537,9 +539,18 @@ class ExecutionOrchestrator:
             )
             open_orders = list(rows.scalars().all())
             for order in open_orders:
-                remote = await executor.fetch_bracket_order(
-                    order.external_order_id, position.symbol
-                )
+                try:
+                    remote = await executor.fetch_bracket_order(
+                        order.external_order_id, position.symbol
+                    )
+                except OrderNotFound:
+                    mock = self.settings.execution_mode is ExecutionMode.MOCK
+                    if not (close_lost_demo and mock):
+                        raise
+                    # The demo exchange lives in memory and forgot this trade when the
+                    # server restarted; it would otherwise stay "open" forever.
+                    await self._close_lost_demo_position(position, executor, open_orders)
+                    return
                 status = _order_status(remote.get("status"))
                 if status is OrderStatus.OPEN:
                     continue
@@ -1204,6 +1215,28 @@ class ExecutionOrchestrator:
         gross = pnl_usd(position.direction, position.entry_price, exit_price, amount)
         position.fees_usd += fee
         position.realized_pnl_usd += gross - fee
+
+    async def _close_lost_demo_position(
+        self, position: Position, executor: CexExecutor, open_orders: list[TradeOrder]
+    ) -> None:
+        """Mock mode only: books the rest of a forgotten demo trade at the demo price."""
+        last = await executor.fetch_last_price(position.symbol)
+        self._realize_cex(position, last, position.remaining_amount)
+        position.remaining_amount = Decimal(0)
+        for order in open_orders:
+            order.status = OrderStatus.CANCELED
+        self._close(position, "demo_reset")
+        self._audit(
+            position.user_id,
+            "demo_position_reset",
+            {"position_id": position.id, "symbol": position.symbol, "exit_price": str(last)},
+        )
+        await self.session.flush()
+        await self._alert(
+            position.user_id,
+            "position_closed",
+            f"{position.symbol}: demo borsa yeniden başladı, işlem {last} fiyatından kapatıldı",
+        )
 
     @staticmethod
     def _close(position: Position, reason: str) -> None:

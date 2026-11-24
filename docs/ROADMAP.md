@@ -98,7 +98,7 @@ burada.
 - **Kaybı para olarak göstermek:** "%2 risk" yerine "en kötü durumda 2,40 $ kaybedersiniz".
 
 **İşlem ve demo**
-- **Mock borsa yeniden başlayınca açık pozisyonlar sahipsiz kalıyor.** Sunucu loglarında
+- ✔ (düzeltildi: arka plan kontrolü bu işlemleri demo fiyattan "Demo borsa sıfırlandı" diye kapatıyor) **Mock borsa yeniden başlayınca açık pozisyonlar sahipsiz kalıyor.** Sunucu loglarında
   `OrderNotFound` hatası olarak görünüyor. Açılışta mutabakat yapılmalı.
 - **Demo bakiyeyi sıfırlama düğmesi** eklenmeli.
 - **Diğer beş token (ARB, UNI, AAVE, LDO, OP) hâlâ demo fiyatta.** Bunlar da gerçek coinler;

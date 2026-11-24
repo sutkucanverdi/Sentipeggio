@@ -1,7 +1,7 @@
 import { BaselineSeries, ColorType, createChart, type UTCTimestamp } from 'lightweight-charts'
 import { useEffect, useRef, useState } from 'react'
+import { PositionsTable } from '../components/PositionsTable'
 import {
-  DirectionBadge,
   Empty,
   ErrorNote,
   Loading,
@@ -9,8 +9,8 @@ import {
   Panel,
   Stat,
 } from '../components/ui'
-import { api, type Order, type PnlSummary, type Position } from '../lib/api'
-import { amount, closeReason, dateTime, percent, price, signedUsd, usd } from '../lib/format'
+import { api, type Order, type PnlSummary } from '../lib/api'
+import { amount, dateTime, percent, price, signedUsd, usd } from '../lib/format'
 import { useResource } from '../lib/hooks'
 
 function PnlChart({ curve }: { curve: PnlSummary['curve'] }) {
@@ -59,59 +59,6 @@ function PnlChart({ curve }: { curve: PnlSummary['curve'] }) {
 
   if (!curve.length) return <Empty>Kapanmış işlem yok.</Empty>
   return <div ref={container} className="h-72" role="img" aria-label="Kümülatif gerçekleşen kazanç grafiği" />
-}
-
-function PositionsTable({ positions }: { positions: Position[] }) {
-  if (!positions.length) return <Empty>Pozisyon yok.</Empty>
-  return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[720px] text-left text-[13px]">
-        <thead className="text-xs text-ink-2">
-          <tr>
-            <th className="pb-2 font-medium">Piyasa</th>
-            <th className="pb-2 font-medium">Yön</th>
-            <th className="pb-2 text-right font-medium">Giriş</th>
-            <th className="pb-2 text-right font-medium">Stop</th>
-            <th className="pb-2 text-right font-medium">Marjin</th>
-            <th className="pb-2 pl-6 font-medium">Durum</th>
-            <th className="pb-2 text-right font-medium">Net PnL</th>
-          </tr>
-        </thead>
-        <tbody>
-          {positions.map((position) => {
-            const pnl = Number(position.realized_pnl_usd)
-            return (
-              <tr key={position.id} className="border-t border-line">
-                <td className="py-2">
-                  <div className="num font-semibold">{position.symbol.split(':')[0]}</div>
-                  <div className="text-xs text-ink-3">{dateTime(position.opened_at)}</div>
-                </td>
-                <td className="py-2">
-                  <DirectionBadge direction={position.direction} />
-                  <span className="num ml-1.5 text-xs text-ink-3">{position.leverage}x</span>
-                </td>
-                <td className="num py-2 text-right">{price(position.entry_price)}</td>
-                <td className="num py-2 text-right">{price(position.stop_price)}</td>
-                <td className="num py-2 text-right">{usd(position.margin_usd)}</td>
-                <td className="py-2 pl-6 text-xs">
-                  {position.status === 'open' ? (
-                    <span className="font-semibold text-info">
-                      Açık{position.tp1_filled ? ' · TP1 alındı' : ''}
-                    </span>
-                  ) : (
-                    <span className="text-ink-2">{closeReason(position.close_reason)}</span>
-                  )}
-                </td>
-                <td className={`num py-2 text-right font-semibold ${pnl > 0 ? 'text-up' : pnl < 0 ? 'text-down' : 'text-ink-2'}`}>
-                  {signedUsd(pnl)}
-                </td>
-              </tr>
-            )
-          })}
-        </tbody>
-      </table>
-    </div>
-  )
 }
 
 const ROLE: Record<Order['role'], string> = {

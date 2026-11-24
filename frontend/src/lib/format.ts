@@ -136,6 +136,7 @@ const CLOSE_REASONS: Record<string, string> = {
   take_profit: 'Kâr al',
   kill_switch: 'Acil kapatma',
   manual: 'Elle kapatıldı',
+  demo_reset: 'Demo borsa sıfırlandı',
 }
 
 export const closeReason = (reason: string | null) =>

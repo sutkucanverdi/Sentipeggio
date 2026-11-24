@@ -20,12 +20,14 @@ import {
   type CoinOutlook,
   type Odds,
   type Outcome,
+  type Position,
   type RiskProfile,
   type SystemInfo,
 } from '../lib/api'
-import { percent, price, relativeTime, usd } from '../lib/format'
+import { percent, price, relativeTime, signedUsd, usd } from '../lib/format'
 import { useResource } from '../lib/hooks'
 import { AlertsPanel, DcaPanel } from '../components/CoinTools'
+import { PositionsTable } from '../components/PositionsTable'
 import { markCoinsVisited } from '../lib/firstSteps'
 import { ManualTrade } from './Trade'
 
@@ -340,6 +342,45 @@ function News({ outlook }: { outlook: CoinOutlook }) {
   )
 }
 
+/** The user's own trades in this coin: open ones first, then the latest closed. */
+export function tradesFor(positions: Position[], symbol: string): { list: Position[]; closedPnl: number; closed: number } {
+  const mine = positions.filter((position) => position.symbol.split('/')[0] === symbol)
+  const open = mine.filter((position) => position.status === 'open')
+  const closed = mine
+    .filter((position) => position.status === 'closed')
+    .sort((a, b) => (b.closed_at ?? b.opened_at).localeCompare(a.closed_at ?? a.opened_at))
+  return {
+    list: [...open, ...closed.slice(0, 10)],
+    closedPnl: closed.reduce((total, position) => total + Number(position.realized_pnl_usd), 0),
+    closed: closed.length,
+  }
+}
+
+function MyTrades({ symbol, positions }: { symbol: string; positions: Position[] | null }) {
+  if (positions === null) return <Loading />
+  const { list, closedPnl, closed } = tradesFor(positions, symbol)
+  return (
+    <Panel
+      title={`${symbol} işlemleriniz`}
+      aside={
+        <Link to="/history" className="text-xs text-info hover:underline">
+          Tüm işlemler
+        </Link>
+      }
+    >
+      {closed > 0 && (
+        <p className="mb-3 text-[13px]">
+          Kapanan {closed} işlemin toplam sonucu:{' '}
+          <span className={`num font-semibold ${closedPnl > 0 ? 'text-up' : closedPnl < 0 ? 'text-down' : ''}`}>
+            {signedUsd(closedPnl)}
+          </span>
+        </p>
+      )}
+      <PositionsTable positions={list} empty={`${symbol} için henüz işleminiz yok.`} />
+    </Panel>
+  )
+}
+
 export function CoinsPage({ system, risk }: { system: SystemInfo | null; risk: RiskProfile | null }) {
   const [params, setParams] = useSearchParams()
   const requested = (params.get('coin') ?? 'BTC').toUpperCase()
@@ -352,6 +393,7 @@ export function CoinsPage({ system, risk }: { system: SystemInfo | null; risk: R
   useEffect(() => markCoinsVisited(), [])
   const outlook = useResource(() => api.outlook(symbol), [symbol])
   const keys = useResource(api.exchangeKeys)
+  const positions = useResource(api.positions)
   const [opened, setOpened] = useState<string | null>(null)
   const data = outlook.data
 
@@ -431,7 +473,10 @@ export function CoinsPage({ system, risk }: { system: SystemInfo | null; risk: R
                     symbol={symbol}
                     risk={risk}
                     hasKey={Boolean(keys.data?.length)}
-                    onOpened={(position) => setOpened(position.id)}
+                    onOpened={(position) => {
+                      setOpened(position.id)
+                      void positions.reload()
+                    }}
                   />
                 ) : (
                   <Empty>Bu coin şu an işlem için açık değil.</Empty>
@@ -447,6 +492,8 @@ export function CoinsPage({ system, risk }: { system: SystemInfo | null; risk: R
                 )}
               </div>
             </div>
+
+            <MyTrades symbol={symbol} positions={positions.data} />
 
             <p className="flex items-start gap-2 rounded-md border border-line px-3 py-2 text-[11px] text-ink-3">
               <Newspaper size={13} className="mt-0.5 shrink-0" aria-hidden />
