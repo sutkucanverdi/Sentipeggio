@@ -12,6 +12,8 @@ from typing import Any
 
 from ccxt.base.errors import InsufficientFunds, NetworkError, OrderNotFound
 
+from app.core.coins import COINS
+
 
 @dataclass
 class MockPosition:
@@ -64,9 +66,15 @@ class MockExchange:
         self.markets_config = self.markets_config or {
             "ARB/USDT:USDT": MockMarket(mid=1.0),
             "UNI/USDT:USDT": MockMarket(mid=8.0),
-            "BTC/USDT:USDT": MockMarket(mid=60_000.0, amount_step="0.0001", price_tick="0.1"),
-            "ETH/USDT:USDT": MockMarket(mid=3_000.0, amount_step="0.001", price_tick="0.01"),
-            "SOL/USDT:USDT": MockMarket(mid=150.0, amount_step="0.01", price_tick="0.01"),
+            # Coins that follow the real price in mock mode (see app.core.coins).
+            **{
+                coin.market: MockMarket(
+                    mid=float(coin.placeholder),
+                    amount_step=coin.amount_step,
+                    price_tick=coin.price_tick,
+                )
+                for coin in COINS
+            },
             "AAVE/USDT:USDT": MockMarket(mid=180.0, price_tick="0.01"),
             "LDO/USDT:USDT": MockMarket(mid=1.6),
             "OP/USDT:USDT": MockMarket(mid=1.9),

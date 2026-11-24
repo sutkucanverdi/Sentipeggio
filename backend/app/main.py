@@ -11,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 
 from app import __version__
+from app.api.alerts import router as alerts_router
 from app.api.ask import router as ask_router
 from app.api.deps import SlidingWindowLimiter, client_ip
 from app.api.outlook import router as outlook_router
@@ -95,6 +96,7 @@ def create_app() -> FastAPI:
     app.include_router(router)
     app.include_router(ask_router)
     app.include_router(outlook_router)
+    app.include_router(alerts_router)
     return app
 
 

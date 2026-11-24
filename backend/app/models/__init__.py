@@ -1,3 +1,4 @@
+from app.models.alert import PriceAlert
 from app.models.forecast import Forecast
 from app.models.signal import SignalEvent
 from app.models.token import AuditFinding, DaoProposal, DocumentChunk, Token, TokenUnlock
@@ -13,6 +14,7 @@ __all__ = [
     "Forecast",
     "NotificationChannel",
     "Position",
+    "PriceAlert",
     "RiskProfile",
     "SignalEvent",
     "Token",

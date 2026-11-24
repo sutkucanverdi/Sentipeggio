@@ -3,15 +3,18 @@
 import logging
 from datetime import datetime
 from decimal import Decimal
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel
 from sqlalchemy import select
 
 from app.api.deps import CurrentUser, SessionDep
+from app.core.coins import COINS
+from app.intelligence.dca import DcaError, simulate_dca
 from app.intelligence.market_data import MarketDataError
 from app.intelligence.outlook import HORIZON_DAYS, Probabilities
-from app.intelligence.public_market import MAJOR_COINS, PUBLIC_PAIRS
+from app.intelligence.public_market import PUBLIC_PAIRS
 from app.models import Token
 from app.services.outlook import build_outlook
 from app.services.runtime import get_news_feed, get_news_reader, get_public_market
@@ -124,25 +127,22 @@ async def _majors(session: SessionDep) -> dict[str, Token]:
 async def list_coins(session: SessionDep, _user: CurrentUser) -> list[CoinCard]:
     market = get_public_market()
     tokens = await _majors(session)
+    tickers = {}
+    if market is not None:
+        try:
+            tickers = await market.tickers()
+        except MarketDataError as exc:
+            logger.warning("coin cards: %s", exc)
     cards: list[CoinCard] = []
-    for symbol, name, _gecko, _market in MAJOR_COINS:
-        token = tokens.get(symbol)
-        price: Decimal | None = None
-        change: float | None = None
-        if market is not None:
-            try:
-                candles = await market.candles(symbol, "1d", 1000)
-                price = candles[-1].close
-                if len(candles) >= 2 and candles[-2].close:
-                    change = float(candles[-1].close / candles[-2].close) - 1
-            except MarketDataError as exc:
-                logger.warning("coin card for %s: %s", symbol, exc)
+    for coin in COINS:
+        token = tokens.get(coin.symbol)
+        ticker = tickers.get(coin.symbol)
         cards.append(
             CoinCard(
-                symbol=symbol,
-                name=name,
-                price=price,
-                change_24h=change,
+                symbol=coin.symbol,
+                name=coin.name,
+                price=ticker.price if ticker else None,
+                change_24h=ticker.change_24h if ticker else None,
                 tradable=bool(token and token.cex_symbol),
             )
         )
@@ -171,6 +171,13 @@ async def coin_outlook(symbol: str, session: SessionDep, _user: CurrentUser) -> 
         ) from exc
     parts = outlook.parts
     scenario = parts.scenario
+    # The coin cards show the rolling 24-hour change; the page must say the same.
+    rolling_24h = None
+    try:
+        ticker = (await market.tickers()).get(symbol)
+        rolling_24h = ticker.change_24h if ticker else None
+    except MarketDataError:
+        pass
     reading = parts.reading
     return OutlookOut(
         symbol=outlook.symbol,
@@ -180,7 +187,7 @@ async def coin_outlook(symbol: str, session: SessionDep, _user: CurrentUser) -> 
         source="Binance / OKX herkese açık fiyatları",
         facts=Facts(
             price=parts.facts.price,
-            change_24h=parts.facts.change_24h,
+            change_24h=rolling_24h if rolling_24h is not None else parts.facts.change_24h,
             change_7d=parts.facts.change_7d,
             change_30d=parts.facts.change_30d,
             volatility=parts.facts.volatility,
@@ -227,4 +234,79 @@ async def coin_outlook(symbol: str, session: SessionDep, _user: CurrentUser) -> 
             for variant, r in outlook.track.items()
         },
         tradable=bool(token.cex_symbol),
+    )
+
+
+class DcaPointOut(BaseModel):
+    date: datetime
+    invested: float
+    value: float
+
+
+class DcaOut(BaseModel):
+    symbol: str
+    currency: str
+    amount: float
+    frequency: str
+    start: datetime
+    buys: int
+    invested: float
+    coins: float
+    value: float
+    profit: float
+    profit_pct: float
+    average_cost: float
+    current_price: float
+    worst_pct: float
+    lump_sum_value: float
+    usd_hold_value: float | None
+    points: list[DcaPointOut]
+
+
+@router.get("/outlook/{symbol}/dca", response_model=DcaOut)
+async def regular_buying(
+    symbol: str,
+    _user: CurrentUser,
+    amount: Annotated[Decimal, Query(gt=0, le=10_000_000)] = Decimal(1000),
+    currency: Annotated[Literal["USD", "TRY"], Query()] = "TRY",
+    frequency: Annotated[Literal["week", "month"], Query()] = "month",
+    # About 32 months of daily candles are available in one request.
+    months: Annotated[int, Query(ge=1, le=32)] = 24,
+) -> DcaOut:
+    """Replays "buy the same amount every week or month" on real past prices."""
+    symbol = symbol.upper()
+    if symbol not in PUBLIC_PAIRS:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Bu coin için fiyat geçmişi yok.")
+    market = get_public_market()
+    if market is None:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, DISABLED)
+    try:
+        candles = await market.candles(symbol, "1d", 1000)
+        fx = await market.candles("USDTTRY", "1d", 1000) if currency == "TRY" else None
+        result = simulate_dca(candles, amount, frequency, months, currency, fx)
+    except MarketDataError as exc:
+        logger.warning("dca for %s: %s", symbol, exc)
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, UNAVAILABLE) from exc
+    except DcaError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+    return DcaOut(
+        symbol=symbol,
+        currency=result.currency,
+        amount=result.amount,
+        frequency=result.frequency,
+        start=result.start,
+        buys=result.buys,
+        invested=result.invested,
+        coins=result.coins,
+        value=result.value,
+        profit=result.profit,
+        profit_pct=result.profit_pct,
+        average_cost=result.average_cost,
+        current_price=result.current_price,
+        worst_pct=result.worst_pct,
+        lump_sum_value=result.lump_sum_value,
+        usd_hold_value=result.usd_hold_value,
+        points=[
+            DcaPointOut(date=p.date, invested=p.invested, value=p.value) for p in result.points
+        ],
     )

@@ -11,7 +11,7 @@ import {
   TrendingUp,
   type LucideIcon,
 } from 'lucide-react'
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Empty, ErrorNote, Hint, Loading, ModeNotice, PageHeader, Panel, Tabs } from '../components/ui'
 import {
@@ -25,11 +25,11 @@ import {
 } from '../lib/api'
 import { percent, price, relativeTime, usd } from '../lib/format'
 import { useResource } from '../lib/hooks'
+import { AlertsPanel, DcaPanel } from '../components/CoinTools'
+import { markCoinsVisited } from '../lib/firstSteps'
 import { ManualTrade } from './Trade'
 
 const PriceChart = lazy(() => import('../components/PriceChart'))
-
-const COINS = ['BTC', 'ETH', 'SOL'] as const
 
 const OUTCOME: Record<Outcome, { label: string; icon: LucideIcon; bar: string; text: string }> = {
   up: { label: 'Yükseliş', icon: ArrowUpRight, bar: 'bg-up', text: 'text-up' },
@@ -76,6 +76,8 @@ export function newsShiftWords(shift: number): string {
   return `Haberler yükseliş olasılığını ${points} puan ${shift > 0 ? 'artırdı' : 'azalttı'}.`
 }
 
+const FIRST_COINS = 6
+
 function CoinPicker({
   cards,
   selected,
@@ -85,41 +87,54 @@ function CoinPicker({
   selected: string
   onSelect: (symbol: string) => void
 }) {
+  const [all, setAll] = useState(false)
+  const list = cards ?? []
+  // A short list first; the chosen coin always stays visible.
+  const shown = all ? list : list.filter((card, index) => index < FIRST_COINS || card.symbol === selected)
   return (
-    <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Coin seçin">
-      {COINS.map((symbol) => {
-        const card = cards?.find((item) => item.symbol === symbol)
-        const active = symbol === selected
-        const change = card?.change_24h ?? null
-        return (
-          <button
-            key={symbol}
-            type="button"
-            role="radio"
-            aria-checked={active}
-            onClick={() => onSelect(symbol)}
-            className={`min-w-0 rounded-lg border px-2.5 py-2.5 text-left transition-colors sm:px-4 sm:py-3 ${
-              active ? 'border-info bg-info/10' : 'border-line bg-panel hover:bg-raised'
-            }`}
-          >
-            <span className="flex items-baseline justify-between gap-2">
-              <span className="text-[15px] font-bold">{symbol}</span>
-              <span className="hidden truncate text-xs text-ink-2 sm:inline">{card?.name ?? ''}</span>
-            </span>
-            <span className="num mt-1 block truncate text-[13px] font-semibold sm:text-lg">
-              {card?.price ? usd(card.price) : '—'}
-            </span>
-            <span
-              className={`num block truncate text-[11px] sm:text-xs ${
-                change === null ? 'text-ink-3' : change >= 0 ? 'text-up' : 'text-down'
+    <div>
+      <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-7" role="radiogroup" aria-label="Coin seçin">
+        {shown.map((card) => {
+          const active = card.symbol === selected
+          const change = card.change_24h
+          return (
+            <button
+              key={card.symbol}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              onClick={() => onSelect(card.symbol)}
+              title={card.name}
+              className={`min-w-0 rounded-lg border px-2.5 py-2 text-left transition-colors ${
+                active ? 'border-info bg-info/10' : 'border-line bg-panel hover:bg-raised'
               }`}
             >
-              {change === null ? '—' : `${change >= 0 ? '+' : '−'}${percent(Math.abs(change))}`}
-              <span className="hidden sm:inline"> (24 saat)</span>
-            </span>
-          </button>
-        )
-      })}
+              <span className="flex items-baseline justify-between gap-1">
+                <span className="text-[14px] font-bold">{card.symbol}</span>
+                <span
+                  className={`num truncate text-[11px] ${
+                    change === null ? 'text-ink-3' : change >= 0 ? 'text-up' : 'text-down'
+                  }`}
+                >
+                  {change === null ? '—' : `${change >= 0 ? '+' : '−'}${percent(Math.abs(change))}`}
+                </span>
+              </span>
+              <span className="num mt-0.5 block truncate text-[12px] text-ink-2">
+                {card.price ? `$${price(card.price)}` : '—'}
+              </span>
+            </button>
+          )
+        })}
+      </div>
+      {list.length > FIRST_COINS && (
+        <button
+          type="button"
+          onClick={() => setAll((value) => !value)}
+          className="mt-2 text-xs font-semibold text-info hover:underline"
+        >
+          {all ? 'Daha az göster' : `${list.length} coinin tümünü göster`}
+        </button>
+      )}
     </div>
   )
 }
@@ -328,8 +343,13 @@ function News({ outlook }: { outlook: CoinOutlook }) {
 export function CoinsPage({ system, risk }: { system: SystemInfo | null; risk: RiskProfile | null }) {
   const [params, setParams] = useSearchParams()
   const requested = (params.get('coin') ?? 'BTC').toUpperCase()
-  const symbol = (COINS as readonly string[]).includes(requested) ? requested : 'BTC'
   const cards = useResource(api.coins)
+  // Until the list arrives the address is trusted; the outlook call rejects unknown coins.
+  const known = cards.data
+    ? cards.data.some((card) => card.symbol === requested)
+    : /^[A-Z0-9]{2,10}$/.test(requested)
+  const symbol = known ? requested : 'BTC'
+  useEffect(() => markCoinsVisited(), [])
   const outlook = useResource(() => api.outlook(symbol), [symbol])
   const keys = useResource(api.exchangeKeys)
   const [opened, setOpened] = useState<string | null>(null)
@@ -395,6 +415,11 @@ export function CoinsPage({ system, risk }: { system: SystemInfo | null; risk: R
             <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
               <Scenarios outlook={data} />
               <Reliability outlook={data} />
+            </div>
+
+            <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
+              <DcaPanel symbol={symbol} />
+              <AlertsPanel symbol={symbol} current={data.facts.price} />
             </div>
 
             <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">

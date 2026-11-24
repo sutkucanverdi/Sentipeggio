@@ -272,6 +272,42 @@ export interface CoinCard {
 
 export type Outcome = 'up' | 'flat' | 'down'
 
+export interface PriceAlert {
+  id: string
+  symbol: string
+  direction: 'above' | 'below'
+  price: string
+  note: string
+  is_active: boolean
+  created_at: string
+  triggered_at: string | null
+  triggered_price: string | null
+  delivered: number | null
+}
+
+export type DcaCurrency = 'TRY' | 'USD'
+export type DcaFrequency = 'week' | 'month'
+
+export interface DcaResult {
+  symbol: string
+  currency: DcaCurrency
+  amount: number
+  frequency: DcaFrequency
+  start: string
+  buys: number
+  invested: number
+  coins: number
+  value: number
+  profit: number
+  profit_pct: number
+  average_cost: number
+  current_price: number
+  worst_pct: number
+  lump_sum_value: number
+  usd_hold_value: number | null
+  points: { date: string; invested: number; value: number }[]
+}
+
 export interface Odds {
   up: number
   flat: number
@@ -422,6 +458,18 @@ export const api = {
   tokens: () => request<Token[]>('/tokens'),
   coins: () => request<CoinCard[]>('/outlook'),
   outlook: (symbol: string) => request<CoinOutlook>(`/outlook/${symbol}`),
+  dca: (
+    symbol: string,
+    query: { amount: number; currency: DcaCurrency; frequency: DcaFrequency; months: number },
+  ) =>
+    request<DcaResult>(
+      `/outlook/${symbol}/dca?amount=${encodeURIComponent(query.amount)}&currency=${query.currency}` +
+        `&frequency=${query.frequency}&months=${query.months}`,
+    ),
+  alerts: () => request<PriceAlert[]>('/alerts'),
+  addAlert: (body: { symbol: string; direction: 'above' | 'below'; price: string; note?: string }) =>
+    post<PriceAlert>('/alerts', body),
+  deleteAlert: (id: string) => request<void>(`/alerts/${id}`, { method: 'DELETE' }),
   dueDiligence: (symbol: string) => request<DueDiligence>(`/tokens/${symbol}/due-diligence`),
   search: (symbol: string, q: string) =>
     request<SearchHit[]>(`/tokens/${symbol}/search?q=${encodeURIComponent(q)}`),

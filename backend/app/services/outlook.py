@@ -11,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.coins import COINS
 from app.intelligence.market_data import Candle
 from app.intelligence.news import NewsFeed, NewsItem
 from app.intelligence.outlook import (
@@ -30,7 +31,7 @@ from app.intelligence.outlook import (
     market_facts,
     price_scenario,
 )
-from app.intelligence.public_market import MAJOR_COINS, PublicMarketData
+from app.intelligence.public_market import PublicMarketData
 from app.models import Forecast, Token
 
 logger = logging.getLogger(__name__)
@@ -78,21 +79,20 @@ def clear_outlook_cache() -> None:
 
 
 async def ensure_major_coins(session: AsyncSession) -> int:
-    """Adds BTC, ETH and SOL as tradable tokens if they are missing."""
+    """Adds the real-price coins as tradable tokens if they are missing."""
     existing = set((await session.execute(select(Token.symbol))).scalars().all())
     added = 0
-    placeholder = {"BTC": Decimal(60000), "ETH": Decimal(3000), "SOL": Decimal(150)}
-    for symbol, name, coingecko_id, market in MAJOR_COINS:
-        if symbol in existing:
+    for coin in COINS:
+        if coin.symbol in existing:
             continue
         session.add(
             Token(
-                symbol=symbol,
-                name=name,
-                chain=coingecko_id,
-                coingecko_id=coingecko_id,
-                cex_symbol=market,
-                price_usd=placeholder[symbol],
+                symbol=coin.symbol,
+                name=coin.name,
+                chain=coin.coingecko_id,
+                coingecko_id=coin.coingecko_id,
+                cex_symbol=coin.market,
+                price_usd=coin.placeholder,
                 # No Snapshot space or unlock slug: the event detectors skip them and
                 # they are followed through prices and headlines instead.
             )
@@ -307,3 +307,40 @@ async def build_outlook(
         logger.exception("could not resolve forecasts for %s", symbol)
         await session.rollback()
     return Outlook(symbol, token.name, parts, await track_record(session, symbol))
+
+
+async def record_daily_forecasts(
+    session: AsyncSession,
+    market: PublicMarketData,
+    feed: NewsFeed | None,
+    reader: NewsReader,
+    now: datetime | None = None,
+) -> int:
+    """Records today's call for every coin, so the track record has no gaps on days
+    nobody opens the page. Also settles calls that have come due."""
+    now = now or datetime.now(UTC)
+    today = now.date().isoformat()
+    done = set(
+        (
+            await session.execute(
+                select(Forecast.symbol).where(
+                    Forecast.made_on == today, Forecast.variant == "price"
+                )
+            )
+        ).scalars()
+    )
+    symbols = [coin.symbol for coin in COINS if coin.symbol not in done]
+    recorded = 0
+    for symbol in symbols:
+        # Looked up per coin: a rollback after a failure expires everything loaded before.
+        token = await session.scalar(select(Token).where(Token.symbol == symbol).limit(1))
+        if token is None:
+            continue
+        try:
+            await build_outlook(session, token, market, feed, reader, now=now)
+            recorded += 1
+        except Exception:
+            # One coin without data must not stop the others.
+            logger.exception("daily forecast for %s failed", symbol)
+            await session.rollback()
+    return recorded
