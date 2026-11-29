@@ -351,8 +351,8 @@ class TestRiskApi:
     @pytest.mark.parametrize(
         "override",
         [
-            {"max_capital_per_trade": "0.03"},
-            {"max_leverage": 4},
+            {"max_capital_per_trade": "0.051"},
+            {"max_leverage": 6},
             {"dex_max_pool_share": "0.04"},
             {"tp1_pct": "0.2", "tp2_pct": "0.1"},
         ],
@@ -652,12 +652,12 @@ class TestOrchestratorGuards:
         session.add(signal)
         await session.commit()
 
-        def factory(exchange, credentials, mode):
+        def factory(exchange, credentials, mode, environment="testnet"):
             if credentials.api_key.endswith("broken@example.com"):
                 raise RuntimeError("venue exploded")
             from app.trading.cex_executor import create_exchange_client
 
-            return create_exchange_client(exchange, credentials, mode)
+            return create_exchange_client(exchange, credentials, mode, environment)
 
         outcomes = {
             o.user_id: o.status

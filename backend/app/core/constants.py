@@ -7,8 +7,14 @@ They are enforced in the risk engine, in API validation and in database CHECK co
 from decimal import Decimal
 
 # Share of equity a single trade may commit as margin.
-HARD_MAX_CAPITAL_PER_TRADE = Decimal("0.02")
-HARD_MAX_LEVERAGE = 3
+HARD_MAX_CAPITAL_PER_TRADE = Decimal("0.05")
+HARD_MAX_LEVERAGE = 5
+
+# What a new account starts with; the user may loosen up to the hard ceilings above.
+DEFAULT_MAX_CAPITAL_PER_TRADE = Decimal("0.02")
+DEFAULT_MAX_LEVERAGE = 3
+DEFAULT_MAX_OPEN_POSITIONS = 3
+DEFAULT_DAILY_LOSS_LIMIT_PCT = Decimal("0.05")
 
 # A signal needs at least this directional market move before any order can fire.
 MIN_CONFIRMATION_MOVE = Decimal("0.02")

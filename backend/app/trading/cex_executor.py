@@ -1,4 +1,10 @@
-"""Non-custodial CEX execution through ccxt, restricted to sandbox or mock venues."""
+"""Non-custodial CEX execution through ccxt.
+
+Every key belongs to one environment: "testnet" (the venue's sandbox, play money) or
+"live" (real money). A testnet key always runs against a proven sandbox client; a live
+key never does, and live clients exist only while the server runs with
+LIVE_TRADING_ENABLED=true. Withdraw-capable keys are refused in both.
+"""
 
 import asyncio
 import hashlib
@@ -14,6 +20,7 @@ from ccxt.base.errors import (
     AuthenticationError,
     BaseError,
     ExchangeNotAvailable,
+    MarginModeAlreadySet,
     NetworkError,
     NotSupported,
     OrderNotFound,
@@ -22,7 +29,7 @@ from ccxt.base.errors import (
     RequestTimeout,
 )
 
-from app.core.config import ExecutionMode
+from app.core.config import ExecutionMode, get_settings
 from app.core.crypto import fingerprint
 from app.models.enums import Exchange, OrderRole, SignalDirection
 from app.trading.mock_exchange import get_mock_exchange
@@ -58,14 +65,43 @@ class ExchangeCredentials:
 
 
 class ExchangeSafetyError(RuntimeError):
-    """The client could not be proven to point at a sandbox."""
+    """The client could not be proven to point at the environment its key belongs to."""
+
+
+TESTNET = "testnet"
+LIVE = "live"
+ENVIRONMENTS = (TESTNET, LIVE)
+
+
+class LiveTradingDisabled(ExchangeSafetyError):
+    """A live key was used while the server runs without LIVE_TRADING_ENABLED."""
+
+
+def live_trading_enabled() -> bool:
+    return bool(get_settings().live_trading_enabled)
+
+
+def _client_options(exchange: Exchange) -> dict[str, Any]:
+    options: dict[str, Any] = {"defaultType": "swap"}
+    if exchange is Exchange.BINANCE:
+        # USDT-M futures only: skips the spot and coin-M market lists, which the
+        # futures testnet does not serve.
+        options["fetchMarkets"] = {"types": ["linear"]}
+    return options
 
 
 def create_exchange_client(
     exchange: Exchange,
     credentials: ExchangeCredentials,
     mode: ExecutionMode,
+    environment: str = TESTNET,
 ) -> Any:
+    """A client for one key. ``environment`` is the key's own: "testnet" or "live"."""
+    if environment not in ENVIRONMENTS:
+        raise ExchangeSafetyError(f"unknown environment {environment!r}")
+    if environment == LIVE and not live_trading_enabled():
+        raise LiveTradingDisabled("live trading is disabled on this server")
+
     if mode is ExecutionMode.MOCK:
         mock = get_mock_exchange(exchange.value, fingerprint(credentials.api_key))
         # Lets the mock flow show the rejection path from the UI with a throwaway key.
@@ -81,12 +117,21 @@ def create_exchange_client(
             "password": credentials.passphrase,
             "enableRateLimit": True,
             "timeout": 10_000,
-            "options": {"defaultType": "swap"},
+            "options": _client_options(exchange),
         }
     )
-    client.set_sandbox_mode(True)
-    if client.isSandboxModeEnabled is not True:
-        raise ExchangeSafetyError(f"{exchange.value}: sandbox mode could not be enabled")
+    if environment == TESTNET:
+        client.set_sandbox_mode(True)
+        if client.isSandboxModeEnabled is not True:
+            raise ExchangeSafetyError(f"{exchange.value}: sandbox mode could not be enabled")
+        return client
+
+    # Live: the default endpoints. A live key must never be sent to a sandbox, and a
+    # client that claims to be a sandbox here is refused rather than trusted.
+    if getattr(client, "isSandboxModeEnabled", False):
+        raise ExchangeSafetyError(f"{exchange.value}: live client is in sandbox mode")
+    if "testnet" in str(client.urls.get("api")).lower():
+        raise ExchangeSafetyError(f"{exchange.value}: live client points at a testnet")
     return client
 
 
@@ -111,6 +156,37 @@ async def _binance_permissions(client: Any) -> ApiPermissions:
     can_withdraw = bool(data.get("enableWithdrawals") or data.get("enableInternalTransfer"))
     can_trade = bool(data.get("enableSpotAndMarginTrading") or data.get("enableFutures"))
     return ApiPermissions(can_trade, can_withdraw, True, dict(data))
+
+
+def _check_binance_live(permissions: ApiPermissions) -> ApiPermissions:
+    """Real money trades USDT-M futures only, so the futures scope itself is required."""
+    detail = dict(permissions.detail)
+    if not detail.get("enableFutures"):
+        raise KeyRejected(
+            "futures_disabled",
+            "Bu Binance anahtarında vadeli işlem (Futures) izni kapalı. Binance'te API "
+            "yönetiminden \"Enable Futures\" iznini açın.",
+        )
+    if not detail.get("ipRestrict"):
+        detail["warning"] = (
+            "Anahtar IP kısıtlamasız. Güvenlik için Binance'te bu anahtarı sunucunun IP "
+            "adresiyle sınırlayın."
+        )
+    return ApiPermissions(permissions.can_trade, permissions.can_withdraw, True, detail)
+
+
+def is_binance_futures_testnet(client: Any) -> bool:
+    """A real ccxt Binance client in sandbox mode: the futures testnet has no ``sapi``.
+
+    ccxt keeps the live URLs under ``apiBackup`` while the sandbox is active, which is
+    the marker it uses itself to skip ``sapi`` calls.
+    """
+    urls = getattr(client, "urls", None)
+    return (
+        getattr(client, "isSandboxModeEnabled", False) is True
+        and isinstance(urls, dict)
+        and "apiBackup" in urls
+    )
 
 
 async def _bybit_permissions(client: Any) -> ApiPermissions:
@@ -153,21 +229,67 @@ _PERMISSION_READERS: dict[Exchange, Callable[[Any], Awaitable[ApiPermissions]]] 
 }
 
 
-async def _accept_unverified_sandbox_key(client: Any) -> ApiPermissions:
+async def _accept_unverified_sandbox_key(
+    client: Any, note: str = "sandbox key, scope unverified"
+) -> ApiPermissions:
     """The withdrawal scope stays unknown, but the key must at least work."""
     try:
         await client.fetch_balance()
+    except PermissionDenied as exc:  # a subclass of AuthenticationError in ccxt
+        raise KeyRejected(
+            "futures_disabled", "Bu anahtar vadeli işlem hesabını okuyamıyor."
+        ) from exc
     except AuthenticationError as exc:
         raise KeyRejected("invalid_credentials", "exchange rejected the credentials") from exc
     except BaseError as exc:
         raise KeyRejected("validation_failed", "could not verify the key right now") from exc
-    return ApiPermissions(True, False, False, {"note": "sandbox key, scope unverified"})
+    return ApiPermissions(True, False, False, {"note": note})
+
+
+BINANCE_HEDGE_MESSAGE = (
+    "Binance vadeli hesabınız Hedge (çift yönlü) pozisyon modunda. Binance Futures → "
+    "Ayarlar → Pozisyon Modu bölümünden Tek Yönlü (One-way) moda geçin."
+)
+
+
+async def _check_binance_position_mode(client: Any) -> dict:
+    """Brackets use reduce-only orders, which Binance accepts only in one-way mode."""
+    if not hasattr(client, "fetch_position_mode"):
+        return {}
+    try:
+        mode = await client.fetch_position_mode()
+    except BaseError as exc:
+        # Checked again before every entry, so an unreadable mode here is not fatal.
+        logger.warning("binance position mode unreadable: %s", type(exc).__name__)
+        return {}
+    if mode.get("hedged"):
+        raise KeyRejected("binance_hedge_mode", BINANCE_HEDGE_MESSAGE)
+    return {"position_mode": "one_way"}
 
 
 async def validate_api_key(
-    client: Any, exchange: Exchange, allow_unverified_sandbox: bool = False
+    client: Any,
+    exchange: Exchange,
+    allow_unverified_sandbox: bool = False,
+    environment: str = TESTNET,
 ) -> ApiPermissions:
-    """Accept a key only when it is proven unable to withdraw. Unknown means rejected."""
+    """Accept a key only when it is proven unable to withdraw. Unknown means rejected.
+
+    One exception: the Binance futures testnet has no permission endpoint at all. Its
+    keys move play money only, so they are accepted once a futures balance read works.
+    Live Binance keys must always pass the permission check.
+    """
+    if (
+        exchange is Exchange.BINANCE
+        and environment == TESTNET
+        and is_binance_futures_testnet(client)
+    ):
+        permissions = await _accept_unverified_sandbox_key(
+            client, "binance futures testnet: play money, permissions cannot be read there"
+        )
+        extra = await _check_binance_position_mode(client)
+        return ApiPermissions(True, False, False, {**permissions.detail, **extra})
+
     reader = _PERMISSION_READERS.get(exchange)
     try:
         if reader is None:
@@ -181,7 +303,8 @@ async def validate_api_key(
             ) from exc
         raise KeyRejected("invalid_credentials", "exchange rejected the credentials") from exc
     except (NotSupported, PermissionDenied) as exc:
-        if allow_unverified_sandbox and getattr(client, "isSandboxModeEnabled", False) is True:
+        sandbox = getattr(client, "isSandboxModeEnabled", False) is True
+        if allow_unverified_sandbox and sandbox and environment == TESTNET:
             return await _accept_unverified_sandbox_key(client)
         raise KeyRejected(
             "permissions_unverifiable",
@@ -200,6 +323,16 @@ async def validate_api_key(
         raise KeyRejected("trade_disabled", "key has no trading permission")
     if exchange is Exchange.OKX:
         _check_okx_account(permissions.detail)
+    if exchange is Exchange.BINANCE:
+        if environment == LIVE:
+            permissions = _check_binance_live(permissions)
+        extra = await _check_binance_position_mode(client)
+        permissions = ApiPermissions(
+            permissions.can_trade,
+            permissions.can_withdraw,
+            permissions.verified,
+            {**permissions.detail, **extra},
+        )
     return permissions
 
 
@@ -287,6 +420,27 @@ class CexExecutor:
         balance = await with_retry(self.client.fetch_balance)
         return Decimal(str((balance.get(quote) or {}).get("total") or 0))
 
+    async def account_overview(self, quote: str = "USDT") -> dict[str, Any]:
+        """Futures wallet and open positions, as the venue reports them right now."""
+        balance = await with_retry(self.client.fetch_balance)
+        wallet = balance.get(quote) or {}
+        positions = await with_retry(self.client.fetch_positions)
+        return {
+            "equity": Decimal(str(wallet.get("total") or 0)),
+            "available": Decimal(str(wallet.get("free") or 0)),
+            "positions": [
+                {
+                    "symbol": p.get("symbol"),
+                    "side": p.get("side"),
+                    "contracts": Decimal(str(p.get("contracts") or 0)),
+                    "entry_price": _dec(p.get("entryPrice")),
+                    "unrealized_pnl": _dec(p.get("unrealizedPnl")),
+                }
+                for p in positions
+                if Decimal(str(p.get("contracts") or 0)) > _ZERO
+            ],
+        }
+
     async def fetch_last_price(self, symbol: str) -> Decimal:
         ticker = await with_retry(lambda: self.client.fetch_ticker(symbol))
         return Decimal(str(ticker["last"]))
@@ -340,6 +494,10 @@ class CexExecutor:
         )
         result.size = size
 
+        if self._below_min_order(request.symbol, contracts, contract_size, reference):
+            result.reason = "size_too_small"
+            return result
+
         depth = assess_order_book(
             book["bids"], book["asks"], is_long, contracts, limits.max_slippage_bps
         )
@@ -347,6 +505,12 @@ class CexExecutor:
         if depth.style is ExecutionStyle.REJECT:
             result.reason = f"depth: {depth.reason}"
             return result
+
+        if self.exchange is Exchange.BINANCE:
+            refusal = await self._prepare_binance(request.symbol)
+            if refusal:
+                result.reason = refusal
+                return result
 
         try:
             await self.client.set_leverage(request.leverage, request.symbol)
@@ -404,6 +568,49 @@ class CexExecutor:
         result.filled_base = filled * contract_size
         result.average_price = average
         return await self._attach_bracket(request, result, filled, average, tick, step)
+
+    def _below_min_order(
+        self, symbol: str, contracts: Decimal, contract_size: Decimal, price: Decimal
+    ) -> bool:
+        """The venue's own minimums (Binance: notional of 100 USDT on BTC, for example).
+
+        Checked before anything is sent, so a too-small trade fails with a clear reason.
+        """
+        limits = (self.client.market(symbol) or {}).get("limits") or {}
+        min_amount = (limits.get("amount") or {}).get("min")
+        min_cost = (limits.get("cost") or {}).get("min")
+        if contracts <= _ZERO:
+            return True
+        if min_amount and contracts < Decimal(str(min_amount)):
+            return True
+        return bool(min_cost) and contracts * contract_size * price < Decimal(str(min_cost))
+
+    async def _prepare_binance(self, symbol: str) -> str | None:
+        """One-way position mode is required; isolated margin is preferred.
+
+        Reduce-only stops and take-profits are refused by Binance in hedge mode, so a
+        hedge-mode account is refused before any order. Isolated margin keeps a bad
+        trade from drawing on the rest of the wallet; when Binance cannot switch (an
+        open position or order on that market, or multi-assets mode) the entry still
+        goes ahead, because its stop bounds the loss either way.
+        """
+        try:
+            mode = await with_retry(lambda: self.client.fetch_position_mode(symbol))
+        except BaseError as exc:
+            return f"position_mode_unknown: {type(exc).__name__}"
+        if mode.get("hedged"):
+            return "binance_hedge_mode"
+        try:
+            await self.client.set_margin_mode("isolated", symbol)
+        except MarginModeAlreadySet:
+            pass
+        except BaseError as exc:
+            message = str(exc).lower()
+            if "no need to change" not in message and "-4046" not in message:
+                logger.warning(
+                    "isolated margin not set on %s (%s); continuing", symbol, type(exc).__name__
+                )
+        return None
 
     async def _submit_entry(
         self,
@@ -646,7 +853,38 @@ class CexExecutor:
         params: dict[str, Any] = {**self.trigger_params()}
         if self.exchange is Exchange.BYBIT:
             params["acknowledged"] = True
-        return await with_retry(lambda: self.client.fetch_order(external_id, symbol, params))
+        order = await with_retry(lambda: self.client.fetch_order(external_id, symbol, params))
+        if self.exchange is Exchange.BINANCE:
+            return await self._binance_triggered_fill(order, symbol)
+        return order
+
+    async def _binance_triggered_fill(self, order: dict, symbol: str) -> dict:
+        """Binance keeps stops and take-profits in its algo service.
+
+        A triggered algo order reports no fill itself: it names the market order it sent
+        (``actualOrderId``), and that order carries the fill. Until the fill is known the
+        leg is reported as still open, so it is never booked without a price.
+        """
+        if order.get("status") != "closed" or order.get("average"):
+            return order
+        info = order.get("info") or {}
+        child_id = str(info.get("actualOrderId") or "").strip()
+        if child_id in ("", "0"):
+            price = _dec(info.get("actualPrice"))
+            if price:
+                return {**order, "average": float(price), "filled": order.get("amount")}
+            return {**order, "status": "open"}
+        try:
+            child = await with_retry(lambda: self.client.fetch_order(child_id, symbol))
+        except OrderNotFound:
+            return {**order, "status": "open"}
+        filled = child.get("filled") or 0
+        if child.get("status") in _TERMINAL and not filled:
+            # Triggered, but the reduce-only order found nothing left to close.
+            return {**order, "status": "canceled", "filled": 0, "average": None}
+        if child.get("status") not in _TERMINAL or not child.get("average"):
+            return {**order, "status": "open"}
+        return {**order, "filled": filled, "average": child.get("average")}
 
     async def replace_stop(
         self,

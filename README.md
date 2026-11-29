@@ -12,6 +12,9 @@ Veri kaynakları → Kural dedektörleri → RAG + LLM analizi → %2 piyasa tey
 
 ## Özellikler
 
+- **Canlı Haberler:** CoinDesk, Cointelegraph, Decrypt, The Block, Bitcoin Magazine, CryptoSlate, BeInCrypto, U.Today, CryptoPotato, Cryptonews, NewsBTC, Bitcoinist, The Defiant, Türkçe kaynaklar (tr.beincrypto.com, coin-turk.com, bitcoinsistemi.com, coinkolik.com, uzmancoin.com), Binance listeleme ve delist duyuruları ve isteğe bağlı CryptoPanic. Haberler her dakika toplanır, aynı haber iki kaynaktan gelirse bir kez kaydedilir ve panele anlık akar. Gemini her haberi Türkçe özetler, 0-100 etki puanı ve yön (yükseliş/düşüş/nötr) verir.
+- **Otomatik Pilot (haberle işlem yapan bot):** Etkisi yüksek bir haber gelince Gemini haberi, coinin son 48 saatlik gerçek fiyatını ve kullanıcının limitlerini okuyup işlem açıp açmamaya karar verir ve gerekçesini Türkçe yazar. Onay ayarı kullanıcınındır: "Tam otomatik", "Her işlemi bana sor" ya da "Yalnızca büyük işlemlerde sor" (marjin veya kaldıraç eşiği). Onay bekleyen işlem süresi dolunca düşer. Her karar panelde ve Telegram'da raporlanır; her gün kısa bir Türkçe rapor yazılır. Bot yalnızca son 2 saatte yayımlanmış ve Gemini tarafından okunmuş haberlerle işlem yapar; kelime kurallarıyla değerlendirilmiş haberlerle işlem açmaz.
+- **Binance Futures bağlantısı:** Adım adım sihirbaz. Önce testnet (gerçek fiyat, sanal para); gerçek hesap sunucuda `LIVE_TRADING_ENABLED=true` olmadıkça kilitlidir. Gerçek hesap anahtarında para çekme ve iç transfer kapalı, vadeli işlem açık olmalıdır; IP kısıtı yoksa uyarı gösterilir. Hedge pozisyon modu reddedilir, tek yönlü (One-way) mod gerekir.
 - **Coin İncele (yeni başlayanlar için):** 15 büyük coin (BTC, ETH, SOL, XRP, BNB, DOGE, ADA, TRX, AVAX, LINK, DOT, LTC, BCH, TON, SUI) için gerçek fiyat, sade Türkçe özet ve önümüzdeki 7 gün için yükseliş / yatay / düşüş senaryoları. Senaryolar iki türlü gösterilir: yalnızca fiyat geçmişine göre ve son haberler de hesaba katılınca. Her senaryonun yanında dürüstlük kutusu durur: aynı yöntem geçen yılın her gününde, yalnızca o güne kadarki veriyle yeniden çalıştırılır ve isabet oranı "hiç analiz yapmadan tahmin" ile karşılaştırılır. Panel her gün bir tahmin kaydeder ve 7 gün sonra tutup tutmadığını kendisi işaretler. Aynı sayfadan demo parayla işlem açılır; mock modda bu coinlerin fiyatı gerçek piyasayı izler. Fiyatlar Binance/OKX'in herkese açık uçlarından **API anahtarı olmadan, yalnızca okunarak** alınır; haberler CoinDesk, Cointelegraph ve Decrypt RSS akışlarından gelir ve `GEMINI_API_KEY` varsa Gemini, yoksa kelime sayımıyla değerlendirilir.
 - **Fiyat alarmı:** "BTC 55.000 $ altına inerse haber ver". Alarm bir kez çalışır ve kendini kapatır; bağlıysa Telegram ya da webhook ile bildirilir, değilse panelde görünür.
 - **Düzenli alım (DCA) hesaplayıcısı:** "Son 24 ayda her ay 1.000 TL ile BTC alsaydım?" sorusunu gerçek geçmiş fiyatlarla yanıtlar. TL tutarlar her alım günündeki USDT/TRY kuruyla çevrilir ve sonuç, aynı TL'yi dolar olarak tutmakla karşılaştırılır.
@@ -29,7 +32,32 @@ Veri kaynakları → Kural dedektörleri → RAG + LLM analizi → %2 piyasa tey
 - **Testnet'te uçtan uca zincir:** `python -m app.run_testnet` ve `npm run dev:testnet` ile, mock demodan ayrı port ve veritabanında, borsanın demo hesabına karşı çalışır.
 - **Bildirimler:** Telegram ve imzalı webhook.
 
-## Hızlı başlangıç (mock ortam)
+## Hızlı başlangıç (gerçek veri, Binance testnet)
+
+```bash
+cd backend
+python -m venv .venv
+.venv/Scripts/pip install -r requirements.txt   # Linux/macOS: .venv/bin/pip
+cp .env.example .env                            # EXECUTION_MODE=testnet, LIVE_TRADING_ENABLED=false
+.venv/Scripts/python -m uvicorn app.main:app --port 8000
+```
+
+`.env` içinde `GEMINI_API_KEY` doldurulmalıdır; yoksa haberler yalnızca kelime kurallarıyla değerlendirilir ve bot işlem açmaz. CryptoPanic için ücretsiz anahtar isteğe bağlıdır.
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+1. <http://localhost:5173> adresinde hesap oluşturun.
+2. <https://testnet.binancefuture.com> adresinde test hesabı açın, API anahtarı oluşturun ve pozisyon modunu **One-way** yapın.
+3. Panelde **Bot Ayarları → Borsa bağlantısı** sihirbazıyla anahtarı ekleyin ve "Bağlantıyı test et" ile bakiyeyi görün.
+4. **Otomatik Pilot** sayfasında onay ayarını seçip botu açın. **Canlı Haberler** sayfasında akışı izleyin.
+
+Gerçek paraya geçmek için önce botu testnette izleyin; sonra `.env` içinde `LIVE_TRADING_ENABLED=true` yapıp sunucuyu yeniden başlatın ve sihirbazda "Gerçek hesap" seçerek ayrı bir anahtar ekleyin. Kaldıraçlı vadeli işlem hızlı kayba yol açabilir; Coin İncele'deki geriye dönük test, fiyat ve habere dayalı yön tahmininin geçen yıl şansa yakın olduğunu gösterdi.
+
+## Mock ortam (yalnızca geliştirme ve testler)
 
 Gereksinimler: Python 3.11+, Node 20+.
 
@@ -121,8 +149,10 @@ Güvenlik açığı bildirmek için [SECURITY.md](SECURITY.md) dosyasına bakın
 
 | Kural | Uygulandığı yer |
 |---|---|
-| İşlem başına en fazla %2 sermaye (marjin), en fazla 3x kaldıraç | `app/trading/risk.py`, API doğrulaması, veritabanı CHECK |
-| Yalnızca LLM yorumuyla emir açılmaz; yönde en az %2 fiyat teyidi şart | `app/intelligence/confirmation.py`, `ExecutionOrchestrator.dispatch` |
+| Varsayılan işlem başına %2 sermaye, 3x kaldıraç, günlük zarar %5, en fazla 3 açık pozisyon; kullanıcı en fazla %5 ve 5x'e kadar gevşetebilir | `app/core/constants.py`, `app/trading/risk.py`, API doğrulaması, veritabanı CHECK |
+| Olay sinyalleri yalnızca LLM yorumuyla emir açmaz; yönde en az %2 fiyat teyidi şart | `app/intelligence/confirmation.py`, `ExecutionOrchestrator.dispatch` |
+| Haber botu fiyat teyidi beklemez (haber dakikalar içinde fiyatlanır); onun yerine kullanıcının onay ayarı, risk motoru, zarar durdur ve kâr al emirleri uygulanır | `app/autotrader/`, `ExecutionOrchestrator.open_manual` |
+| Gerçek para iki kilitle açılır: sunucuda `LIVE_TRADING_ENABLED=true` ve "Gerçek hesap" olarak eklenmiş anahtar | `create_exchange_client`, `POST /exchange-keys` |
 | Stop ve iki kademeli kâr al girişle birlikte; biri başarısızsa pozisyon kapatılır | `app/trading/cex_executor.py` |
 | Derinlik yetersizse IOC limit emir veya iptal | `assess_order_book` |
 | DEX'te havuz rezervinin %3'ünden büyük swap engellenir | `check_dex_swap`, `DexExecutor.swap` |

@@ -8,6 +8,7 @@ from decimal import Decimal
 from typing import Annotated, Literal
 
 import httpx
+from ccxt.base.errors import AuthenticationError, BaseError, PermissionDenied
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy import func, select
@@ -16,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.api.deps import CurrentUser, OperatorUser, SessionDep, limit_login, registration_open
 from app.api.schemas import (
+    AccountPositionOut,
     CandleOut,
     CandlesOut,
     ChannelCreated,
@@ -29,6 +31,7 @@ from app.api.schemas import (
     DexWalletIn,
     DexWalletOut,
     DueDiligenceOut,
+    ExchangeAccountOut,
     ExchangeKeyIn,
     ExchangeKeyOut,
     FindingOut,
@@ -114,7 +117,7 @@ from app.services.notifications import (
     seal_channel_target,
     validate_public_url,
 )
-from app.services.orchestrator import seal_credentials
+from app.services.orchestrator import LIVE_DISABLED_MESSAGE, seal_credentials
 from app.services.price_sync import sync_real_prices
 from app.services.runtime import (
     build_orchestrator,
@@ -125,8 +128,11 @@ from app.services.runtime import (
     get_public_market,
 )
 from app.trading.cex_executor import (
+    LIVE,
     ExchangeCredentials,
+    ExchangeSafetyError,
     KeyRejected,
+    LiveTradingDisabled,
     create_exchange_client,
     validate_api_key,
 )
@@ -214,6 +220,8 @@ async def system_info() -> SystemInfo:
     return SystemInfo(
         execution_mode=settings.execution_mode.value,
         llm_provider=settings.gemini_model if settings.gemini_api_key else "offline-heuristic",
+        live_trading_enabled=settings.live_trading_enabled,
+        live_trading_available=settings.live_trading_enabled,
         real_prices=settings.public_market_data,
     )
 
@@ -335,13 +343,9 @@ async def token_candles(
     token = await _token_by_symbol(session, symbol)
     market = get_market_data()
     public = get_public_market()
-    # In mock mode the demo market follows the real price of these coins, so the chart
-    # shows the real history too. On testnet the chart stays on the venue's own prices.
-    real = (
-        public is not None
-        and isinstance(market, MockMarketData)
-        and has_public_data(token.symbol)
-    )
+    # The chart always shows the real market for the major coins: in mock mode the demo
+    # market follows it, and the testnet's own order book is thin and often slow.
+    real = public is not None and has_public_data(token.symbol)
     try:
         if real:
             candles = await public.candles(token.symbol, timeframe, limit)
@@ -521,6 +525,13 @@ async def list_exchange_keys(session: SessionDep, user: CurrentUser) -> list[Use
     return list(rows.scalars().all())
 
 
+def _live_disabled() -> HTTPException:
+    return HTTPException(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        {"code": "live_disabled", "message": LIVE_DISABLED_MESSAGE},
+    )
+
+
 @router.post(
     "/exchange-keys", response_model=ExchangeKeyOut, status_code=status.HTTP_201_CREATED
 )
@@ -528,15 +539,27 @@ async def add_exchange_key(
     body: ExchangeKeyIn, session: SessionDep, user: CurrentUser
 ) -> UserExchangeKey:
     settings = get_settings()
+    if body.environment == LIVE and not settings.live_trading_enabled:
+        _audit(session, user.id, "exchange_key_rejected", {"code": "live_disabled"})
+        await session.commit()
+        raise _live_disabled()
     credentials = ExchangeCredentials(
         body.api_key.get_secret_value(),
         body.api_secret.get_secret_value(),
         body.passphrase.get_secret_value() if body.passphrase else None,
     )
-    client = create_exchange_client(body.exchange, credentials, settings.execution_mode)
+    try:
+        client = create_exchange_client(
+            body.exchange, credentials, settings.execution_mode, body.environment
+        )
+    except LiveTradingDisabled as exc:
+        raise _live_disabled() from exc
     try:
         permissions = await validate_api_key(
-            client, body.exchange, settings.allow_unverified_permissions_on_sandbox
+            client,
+            body.exchange,
+            settings.allow_unverified_permissions_on_sandbox,
+            body.environment,
         )
     except KeyRejected as exc:
         _audit(session, user.id, "exchange_key_rejected", {"code": exc.code})
@@ -550,6 +573,7 @@ async def add_exchange_key(
     key = UserExchangeKey(
         user_id=user.id,
         exchange=body.exchange,
+        environment=body.environment,
         label=body.label,
         key_fingerprint=fingerprint(credentials.api_key),
         key_preview=mask(credentials.api_key),
@@ -559,13 +583,73 @@ async def add_exchange_key(
         **seal_credentials(get_cipher(), user.id, body.exchange, credentials),
     )
     session.add(key)
-    _audit(session, user.id, "exchange_key_added", {"exchange": body.exchange.value})
+    _audit(
+        session,
+        user.id,
+        "exchange_key_added",
+        {"exchange": body.exchange.value, "environment": body.environment},
+    )
     try:
         await session.commit()
     except IntegrityError as exc:
         await session.rollback()
         raise HTTPException(status.HTTP_409_CONFLICT, "this label is already in use") from exc
     return key
+
+
+# Checked in order: PermissionDenied is a subclass of AuthenticationError in ccxt.
+_ACCOUNT_ERRORS: dict[type[BaseError], tuple[str, str]] = {
+    PermissionDenied: (
+        "futures_permission_missing",
+        "Bu anahtarın vadeli işlem (Futures) izni yok. Borsada API anahtarı ayarlarından "
+        "vadeli işlem iznini açın.",
+    ),
+    AuthenticationError: (
+        "invalid_credentials",
+        "Borsa bu API anahtarını kabul etmedi. Anahtar silinmiş, hatalı kopyalanmış, başka "
+        "bir ortama (testnet / gerçek hesap) ait, vadeli işlem izni kapalı ya da IP "
+        "kısıtlamasına takılmış olabilir.",
+    ),
+}
+
+
+@router.get("/exchange-keys/{key_id}/account", response_model=ExchangeAccountOut)
+async def exchange_account(
+    key_id: str, session: SessionDep, user: CurrentUser
+) -> ExchangeAccountOut:
+    """Balance and open positions straight from the venue, for this key's environment."""
+    key = await session.get(UserExchangeKey, key_id)
+    if key is None or key.user_id != user.id:
+        raise _not_found("key")
+    try:
+        overview = await build_orchestrator(session).account_overview(key)
+    except (RiskViolation, LiveTradingDisabled) as exc:
+        raise _live_disabled() from exc
+    except ExchangeSafetyError as exc:
+        raise HTTPException(
+            status.HTTP_502_BAD_GATEWAY,
+            {"code": "unsafe_client", "message": "Borsa bağlantısı güvenli kurulamadı."},
+        ) from exc
+    except BaseError as exc:
+        code, message = next(
+            (found for kind, found in _ACCOUNT_ERRORS.items() if isinstance(exc, kind)),
+            (
+                "exchange_unavailable",
+                "Borsaya şu an ulaşılamadı ya da borsa isteği reddetti. Biraz sonra tekrar "
+                "deneyin.",
+            ),
+        )
+        raise HTTPException(
+            status.HTTP_502_BAD_GATEWAY, {"code": code, "message": message}
+        ) from exc
+    return ExchangeAccountOut(
+        exchange=key.exchange,
+        environment=key.environment,
+        equity_usdt=overview["equity"],
+        available_usdt=overview["available"],
+        positions=[AccountPositionOut(**p) for p in overview["positions"]],
+        checked_at=utcnow(),
+    )
 
 
 @router.delete("/exchange-keys/{key_id}", status_code=status.HTTP_204_NO_CONTENT)

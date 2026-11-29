@@ -1,11 +1,13 @@
-"""End-to-end check of a sandbox exchange account: ``python -m app.check_exchange okx``.
+"""End-to-end check of a sandbox exchange account: ``python -m app.check_exchange binance``.
 
-Reads ``<EXCHANGE>_DEMO_API_KEY``, ``<EXCHANGE>_DEMO_SECRET_KEY`` and, for OKX,
-``<EXCHANGE>_DEMO_PASSPHRASE`` from backend/.env. The client is always forced into
-sandbox mode; nothing here can reach a live account.
+Reads ``<EXCHANGE>_TESTNET_API_KEY`` / ``<EXCHANGE>_TESTNET_SECRET_KEY`` (or the older
+``<EXCHANGE>_DEMO_*`` names) and, for OKX, ``<EXCHANGE>_DEMO_PASSPHRASE`` from backend/.env
+or the environment. Keys are never printed. The client is always forced into sandbox
+mode (Binance: the USDT-M futures testnet, testnet.binancefuture.com); nothing here can
+reach a live account.
 
-Steps: permission check, balance, a small bracketed position, stop replacement, then
-the kill switch. Whatever happens, the account is flattened at the end.
+Steps: key check, balance, a small bracketed position, stop replacement, then the kill
+switch. Whatever happens, the account is flattened at the end.
 """
 
 import argparse
@@ -14,11 +16,13 @@ import os
 import sys
 from decimal import Decimal
 
+from ccxt.base.errors import BaseError
 from dotenv import dotenv_values
 
 from app.core.config import BACKEND_ROOT, ExecutionMode
 from app.models.enums import Exchange, OrderRole, SignalDirection
 from app.trading.cex_executor import (
+    TESTNET,
     CexExecutor,
     EntryRequest,
     ExchangeCredentials,
@@ -32,12 +36,16 @@ from app.trading.risk import RiskLimits
 
 def _credentials(exchange: Exchange) -> ExchangeCredentials:
     values = {**dotenv_values(BACKEND_ROOT / ".env"), **os.environ}
-    prefix = f"{exchange.value.upper()}_DEMO_"
-    key, secret = values.get(prefix + "API_KEY"), values.get(prefix + "SECRET_KEY")
-    if not key or not secret:
-        raise SystemExit(f"{prefix}API_KEY and {prefix}SECRET_KEY must be set in backend/.env")
-    passphrase = (values.get(prefix + "PASSPHRASE") or "").strip() or None
-    return ExchangeCredentials(key.strip(), secret.strip(), passphrase)
+    name = exchange.value.upper()
+    for prefix in (f"{name}_TESTNET_", f"{name}_DEMO_"):
+        key, secret = values.get(prefix + "API_KEY"), values.get(prefix + "SECRET_KEY")
+        if key and secret:
+            passphrase = (values.get(prefix + "PASSPHRASE") or "").strip() or None
+            return ExchangeCredentials(key.strip(), secret.strip(), passphrase)
+    raise SystemExit(
+        f"{name}_TESTNET_API_KEY and {name}_TESTNET_SECRET_KEY (or {name}_DEMO_*) must be "
+        "set in backend/.env"
+    )
 
 
 def _step(name: str, ok: bool, detail: str = "") -> bool:
@@ -45,13 +53,24 @@ def _step(name: str, ok: bool, detail: str = "") -> bool:
     return ok
 
 
-async def run(exchange: Exchange, symbol: str, allow_unverified: bool) -> int:
-    client = create_exchange_client(exchange, _credentials(exchange), ExecutionMode.TESTNET)
+async def run(exchange: Exchange, symbol: str, allow_unverified: bool, leverage: int) -> int:
+    client = create_exchange_client(
+        exchange, _credentials(exchange), ExecutionMode.TESTNET, TESTNET
+    )
     executor = CexExecutor(client, exchange)
     try:
-        _step("sandbox enforced", client.isSandboxModeEnabled is True)
+        sandbox = client.isSandboxModeEnabled is True
+        if exchange is Exchange.BINANCE:
+            futures_url = str(client.urls["api"].get("fapiPrivate"))
+            sandbox = sandbox and futures_url.startswith("https://testnet.binancefuture.com")
+            _step("sandbox enforced", sandbox, futures_url)
+        else:
+            _step("sandbox enforced", sandbox)
+        if not sandbox:
+            await executor.close()
+            return 1
         try:
-            permissions = await validate_api_key(client, exchange, allow_unverified)
+            permissions = await validate_api_key(client, exchange, allow_unverified, TESTNET)
         except KeyRejected as exc:
             _step("key accepted", False, f"{exc.code}: {exc.message}")
             await executor.close()
@@ -61,10 +80,12 @@ async def run(exchange: Exchange, symbol: str, allow_unverified: bool) -> int:
         raise
     _step("key accepted", True, f"verified={permissions.verified}, {permissions.detail}")
     # From here on positions may exist, so the account is always flattened afterwards.
-    return await _trade_cycle(client, executor, symbol)
+    return await _trade_cycle(client, executor, symbol, leverage)
 
 
-async def _trade_cycle(client, executor: CexExecutor, symbol: str) -> int:  # noqa: ANN001
+async def _trade_cycle(  # noqa: ANN001
+    client, executor: CexExecutor, symbol: str, leverage: int
+) -> int:
     failures = 0
     try:
         equity = await executor.fetch_equity()
@@ -76,7 +97,7 @@ async def _trade_cycle(client, executor: CexExecutor, symbol: str) -> int:  # no
             EntryRequest(
                 symbol=symbol,
                 direction=SignalDirection.LONG,
-                leverage=1,
+                leverage=leverage,
                 limits=RiskLimits(),
                 idempotency_key=f"check-{os.urandom(4).hex()}",
             )
@@ -95,6 +116,13 @@ async def _trade_cycle(client, executor: CexExecutor, symbol: str) -> int:  # no
             )
         if not opened:
             return 1
+        if executor.exchange is Exchange.BINANCE:
+            # Informational: isolated is preferred, cross is tolerated (see the executor).
+            try:
+                mode = (await client.fetch_margin_mode(symbol)).get("marginMode")
+            except BaseError as exc:
+                mode = f"unreadable ({type(exc).__name__})"
+            _step("isolated margin", mode == "isolated", str(mode))
 
         legs = [o for o in result.orders if o.role is not OrderRole.ENTRY]
         statuses = []
@@ -147,8 +175,13 @@ def main() -> int:
     parser.add_argument("exchange", choices=[e.value for e in Exchange])
     parser.add_argument("--symbol", default="BTC/USDT:USDT")
     parser.add_argument("--allow-unverified", action="store_true")
+    # Margin = 2% of equity; the leverage makes the notional large enough for the venue's
+    # minimum order (Binance BTC: 100 USDT, and two take-profits of at least 0.001 BTC).
+    parser.add_argument("--leverage", type=int, default=RiskLimits().max_leverage)
     args = parser.parse_args()
-    return asyncio.run(run(Exchange(args.exchange), args.symbol, args.allow_unverified))
+    return asyncio.run(
+        run(Exchange(args.exchange), args.symbol, args.allow_unverified, args.leverage)
+    )
 
 
 if __name__ == "__main__":

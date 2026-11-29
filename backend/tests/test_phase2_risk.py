@@ -28,9 +28,9 @@ class TestLimits:
     @pytest.mark.parametrize(
         "kwargs",
         [
-            {"max_capital_per_trade": D("0.021")},
+            {"max_capital_per_trade": D("0.051")},
             {"max_capital_per_trade": D("0")},
-            {"max_leverage": 4},
+            {"max_leverage": 6},
             {"max_leverage": 0},
             {"dex_max_pool_share": D("0.031")},
             {"stop_loss_pct": D("0")},

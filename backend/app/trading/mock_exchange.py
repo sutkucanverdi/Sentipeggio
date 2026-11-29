@@ -61,6 +61,11 @@ class MockExchange:
     okx_position_mode: str = "net_mode"
     # Fills only this share of an entry and leaves the order "open", like a slow venue.
     stuck_entry_fill: Decimal | None = None
+    # Binance USDT-M specifics: hedge (dual-side) position mode, key restrictions.
+    hedge_mode: bool = False
+    ip_restrict: bool = True
+    internal_transfer: bool = False
+    futures_enabled: bool | None = None
 
     def __post_init__(self) -> None:
         self.markets_config = self.markets_config or {
@@ -84,6 +89,7 @@ class MockExchange:
         self.orders: dict[str, dict] = {}
         self.positions: dict[str, MockPosition] = {}
         self.leverage: dict[str, int] = {}
+        self.margin_modes: dict[str, str] = {}
         self.created: list[dict] = []
         self._ids = count(1)
         self.closed = False
@@ -120,13 +126,14 @@ class MockExchange:
 
     async def sapi_get_account_apirestrictions(self, params: dict | None = None) -> dict:
         self._check_auth()
+        futures = self.can_trade if self.futures_enabled is None else self.futures_enabled
         return {
             "enableWithdrawals": self.can_withdraw,
-            "enableInternalTransfer": False,
+            "enableInternalTransfer": self.internal_transfer,
             "enableReading": True,
             "enableSpotAndMarginTrading": self.can_trade,
-            "enableFutures": self.can_trade,
-            "ipRestrict": True,
+            "enableFutures": futures,
+            "ipRestrict": self.ip_restrict,
         }
 
     async def private_get_v5_user_query_api(self, params: dict | None = None) -> dict:
@@ -177,6 +184,18 @@ class MockExchange:
     async def set_leverage(self, leverage: int, symbol: str, params: dict | None = None) -> dict:
         self.leverage[symbol] = leverage
         return {"leverage": leverage}
+
+    async def fetch_position_mode(self, symbol: str | None = None, params=None) -> dict:
+        self._check_auth()
+        return {"info": {"dualSidePosition": self.hedge_mode}, "hedged": self.hedge_mode}
+
+    async def set_margin_mode(self, mode: str, symbol: str | None = None, params=None) -> dict:
+        if self.margin_modes.get(symbol) == mode:
+            from ccxt.base.errors import BadRequest
+
+            raise BadRequest('binance {"code":-4046,"msg":"No need to change margin type."}')
+        self.margin_modes[symbol] = mode
+        return {"code": 200, "msg": "success"}
 
     # Orders -------------------------------------------------------------------------
     def _role_of(self, params: dict) -> str:

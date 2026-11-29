@@ -16,7 +16,11 @@ _RELATIVE_SQLITE = "sqlite+aiosqlite:///./"
 
 
 class ExecutionMode(StrEnum):
-    """Where orders may go. This build has no live mode by design."""
+    """MOCK is the in-memory venue used by the test suite; TESTNET means real exchanges.
+
+    Whether a real exchange account trades play money or real money is decided per key
+    (``UserExchangeKey.environment``), and "live" keys work only with LIVE_TRADING_ENABLED.
+    """
 
     MOCK = "mock"
     TESTNET = "testnet"
@@ -36,7 +40,8 @@ class Settings(BaseSettings):
     environment: str = "development"
     log_level: str = "INFO"
 
-    database_url: str = "sqlite+aiosqlite:///./chainpulse.db"
+    # A fresh file for real data; the old demo database (chainpulse.db) is left untouched.
+    database_url: str = "sqlite+aiosqlite:///./chainpulse_live.db"
     redis_url: str = "redis://localhost:6379/0"
 
     # base64 of 32 random bytes. No default on purpose: the app must not start with a
@@ -48,7 +53,8 @@ class Settings(BaseSettings):
     jwt_secret: str = Field(min_length=32)
     jwt_ttl_minutes: int = 60 * 12
 
-    execution_mode: ExecutionMode = ExecutionMode.MOCK
+    # Real venues by default; the test suite switches to mock.
+    execution_mode: ExecutionMode = ExecutionMode.TESTNET
     # Binance testnet and Gate expose no key-permission endpoint, so such keys are refused.
     # This opens an exception for development and is honoured only on a proven sandbox client.
     allow_unverified_permissions_on_sandbox: bool = False
@@ -76,6 +82,15 @@ class Settings(BaseSettings):
     snapshot_graphql_url: str = "https://hub.snapshot.org/graphql"
 
     telegram_bot_token: str = ""
+
+    # Real-money trading is off unless the server owner turns it on here. Keys marked
+    # "live" are refused while this is false; testnet keys always work.
+    live_trading_enabled: bool = False
+    # Free developer key from cryptopanic.com; empty skips that source.
+    cryptopanic_api_key: str = ""
+    news_poll_interval_seconds: int = Field(default=60, ge=15)
+    # How long a trade proposal waits for the user's approval before it expires.
+    approval_ttl_minutes: int = Field(default=15, ge=1, le=240)
 
     # Real prices for BTC, ETH and SOL from public endpoints, read with no API key. They
     # power the coin outlook and, in mock mode, move the demo market to the real price.
@@ -118,7 +133,10 @@ class Settings(BaseSettings):
     @classmethod
     def _refuse_live(cls, value: object) -> object:
         if isinstance(value, str) and value.lower() in {"live", "mainnet", "production"}:
-            raise ValueError("live execution is not available in this build")
+            raise ValueError(
+                "EXECUTION_MODE has no live value: use EXECUTION_MODE=testnet, set "
+                "LIVE_TRADING_ENABLED=true and add a key marked as a real account"
+            )
         return value
 
     @property

@@ -7,6 +7,8 @@ import {
   Circle,
   Compass,
   FileSearch,
+  KeyRound,
+  Newspaper,
   OctagonAlert,
   ShieldCheck,
   TrendingUp,
@@ -45,29 +47,35 @@ import { useAction, useLiveMarks, useResource } from '../lib/hooks'
 
 const START_ACTIONS = [
   {
+    to: '/news',
+    icon: Newspaper,
+    title: 'Canlı haberleri izle',
+    text: 'Gerçek kaynaklardan anlık kripto haberleri; yapay zekâ Türkçe özetler ve etkisini puanlar.',
+  },
+  {
+    to: '/autopilot',
+    icon: Bot,
+    title: 'Otomatik Pilot',
+    text: 'Bot haberlere göre işlem açsın; her işlemi size sorsun ya da kendi karar versin.',
+  },
+  {
     to: '/coins',
     icon: Compass,
     title: 'Bir coini incele',
     text: '15 büyük coin: gerçek fiyat, senaryolar, haberler, alarm ve düzenli alım hesabı.',
   },
   {
-    to: '/coins?coin=BTC',
-    icon: CandlestickChart,
-    title: 'Demo parayla işlem yap',
-    text: 'Sahte parayla, gerçek fiyattan dene. Zarar sınırı otomatik.',
-  },
-  {
-    to: '/bot',
-    icon: Bot,
-    title: 'Botu benim yerime çalıştır',
-    text: 'Kuralları siz koyun, bot sinyalleri izleyip uygulasın.',
+    to: '/bot?tab=keys',
+    icon: KeyRound,
+    title: 'Binance hesabını bağla',
+    text: 'Adım adım: önce sanal parayla test hesabı, hazır olunca gerçek hesap.',
   },
 ] as const
 
-/** Three plain doors for someone who does not know where to begin. */
+/** Plain doors for someone who does not know where to begin. */
 function StartHere() {
   return (
-    <nav aria-label="Ne yapmak istiyorsunuz?" className="grid grid-cols-1 gap-3 md:grid-cols-3">
+    <nav aria-label="Ne yapmak istiyorsunuz?" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
       {START_ACTIONS.map(({ to, icon: Icon, title, text }) => (
         <Link
           key={title}

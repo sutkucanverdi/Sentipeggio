@@ -1,7 +1,7 @@
 """Risk engine: pure functions with no I/O, so every rule is directly testable.
 
-"Capital per trade" means the margin committed to one position: at most 2% of equity.
-Leverage then scales notional from that margin, up to 3x.
+"Capital per trade" means the margin committed to one position. Accounts start at 2% of
+equity and 3x leverage; the user may loosen that up to the hard ceilings (5% and 5x).
 """
 
 import random
@@ -12,7 +12,11 @@ from decimal import ROUND_CEILING, ROUND_DOWN, ROUND_FLOOR, Decimal
 from enum import StrEnum
 
 from app.core.constants import (
+    DEFAULT_DAILY_LOSS_LIMIT_PCT,
     DEFAULT_EXCHANGE_FEE_RATE,
+    DEFAULT_MAX_CAPITAL_PER_TRADE,
+    DEFAULT_MAX_LEVERAGE,
+    DEFAULT_MAX_OPEN_POSITIONS,
     DEFAULT_STOP_LOSS_PCT,
     DEFAULT_TP1_FRACTION,
     DEFAULT_TP1_PCT,
@@ -39,23 +43,29 @@ class RiskViolation(Exception):
 
 @dataclass(frozen=True, slots=True)
 class RiskLimits:
-    max_capital_per_trade: Decimal = HARD_MAX_CAPITAL_PER_TRADE
-    max_leverage: int = HARD_MAX_LEVERAGE
+    # Defaults are what a new account starts with; __post_init__ enforces the ceilings.
+    max_capital_per_trade: Decimal = DEFAULT_MAX_CAPITAL_PER_TRADE
+    max_leverage: int = DEFAULT_MAX_LEVERAGE
     stop_loss_pct: Decimal = DEFAULT_STOP_LOSS_PCT
     tp1_pct: Decimal = DEFAULT_TP1_PCT
     tp2_pct: Decimal = DEFAULT_TP2_PCT
     tp1_fraction: Decimal = DEFAULT_TP1_FRACTION
     trailing_stop_pct: Decimal | None = Decimal("0.02")
     max_slippage_bps: int = 50
-    daily_loss_limit_pct: Decimal = Decimal("0.05")
-    max_open_positions: int = 5
+    daily_loss_limit_pct: Decimal = DEFAULT_DAILY_LOSS_LIMIT_PCT
+    max_open_positions: int = DEFAULT_MAX_OPEN_POSITIONS
     dex_max_pool_share: Decimal = HARD_MAX_DEX_POOL_SHARE
 
     def __post_init__(self) -> None:
         if not ZERO < self.max_capital_per_trade <= HARD_MAX_CAPITAL_PER_TRADE:
-            raise RiskViolation("capital_limit", "capital per trade must be within (0, 2%]")
+            raise RiskViolation(
+                "capital_limit",
+                f"capital per trade must be within (0, {HARD_MAX_CAPITAL_PER_TRADE:.0%}]",
+            )
         if not 1 <= self.max_leverage <= HARD_MAX_LEVERAGE:
-            raise RiskViolation("leverage_limit", "leverage must be between 1x and 3x")
+            raise RiskViolation(
+                "leverage_limit", f"leverage must be between 1x and {HARD_MAX_LEVERAGE}x"
+            )
         if not ZERO < self.dex_max_pool_share <= HARD_MAX_DEX_POOL_SHARE:
             raise RiskViolation("pool_share_limit", "DEX pool share must be within (0, 3%]")
         if self.stop_loss_pct <= ZERO:

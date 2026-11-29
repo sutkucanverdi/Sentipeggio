@@ -50,10 +50,10 @@ export function firstSteps(state: { visited: boolean; alerts: number; positions:
       done: state.alerts > 0,
     },
     {
-      title: 'Demo parayla ilk işleminizi açın',
-      text: 'Para sahte, fiyat gerçek. Zarar sınırı otomatik kurulur.',
+      title: 'İlk işleminizi test hesabında açın',
+      text: 'Binance test hesabında fiyat gerçek, para sanal. Zarar sınırı otomatik kurulur.',
       to: '/coins',
-      action: 'Demo işlem',
+      action: 'İşlem aç',
       done: state.positions > 0,
     },
   ]

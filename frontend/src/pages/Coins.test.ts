@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import type { CoinOutlook, Position } from '../lib/api'
-import { changeWords, newsShiftWords, plainStory, replayVerdict, tradesFor } from './Coins'
+import { changeWords, newsShiftWords, plainStory, replayVerdict, tradeTitle, tradesFor } from './Coins'
+
+describe('tradeTitle', () => {
+  it('says whose money the trade uses', () => {
+    expect(tradeTitle('BTC', 'mock', null)).toBe('Demo parayla BTC dene')
+    expect(tradeTitle('BTC', 'testnet', 'testnet')).toBe('BTC işlemini test hesabında dene')
+    expect(tradeTitle('BTC', 'testnet', 'live')).toBe('BTC işlemi aç · gerçek para')
+    expect(tradeTitle('BTC', 'testnet', 'none')).toBe('BTC işlemi aç')
+  })
+})
 
 const replay = (hit: number | null, baseline: number | null): CoinOutlook['replay'] => ({
   days: 365,

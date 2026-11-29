@@ -52,6 +52,9 @@ class UserOut(ORMModel):
 class SystemInfo(BaseModel):
     execution_mode: str
     llm_provider: str
+    # Real-money keys ("live") work only while the server sets LIVE_TRADING_ENABLED=true.
+    live_trading_enabled: bool = False
+    # Kept for older clients; always equal to live_trading_enabled.
     live_trading_available: bool = False
     # BTC, ETH and SOL prices come from the real market (keyless, read-only).
     real_prices: bool = False
@@ -167,16 +170,36 @@ class ExchangeKeyIn(BaseModel):
     api_key: SecretStr = Field(min_length=4, max_length=256)
     api_secret: SecretStr = Field(min_length=4, max_length=256)
     passphrase: SecretStr | None = Field(default=None, max_length=256)
+    # "testnet": the venue's test environment, play money. "live": real money.
+    environment: Literal["testnet", "live"] = "testnet"
 
 
 class ExchangeKeyOut(ORMModel):
     id: str
     exchange: Exchange
+    environment: Literal["testnet", "live"]
     label: str
     key_preview: str
     permissions: dict
     validated_at: datetime | None
     is_active: bool
+
+
+class AccountPositionOut(BaseModel):
+    symbol: str
+    side: str | None
+    contracts: Decimal
+    entry_price: Decimal | None
+    unrealized_pnl: Decimal | None
+
+
+class ExchangeAccountOut(BaseModel):
+    exchange: Exchange
+    environment: Literal["testnet", "live"]
+    equity_usdt: Decimal
+    available_usdt: Decimal
+    positions: list[AccountPositionOut]
+    checked_at: datetime
 
 
 class DexWalletIn(BaseModel):

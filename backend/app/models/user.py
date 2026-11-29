@@ -5,6 +5,10 @@ from sqlalchemy import Boolean, CheckConstraint, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.constants import (
+    DEFAULT_DAILY_LOSS_LIMIT_PCT,
+    DEFAULT_MAX_CAPITAL_PER_TRADE,
+    DEFAULT_MAX_LEVERAGE,
+    DEFAULT_MAX_OPEN_POSITIONS,
     DEFAULT_STOP_LOSS_PCT,
     DEFAULT_TP1_FRACTION,
     DEFAULT_TP1_PCT,
@@ -44,6 +48,9 @@ class RiskProfile(TimestampMixin, Base):
             f"CAST(dex_max_pool_share AS REAL) <= {HARD_MAX_DEX_POOL_SHARE}",
             name="pool_share_ceiling",
         ),
+        CheckConstraint(
+            "approval_mode IN ('auto', 'always', 'threshold')", name="approval_mode_values"
+        ),
     )
 
     user_id: Mapped[str] = mapped_column(
@@ -54,9 +61,9 @@ class RiskProfile(TimestampMixin, Base):
     kill_switch_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
 
     max_capital_per_trade: Mapped[Decimal] = mapped_column(
-        Money(), default=HARD_MAX_CAPITAL_PER_TRADE
+        Money(), default=DEFAULT_MAX_CAPITAL_PER_TRADE
     )
-    max_leverage: Mapped[int] = mapped_column(Integer, default=HARD_MAX_LEVERAGE)
+    max_leverage: Mapped[int] = mapped_column(Integer, default=DEFAULT_MAX_LEVERAGE)
     stop_loss_pct: Mapped[Decimal] = mapped_column(Money(), default=DEFAULT_STOP_LOSS_PCT)
     tp1_pct: Mapped[Decimal] = mapped_column(Money(), default=DEFAULT_TP1_PCT)
     tp2_pct: Mapped[Decimal] = mapped_column(Money(), default=DEFAULT_TP2_PCT)
@@ -65,10 +72,22 @@ class RiskProfile(TimestampMixin, Base):
         Money(), nullable=True, default=Decimal("0.02")
     )
     max_slippage_bps: Mapped[int] = mapped_column(Integer, default=50)
-    daily_loss_limit_pct: Mapped[Decimal] = mapped_column(Money(), default=Decimal("0.05"))
-    max_open_positions: Mapped[int] = mapped_column(Integer, default=5)
+    daily_loss_limit_pct: Mapped[Decimal] = mapped_column(
+        Money(), default=DEFAULT_DAILY_LOSS_LIMIT_PCT
+    )
+    max_open_positions: Mapped[int] = mapped_column(Integer, default=DEFAULT_MAX_OPEN_POSITIONS)
     min_signal_score: Mapped[int] = mapped_column(Integer, default=60)
     dex_max_pool_share: Mapped[Decimal] = mapped_column(Money(), default=HARD_MAX_DEX_POOL_SHARE)
+
+    # News-driven bot. Off until the user turns it on.
+    news_trading_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Only articles the analyst scores at least this high (0-100) can lead to a trade.
+    min_news_impact: Mapped[int] = mapped_column(Integer, default=70)
+    # "auto": trade without asking. "always": every trade waits for approval.
+    # "threshold": ask only when margin or leverage goes above the limits below.
+    approval_mode: Mapped[str] = mapped_column(String(16), default="threshold")
+    approval_above_margin_usd: Mapped[Decimal] = mapped_column(Money(), default=Decimal(100))
+    approval_above_leverage: Mapped[int] = mapped_column(Integer, default=3)
 
     user: Mapped[User] = relationship(back_populates="risk_profile")
 

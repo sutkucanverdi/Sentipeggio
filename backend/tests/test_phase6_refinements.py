@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock
 
 import httpx
 import pytest
+from ccxt.base.errors import AuthenticationError
 from sqlalchemy import select
 
 from app.core.config import ExecutionMode, Settings, get_settings
@@ -49,22 +50,26 @@ BASE_SETTINGS = {"master_encryption_key": "x", "jwt_secret": "y" * 40}
 
 
 class TestSandboxPermissionException:
-    async def test_binance_testnet_has_no_permission_endpoint(self):
+    async def test_binance_testnet_key_is_refused_when_its_balance_fails(self):
+        # The futures testnet has no permission endpoint; a key that cannot even read
+        # its futures balance is refused (no network: the balance call is faked).
         venue = create_exchange_client(Exchange.BINANCE, FAKE, ExecutionMode.TESTNET)
+        venue.fetch_balance = AsyncMock(side_effect=AuthenticationError("-2015"))
+        venue.sapi_get_account_apirestrictions = AsyncMock()
         try:
             with pytest.raises(KeyRejected) as err:
                 await validate_api_key(venue, Exchange.BINANCE)
-            assert err.value.code == "permissions_unverifiable"
+            assert err.value.code == "invalid_credentials"
+            venue.sapi_get_account_apirestrictions.assert_not_awaited()
         finally:
             await venue.close()
 
-    async def test_flag_accepts_a_working_binance_testnet_key(self):
+    async def test_a_working_binance_testnet_key_is_accepted_without_the_flag(self):
         venue = create_exchange_client(Exchange.BINANCE, FAKE, ExecutionMode.TESTNET)
         venue.fetch_balance = AsyncMock(return_value={"USDT": {"total": 1000}})
+        venue.fetch_position_mode = AsyncMock(return_value={"hedged": False})
         try:
-            permissions = await validate_api_key(
-                venue, Exchange.BINANCE, allow_unverified_sandbox=True
-            )
+            permissions = await validate_api_key(venue, Exchange.BINANCE)
         finally:
             await venue.close()
         assert permissions.verified is False

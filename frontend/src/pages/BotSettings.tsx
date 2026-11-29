@@ -7,12 +7,12 @@ import {
   OctagonAlert,
   Plus,
   Save,
-  ShieldCheck,
   SlidersHorizontal,
   Trash2,
   Wallet,
 } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
+import { ExchangeConnection } from '../components/ExchangeConnection'
 import { useEffect, useState, type FormEvent } from 'react'
 import {
   Area,
@@ -39,7 +39,6 @@ import {
 } from '../components/ui'
 import {
   api,
-  type ExchangeId,
   type RiskProfile,
   type RiskProfileInput,
   type Simulation,
@@ -136,7 +135,7 @@ type RiskForm = {
   pool: string
 }
 
-/** Ready-made profiles, all inside the platform caps (2% capital, 3x, 3% of a pool). */
+/** Ready-made profiles, all inside the platform caps (5% capital, 5x, 3% of a pool). */
 const PRESETS: { key: string; label: string; text: string; values: RiskForm }[] = [
   {
     key: 'careful',
@@ -159,7 +158,7 @@ const PRESETS: { key: string; label: string; text: string; values: RiskForm }[] 
   {
     key: 'bold',
     label: 'Agresif',
-    text: 'Platform tavanında: 3x kaldıraç, daha çok sinyal, daha geniş stop.',
+    text: '3x kaldıraç, daha çok sinyal, daha geniş stop.',
     values: {
       max_capital: '2', leverage: '3', stop: '4', tp1: '6', tp2: '12', tp1_fraction: '40',
       trailing: '2.5', slippage: '1', daily: '6', positions: '6', score: '50', pool: '3',
@@ -305,8 +304,8 @@ function RiskForm({
             Gelişmiş ayarlar (tüm değerleri tek tek düzenle)
           </summary>
         <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-3">
-          <Field label="İşlem başına sermaye (%)" hint="Üst sınır %2" max={2} {...number} {...bind('max_capital')} />
-          <Field label="Maks. kaldıraç (x)" hint="Üst sınır 3x" type="number" required min={1} max={3} step={1} {...bind('leverage')} />
+          <Field label="İşlem başına sermaye (%)" hint="Üst sınır %5, önerilen %2" max={5} {...number} {...bind('max_capital')} />
+          <Field label="Maks. kaldıraç (x)" hint="Üst sınır 5x, önerilen 3x" type="number" required min={1} max={5} step={1} {...bind('leverage')} />
           <Field label="Stop-loss (%)" {...number} {...bind('stop')} />
           <Field label="Kâr al 1 (%)" {...number} {...bind('tp1')} />
           <Field label="Kâr al 2 (%)" {...number} {...bind('tp2')} />
@@ -333,105 +332,6 @@ function RiskForm({
         </div>
         {error && (
           <div className="mt-2">
-            <ErrorNote message={error} />
-          </div>
-        )}
-      </form>
-    </Panel>
-  )
-}
-
-function ExchangeKeys() {
-  const keys = useResource(api.exchangeKeys)
-  const [exchange, setExchange] = useState<ExchangeId>('bybit')
-  const [label, setLabel] = useState('')
-  const [apiKey, setApiKey] = useState('')
-  const [secret, setSecret] = useState('')
-  const [passphrase, setPassphrase] = useState('')
-  const { busy, error, run } = useAction()
-
-  const submit = async (event: FormEvent) => {
-    event.preventDefault()
-    const created = await run(() =>
-      api.addExchangeKey({
-        exchange,
-        label: label || 'default',
-        api_key: apiKey,
-        api_secret: secret,
-        ...(passphrase ? { passphrase } : {}),
-      }),
-    )
-    if (created) {
-      setApiKey('')
-      setSecret('')
-      setPassphrase('')
-      setLabel('')
-      await keys.reload()
-    }
-  }
-
-  return (
-    <Panel title="CEX API anahtarları">
-      <p className="mb-3 flex items-start gap-1.5 text-xs text-ink-2">
-        <ShieldCheck size={14} className="mt-0.5 shrink-0 text-up" aria-hidden />
-        Anahtarlar AES-256 ile şifrelenir. Para çekme yetkisi açık anahtarlar reddedilir.
-      </p>
-      {keys.data?.length ? (
-        <ul className="mb-3 divide-y divide-line rounded-md border border-line">
-          {keys.data.map((key) => (
-            <li key={key.id} className="flex items-center gap-3 px-3 py-2">
-              <span className="text-[13px] font-semibold capitalize">{key.exchange}</span>
-              <span className="num min-w-0 flex-1 truncate text-xs text-ink-2">
-                {key.label} · {key.key_preview}
-              </span>
-              <span className={`text-xs ${key.permissions.verified ? 'text-up' : 'text-warn'}`}>
-                {key.permissions.verified ? 'Doğrulandı' : 'Doğrulanmadı'}
-              </span>
-              <button
-                type="button"
-                aria-label={`${key.label} anahtarını sil`}
-                className="text-ink-3 hover:text-down"
-                onClick={async () => {
-                  await run(() => api.deleteExchangeKey(key.id))
-                  await keys.reload()
-                }}
-              >
-                <Trash2 size={14} aria-hidden />
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        !keys.loading && <Empty>Henüz anahtar eklenmedi.</Empty>
-      )}
-      <form onSubmit={submit} className="grid grid-cols-2 gap-3" autoComplete="off">
-        <label className="block">
-          <span className="mb-1 block text-xs text-ink-2">Borsa</span>
-          <select
-            className={inputClass}
-            value={exchange}
-            onChange={(e) => setExchange(e.target.value as ExchangeId)}
-          >
-            <option value="binance">Binance</option>
-            <option value="bybit">Bybit</option>
-            <option value="okx">OKX</option>
-            <option value="gate">Gate.io</option>
-          </select>
-        </label>
-        <Field label="Etiket" value={label} placeholder="default" onChange={(e) => setLabel(e.target.value)} />
-        <Field label="API Key" required minLength={4} value={apiKey} autoComplete="off" onChange={(e) => setApiKey(e.target.value)} />
-        <Field label="API Secret" type="password" required minLength={4} value={secret} autoComplete="new-password" onChange={(e) => setSecret(e.target.value)} />
-        {exchange === 'okx' && (
-          <Field label="Passphrase" type="password" value={passphrase} autoComplete="new-password" onChange={(e) => setPassphrase(e.target.value)} />
-        )}
-        <div className="col-span-2">
-          <Button tone="primary" type="submit" busy={busy}>
-            <Plus size={14} aria-hidden />
-            Doğrula ve ekle
-          </Button>
-        </div>
-        {error && (
-          <div className="col-span-2">
             <ErrorNote message={error} />
           </div>
         )}
@@ -703,7 +603,7 @@ function RiskSimulator() {
       <form onSubmit={simulate} className="grid grid-cols-3 items-end gap-3">
         <Field label="TP1'e ulaşma (%)" type="number" min={0} max={100} required value={winRate} onChange={(e) => setWinRate(e.target.value)} />
         <Field label="TP2'ye devam (%)" type="number" min={0} max={100} required value={runner} onChange={(e) => setRunner(e.target.value)} />
-        <Field label="Kaldıraç (x)" type="number" min={1} max={3} required value={leverage} onChange={(e) => setLeverage(e.target.value)} />
+        <Field label="Kaldıraç (x)" type="number" min={1} max={5} required value={leverage} onChange={(e) => setLeverage(e.target.value)} />
         <div className="col-span-3">
           <Button tone="primary" type="submit" busy={busy}>
             200 işlem, 2.000 senaryo çalıştır
@@ -765,7 +665,7 @@ export function BotSettingsPage({ onRiskChange }: { onRiskChange: (profile: Risk
     <>
       <PageHeader
         title="Bot Ayarları"
-        description="Botun ne kadar risk alacağını seçin, borsa hesabınızı bağlayın ve bildirimleri ayarlayın. Hiçbir ayar platform tavanlarını aşamaz: işlem başına en fazla %2 sermaye, 3x kaldıraç, DEX havuzunun %3'ü."
+        description="Botun ne kadar risk alacağını seçin, borsa hesabınızı bağlayın ve bildirimleri ayarlayın. Hiçbir ayar platform tavanlarını aşamaz: işlem başına en fazla %5 sermaye, 5x kaldıraç, DEX havuzunun %3'ü."
       />
       <ErrorNote message={risk.error} />
       {risk.loading && !risk.data && <Loading />}
@@ -782,7 +682,7 @@ export function BotSettingsPage({ onRiskChange }: { onRiskChange: (profile: Risk
               {tab === 'risk' && (
                 <RiskForm key={String(risk.data.kill_switch_active)} profile={risk.data} onSaved={update} />
               )}
-              {tab === 'keys' && <ExchangeKeys />}
+              {tab === 'keys' && <ExchangeConnection />}
               {tab === 'wallet' && <DexWallets />}
               {tab === 'alerts' && <Alerts />}
               {tab === 'simulator' && <RiskSimulator />}

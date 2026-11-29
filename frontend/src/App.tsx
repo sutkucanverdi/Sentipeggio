@@ -6,14 +6,26 @@ import {
   House,
   LineChart,
   LogOut,
+  Newspaper,
   Radar,
+  Settings,
   ShieldAlert,
   type LucideIcon,
 } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { Navigate, NavLink, Route, Routes } from 'react-router-dom'
-import { api, getToken, SESSION_EXPIRED, setToken, type RiskProfile, type SystemInfo } from './lib/api'
-import { Loading } from './components/ui'
+import {
+  api,
+  getToken,
+  SESSION_EXPIRED,
+  setToken,
+  type AccountEnvironment,
+  type RiskProfile,
+  type SystemInfo,
+} from './lib/api'
+import { environmentOf } from './lib/bot'
+import { KEYS_CHANGED, SessionContext } from './lib/session'
+import { EnvironmentBadge, Loading } from './components/ui'
 import { FeedPage } from './pages/Feed'
 import { HomePage } from './pages/Home'
 import { LoginPage } from './pages/Login'
@@ -34,33 +46,42 @@ const CoinsPage = lazy(() =>
 const HistoryPage = lazy(() =>
   import('./pages/History').then((module) => ({ default: module.HistoryPage })),
 )
+const NewsPage = lazy(() => import('./pages/News').then((module) => ({ default: module.NewsPage })))
+const AutopilotPage = lazy(() =>
+  import('./pages/Autopilot').then((module) => ({ default: module.AutopilotPage })),
+)
 
 const NAV: { to: string; label: string; icon: LucideIcon }[] = [
   { to: '/', label: 'Özet', icon: House },
+  { to: '/news', label: 'Canlı Haberler', icon: Newspaper },
+  { to: '/autopilot', label: 'Otomatik Pilot', icon: Bot },
   { to: '/coins', label: 'Coin İncele', icon: Compass },
   { to: '/signals', label: 'Sinyaller', icon: Activity },
   { to: '/trade', label: 'İşlem', icon: CandlestickChart },
   { to: '/token', label: 'Token Röntgeni', icon: Radar },
-  { to: '/bot', label: 'Bot Ayarları', icon: Bot },
+  { to: '/bot', label: 'Bot Ayarları', icon: Settings },
   { to: '/history', label: 'İşlemler ve Kâr/Zarar', icon: LineChart },
 ]
-
-function ModeBadge({ system }: { system: SystemInfo | null }) {
-  if (!system) return null
-  const label = system.execution_mode === 'mock' ? 'DEMO · SAHTE PARA' : 'TESTNET · SANAL PARA'
-  return (
-    <span className="num inline-flex items-center gap-1.5 rounded border border-warn/40 bg-warn/10 px-2 py-0.5 text-[11px] font-semibold text-warn">
-      <span className="live-dot size-1.5 rounded-full bg-warn" aria-hidden />
-      {label}
-    </span>
-  )
-}
 
 export default function App() {
   const [authenticated, setAuthenticated] = useState(() => Boolean(getToken()))
   const [system, setSystem] = useState<SystemInfo | null>(null)
   const [email, setEmail] = useState('')
   const [risk, setRisk] = useState<RiskProfile | null>(null)
+  const [environment, setEnvironment] = useState<AccountEnvironment | null>(null)
+
+  // The bot settings carry the server's view of the active key; the key list is the fallback.
+  const refreshEnvironment = useCallback(() => {
+    api
+      .botSettings()
+      .then((settings) => setEnvironment(settings.environment))
+      .catch(() =>
+        api
+          .exchangeKeys()
+          .then((keys) => setEnvironment(environmentOf(keys)))
+          .catch(() => undefined),
+      )
+  }, [])
 
   const refreshRisk = useCallback(() => {
     api.risk().then(setRisk).catch(() => undefined)
@@ -86,7 +107,10 @@ export default function App() {
     if (!authenticated) return
     api.me().then((user) => setEmail(user.email)).catch(() => undefined)
     refreshRisk()
-  }, [authenticated, refreshRisk])
+    refreshEnvironment()
+    window.addEventListener(KEYS_CHANGED, refreshEnvironment)
+    return () => window.removeEventListener(KEYS_CHANGED, refreshEnvironment)
+  }, [authenticated, refreshRisk, refreshEnvironment])
 
   if (!authenticated) {
     return <LoginPage system={system} onAuthenticated={() => setAuthenticated(true)} />
@@ -95,9 +119,13 @@ export default function App() {
   const signOut = () => {
     setToken(null)
     setAuthenticated(false)
+    setEnvironment(null)
   }
 
+  const badge = <EnvironmentBadge mode={system?.execution_mode} environment={environment} />
+
   return (
+    <SessionContext.Provider value={{ system, environment }}>
     <div className="flex min-h-full flex-col md:flex-row">
       <aside className="border-b border-line bg-panel md:sticky md:top-0 md:flex md:h-screen md:w-56 md:shrink-0 md:flex-col md:border-b-0 md:border-r">
         <div className="flex items-center justify-between gap-2 px-4 py-4">
@@ -105,9 +133,7 @@ export default function App() {
             Chain<span className="text-up">Pulse</span>
             <span className="ml-1 text-ink-3">AI</span>
           </span>
-          <span className="md:hidden">
-            <ModeBadge system={system} />
-          </span>
+          <span className="md:hidden">{badge}</span>
         </div>
         <nav aria-label="Ana menü" className="flex gap-1 overflow-x-auto px-2 pb-2 [scrollbar-width:none] md:flex-1 md:flex-col md:overflow-visible [&::-webkit-scrollbar]:hidden">
           {NAV.map(({ to, label, icon: Icon }) => (
@@ -144,7 +170,7 @@ export default function App() {
       <div className="min-w-0 flex-1">
         <div className="hidden items-center justify-end gap-3 px-6 pt-4 md:flex">
           <span className="text-xs text-ink-3">AI: {system?.llm_provider ?? '—'}</span>
-          <ModeBadge system={system} />
+          {badge}
         </div>
         {risk?.kill_switch_active && (
           <div
@@ -159,6 +185,8 @@ export default function App() {
           <Suspense fallback={<Loading />}>
             <Routes>
               <Route path="/" element={<HomePage system={system} risk={risk} onRiskChange={setRisk} />} />
+              <Route path="/news" element={<NewsPage />} />
+              <Route path="/autopilot" element={<AutopilotPage risk={risk} onEnvironment={setEnvironment} />} />
               <Route path="/coins" element={<CoinsPage system={system} risk={risk} />} />
               <Route path="/signals" element={<FeedPage system={system} />} />
               <Route path="/trade" element={<TradePage system={system} risk={risk} />} />
@@ -171,5 +199,6 @@ export default function App() {
         </main>
       </div>
     </div>
+    </SessionContext.Provider>
   )
 }
