@@ -384,6 +384,46 @@ export interface BotReport {
   created_at: string
 }
 
+export type TrackHorizon = '1h' | '4h' | '24h'
+
+export interface TrackStats {
+  count: number
+  hits: number
+  hit_rate: number | null
+  hit_low: number | null
+  hit_high: number | null
+  avg_return: number | null
+  always_long_return: number | null
+}
+
+export interface TrackGroup {
+  key: 'threshold' | 'all' | 'traded' | 'skipped'
+  label: string
+  horizons: Record<TrackHorizon, TrackStats>
+}
+
+export interface TrackRecent {
+  symbol: string
+  direction: 'long' | 'short'
+  impact: number
+  title: string
+  source: string
+  entry_at: string
+  entry_price: string | null
+  moves: Record<TrackHorizon, number | null>
+}
+
+export interface TrackRecord {
+  min_impact: number
+  fee_round_trip: number
+  verdict: string
+  verdict_level: 'waiting' | 'no_edge' | 'edge'
+  groups: TrackGroup[]
+  recent: TrackRecent[]
+  recorded: number
+  pending: number
+}
+
 export interface CoinCard {
   symbol: string
   name: string
@@ -532,12 +572,16 @@ function detailMessage(detail: unknown): { message: string; code?: string } {
   return { message: 'İstek başarısız' }
 }
 
-export const RATE_LIMITED_MESSAGE =
-  'Sayfa çok sık yenilendi. Bir dakika bekleyip yeniden deneyin.'
+export const RATE_LIMITED_MESSAGE = 'Çok sık istek gönderildi. Bir dakika bekleyip yeniden deneyin.'
 
-/** The error for a failed response: the server's detail, or a plain note for 429. */
+// The server's generic limit messages are English; specific ones are already Turkish.
+const GENERIC_LIMIT_DETAILS = new Set(['rate limit exceeded', 'too many attempts, slow down'])
+
+/** The error for a failed response: the server's detail, or a plain note for a generic 429. */
 export function responseError(status: number, detail: unknown): ApiError {
-  if (status === 429) return new ApiError(429, RATE_LIMITED_MESSAGE, 'rate_limited')
+  if (status === 429 && (typeof detail !== 'string' || GENERIC_LIMIT_DETAILS.has(detail))) {
+    return new ApiError(429, RATE_LIMITED_MESSAGE, 'rate_limited')
+  }
   const { message, code } = detailMessage(detail)
   return new ApiError(status, message, code)
 }
@@ -650,6 +694,7 @@ export const api = {
     post<BotDecision>(`/bot/decisions/${encodeURIComponent(id)}/reject`),
   reports: (limit = 10) => request<BotReport[]>(`/bot/reports?limit=${limit}`),
   createReport: () => post<BotReport>('/bot/reports'),
+  trackRecord: () => request<TrackRecord>('/bot/track-record'),
 
   wallets: () => request<DexWallet[]>('/dex-wallets'),
   addWallet: (body: {
