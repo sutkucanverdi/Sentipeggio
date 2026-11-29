@@ -118,7 +118,10 @@ class Settings(BaseSettings):
     operator_emails: str = ""
 
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
-    rate_limit_per_minute: int = 240
+    # Per IP, across all /api routes. One panel page load sends about 30 requests (twice
+    # that in the dev server), and every browser tab on one machine shares the IP, so the
+    # limit has to leave room for quick refreshes. Logins have their own, stricter limit.
+    rate_limit_per_minute: int = 1200
 
     @field_validator("database_url")
     @classmethod

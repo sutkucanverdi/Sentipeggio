@@ -16,6 +16,7 @@ import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { Navigate, NavLink, Route, Routes } from 'react-router-dom'
 import {
   api,
+  ApiError,
   getToken,
   SESSION_EXPIRED,
   setToken,
@@ -90,8 +91,10 @@ export default function App() {
   useEffect(() => {
     let retry: number | undefined
     const loadSystem = () => {
-      api.system().then(setSystem).catch(() => {
-        retry = window.setTimeout(loadSystem, 3000)
+      api.system().then(setSystem).catch((error: unknown) => {
+        // A rate-limited server is not helped by a retry every 3 seconds.
+        const wait = error instanceof ApiError && error.status === 429 ? 30_000 : 3000
+        retry = window.setTimeout(loadSystem, wait)
       })
     }
     loadSystem()

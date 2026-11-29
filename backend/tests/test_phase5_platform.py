@@ -230,6 +230,19 @@ class TestAuth:
         ]
         assert codes[-1] == 429
 
+    async def test_quick_page_refreshes_are_not_limited(self, client):
+        # About ten refreshes of a busy page in a minute, from one machine.
+        codes = {(await client.get("/api/v1/system")).status_code for _ in range(400)}
+        assert codes == {200}
+
+    async def test_api_limit_answers_429(self, client):
+        app.state.rate_limiter.limit = 3
+        try:
+            codes = [(await client.get("/api/v1/system")).status_code for _ in range(4)]
+        finally:
+            app.state.rate_limiter.limit = get_settings().rate_limit_per_minute
+        assert codes == [200, 200, 200, 429]
+
     def test_sliding_window(self):
         limiter = SlidingWindowLimiter(2, 10)
         assert limiter.allow("a", 0) and limiter.allow("a", 1)

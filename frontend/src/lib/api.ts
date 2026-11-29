@@ -532,6 +532,16 @@ function detailMessage(detail: unknown): { message: string; code?: string } {
   return { message: 'İstek başarısız' }
 }
 
+export const RATE_LIMITED_MESSAGE =
+  'Sayfa çok sık yenilendi. Bir dakika bekleyip yeniden deneyin.'
+
+/** The error for a failed response: the server's detail, or a plain note for 429. */
+export function responseError(status: number, detail: unknown): ApiError {
+  if (status === 429) return new ApiError(429, RATE_LIMITED_MESSAGE, 'rate_limited')
+  const { message, code } = detailMessage(detail)
+  return new ApiError(status, message, code)
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers)
   const token = getToken()
@@ -551,8 +561,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
   if (!response.ok) {
     const body = (await response.json().catch(() => ({}))) as { detail?: unknown }
-    const { message, code } = detailMessage(body.detail)
-    throw new ApiError(response.status, message, code)
+    throw responseError(response.status, body.detail)
   }
   return (response.status === 204 ? undefined : await response.json()) as T
 }
