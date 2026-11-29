@@ -15,6 +15,7 @@ import { RefreshCw } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { api, type CandleSet, type Order, type Position, type Timeframe } from '../lib/api'
 import { price } from '../lib/format'
+import { mergeLive, type Bar, type LiveTick } from '../lib/livePrices'
 import { ErrorNote, Loading } from './ui'
 
 const TIMEFRAMES: { key: Timeframe; label: string }[] = [
@@ -68,10 +69,13 @@ export default function PriceChart({
   symbol,
   position,
   fills = [],
+  live = null,
 }: {
   symbol: string
   position?: Position | null
   fills?: Order[]
+  /** The latest streamed price: it moves the last candle between refreshes. */
+  live?: LiveTick | null
 }) {
   const container = useRef<HTMLDivElement>(null)
   const chart = useRef<IChartApi | null>(null)
@@ -137,18 +141,22 @@ export default function PriceChart({
   }, [])
 
   const fitted = useRef('')
+  // The last candle as the stream has moved it since the last refresh.
+  const liveBar = useRef<Bar | null>(null)
+  const [liveClose, setLiveClose] = useState<number | null>(null)
   useEffect(() => {
     const target = series.current
     if (!target || !data) return
-    target.setData(
-      data.candles.map((candle) => ({
-        time: (Math.floor(new Date(candle.time).getTime() / 1000) + LOCAL_OFFSET) as UTCTimestamp,
-        open: Number(candle.open),
-        high: Number(candle.high),
-        low: Number(candle.low),
-        close: Number(candle.close),
-      })),
-    )
+    const bars: Bar[] = data.candles.map((candle) => ({
+      time: Math.floor(new Date(candle.time).getTime() / 1000),
+      open: Number(candle.open),
+      high: Number(candle.high),
+      low: Number(candle.low),
+      close: Number(candle.close),
+    }))
+    target.setData(bars.map((bar) => ({ ...bar, time: (bar.time + LOCAL_OFFSET) as UTCTimestamp })))
+    liveBar.current = bars.at(-1) ?? null
+    setLiveClose(null)
     // Fit once per token and timeframe, so a refresh does not undo the user's zoom.
     const view = `${data.symbol}:${data.timeframe}`
     if (fitted.current !== view) {
@@ -156,6 +164,16 @@ export default function PriceChart({
       fitted.current = view
     }
   }, [data])
+
+  useEffect(() => {
+    const target = series.current
+    const current = liveBar.current
+    if (!target || !current || !data || !live) return
+    const next = mergeLive(current, live.price, Math.floor(live.at / 1000), SECONDS[data.timeframe])
+    liveBar.current = next
+    target.update({ ...next, time: (next.time + LOCAL_OFFSET) as UTCTimestamp })
+    setLiveClose(next.close)
+  }, [live, data])
 
   useEffect(() => {
     const plugin = markers.current
@@ -189,15 +207,16 @@ export default function PriceChart({
     return () => lines.forEach((line) => target.removePriceLine(line))
   }, [position])
 
-  const last = data?.candles.at(-1)
+  const lastCandle = data?.candles.at(-1)
   const first = data?.candles[0]
-  const change = last && first ? Number(last.close) / Number(first.open) - 1 : null
+  const lastClose = liveClose ?? (lastCandle ? Number(lastCandle.close) : null)
+  const change = lastClose !== null && first ? lastClose / Number(first.open) - 1 : null
 
   return (
     <div>
       <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-2">
         <span className="num text-[15px] font-bold">{symbol}</span>
-        {last && <span className="num text-[15px]">{price(last.close)}</span>}
+        {lastClose !== null && <span className="num text-[15px]">{price(lastClose)}</span>}
         {change !== null && (
           <span className={`num text-xs ${change >= 0 ? 'text-up' : 'text-down'}`}>
             {change >= 0 ? '+' : ''}

@@ -26,6 +26,8 @@ import {
 } from '../lib/api'
 import { percent, price, relativeTime, signedUsd, usd } from '../lib/format'
 import { useResource } from '../lib/hooks'
+import { useLivePrices, type LiveTick } from '../lib/livePrices'
+import { FlashOnChange, LiveBadge } from '../components/LivePrice'
 import { AlertsPanel, DcaPanel } from '../components/CoinTools'
 import { PositionsTable } from '../components/PositionsTable'
 import { markCoinsVisited } from '../lib/firstSteps'
@@ -95,10 +97,12 @@ export function tradeTitle(
 
 function CoinPicker({
   cards,
+  live,
   selected,
   onSelect,
 }: {
   cards: CoinCard[] | null
+  live: Record<string, LiveTick>
   selected: string
   onSelect: (symbol: string) => void
 }) {
@@ -111,7 +115,9 @@ function CoinPicker({
       <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-7" role="radiogroup" aria-label="Coin seçin">
         {shown.map((card) => {
           const active = card.symbol === selected
-          const change = card.change_24h
+          const tick = live[card.symbol]
+          const change = tick?.change24h ?? card.change_24h
+          const now = tick?.price ?? (card.price ? Number(card.price) : null)
           return (
             <button
               key={card.symbol}
@@ -134,9 +140,9 @@ function CoinPicker({
                   {change === null ? '—' : `${change >= 0 ? '+' : '−'}${percent(Math.abs(change))}`}
                 </span>
               </span>
-              <span className="num mt-0.5 block truncate text-[12px] text-ink-2">
-                {card.price ? `$${price(card.price)}` : '—'}
-              </span>
+              <FlashOnChange value={now} className="num mt-0.5 block truncate text-[12px] text-ink-2">
+                {now ? `$${price(now)}` : '—'}
+              </FlashOnChange>
             </button>
           )
         })}
@@ -410,6 +416,12 @@ export function CoinsPage({ system, risk }: { system: SystemInfo | null; risk: R
   const positions = useResource(api.positions)
   const [opened, setOpened] = useState<string | null>(null)
   const data = outlook.data
+  const live = useLivePrices(
+    (cards.data ?? []).map((card) => card.symbol),
+    system?.real_prices !== false,
+  )
+  const tick = live.ticks[symbol]
+  const nowPrice = tick?.price ?? (data ? Number(data.facts.price) : null)
 
   return (
     <>
@@ -422,6 +434,7 @@ export function CoinsPage({ system, risk }: { system: SystemInfo | null; risk: R
       <div className="space-y-4">
         <CoinPicker
           cards={cards.data}
+          live={live.ticks}
           selected={symbol}
           onSelect={(next) => setParams({ coin: next }, { replace: true })}
         />
@@ -431,15 +444,26 @@ export function CoinsPage({ system, risk }: { system: SystemInfo | null; risk: R
 
         {data && data.symbol === symbol && (
           <>
-            <Panel title={`${data.name} şu an`} aside={<Gauge size={16} className="text-ink-3" aria-hidden />}>
+            <Panel
+              title={`${data.name} şu an`}
+              aside={
+                live.status === 'off' ? (
+                  <Gauge size={16} className="text-ink-3" aria-hidden />
+                ) : (
+                  <LiveBadge status={live.status} at={tick?.at ?? null} />
+                )
+              }
+            >
               <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
                 <div>
                   <div className="text-xs text-ink-2">Fiyat</div>
-                  <div className="num text-[26px] font-bold leading-tight">${price(data.facts.price)}</div>
+                  <FlashOnChange value={nowPrice} className="num block text-[26px] font-bold leading-tight">
+                    ${price(nowPrice)}
+                  </FlashOnChange>
                 </div>
                 {(
                   [
-                    ['24 saat', data.facts.change_24h],
+                    ['24 saat', tick?.change24h ?? data.facts.change_24h],
                     ['7 gün', data.facts.change_7d],
                     ['30 gün', data.facts.change_30d],
                   ] as const
@@ -458,13 +482,15 @@ export function CoinsPage({ system, risk }: { system: SystemInfo | null; risk: R
               </div>
               <p className="mt-3 text-[13px] leading-relaxed text-ink-2">{plainStory(data)}</p>
               <p className="mt-2 text-[11px] text-ink-3">
-                Kaynak: {data.source} · güncellendi {relativeTime(data.generated_at)}
+                {tick
+                  ? `Fiyat: Binance canlı akışı · senaryolar ${relativeTime(data.generated_at)} hesaplandı`
+                  : `Kaynak: ${data.source} · güncellendi ${relativeTime(data.generated_at)}`}
               </p>
             </Panel>
 
             <Panel title="Fiyat grafiği">
               <Suspense fallback={<Loading />}>
-                <PriceChart key={symbol} symbol={symbol} />
+                <PriceChart key={symbol} symbol={symbol} live={tick ?? null} />
               </Suspense>
             </Panel>
 
@@ -475,7 +501,7 @@ export function CoinsPage({ system, risk }: { system: SystemInfo | null; risk: R
 
             <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
               <DcaPanel symbol={symbol} />
-              <AlertsPanel symbol={symbol} current={data.facts.price} />
+              <AlertsPanel symbol={symbol} current={nowPrice} />
             </div>
 
             <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">

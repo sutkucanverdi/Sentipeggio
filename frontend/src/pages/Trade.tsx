@@ -16,6 +16,8 @@ import {
 import { api, type Position, type RiskProfile, type SystemInfo } from '../lib/api'
 import { dateTime, explain, GLOSSARY, price } from '../lib/format'
 import { useAction, useLiveMarks, useResource } from '../lib/hooks'
+import { useLivePrices } from '../lib/livePrices'
+import { LiveBadge } from '../components/LivePrice'
 
 // The chart library is heavy; it loads with this page only.
 const PriceChart = lazy(() => import('../components/PriceChart'))
@@ -220,6 +222,8 @@ export function TradePage({ system, risk }: { system: SystemInfo | null; risk: R
     [market, historyVersion],
   )
   const charted = open.find((position) => tokenOf(position) === symbol) ?? null
+  const live = useLivePrices(symbol ? [symbol] : [], system?.real_prices !== false)
+  const tick = symbol ? live.ticks[symbol] ?? null : null
   const choose = (next: string) => setParams({ symbol: next }, { replace: true })
   const changed = () => {
     void positions.reload()
@@ -262,9 +266,18 @@ export function TradePage({ system, risk }: { system: SystemInfo | null; risk: R
           </div>
 
           <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
-            <Panel title="Fiyat grafiği" aside={<CandlestickChart size={15} className="text-ink-3" aria-hidden />}>
+            <Panel
+              title="Fiyat grafiği"
+              aside={
+                live.status === 'off' ? (
+                  <CandlestickChart size={15} className="text-ink-3" aria-hidden />
+                ) : (
+                  <LiveBadge status={live.status} at={tick?.at ?? null} />
+                )
+              }
+            >
               <Suspense fallback={<Loading />}>
-                <PriceChart key={symbol} symbol={symbol} position={charted} fills={fills.data ?? []} />
+                <PriceChart key={symbol} symbol={symbol} position={charted} fills={fills.data ?? []} live={tick} />
               </Suspense>
             </Panel>
             <ManualTrade
