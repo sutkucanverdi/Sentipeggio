@@ -192,8 +192,8 @@ class TestSourcePolling:
 
     async def test_sources_are_polled_again_after_the_interval(self, monkeypatch, configure):
         now = iter(range(0, 100_000, 200))
-        # One reading per check plus one whenever a poll is scheduled, 300 s interval:
-        # the checks fall at 200 (poll), 600, 800 (poll), 1200, 1400 (poll), 1800 seconds.
+        # One clock reading per check, 300 s interval: the checks fall at 200 (poll),
+        # 400, 600 (poll), 800, 1000 (poll) and 1200 seconds.
         polls = await self._run_worker(
             monkeypatch, configure, ticks=6, clock=lambda: float(next(now))
         )

@@ -16,6 +16,13 @@ export function usd(value: string | number | null | undefined, digits = 2): stri
   return `$${number(digits).format(parsed)}`
 }
 
+/** An amount in the user's chosen currency: "$1.234,56" or "1.234,56 TL". */
+export function money(value: number | string | null | undefined, currency: 'USD' | 'TRY', digits = 2): string {
+  const parsed = finite(value)
+  if (parsed === null) return DASH
+  return currency === 'TRY' ? `${number(digits).format(parsed)} TL` : usd(parsed, digits)
+}
+
 export function signedUsd(value: string | number | null | undefined): string {
   const parsed = finite(value)
   if (parsed === null) return DASH
@@ -82,6 +89,11 @@ export function shortDate(iso: string): string {
   return formatDate(iso, { day: '2-digit', month: 'short' })
 }
 
+/** "Kasım 2024", or "Kas 24" when short. */
+export function monthYear(iso: string, short = false): string {
+  return formatDate(iso, short ? { month: 'short', year: '2-digit' } : { month: 'long', year: 'numeric' })
+}
+
 const REASONS: Record<string, string> = {
   'llm does not support the direction': 'AI analizi sinyal yönünü desteklemedi',
   'hallucinated citation': 'AI, kendisine verilmeyen bir kaynağa atıf yaptı',
@@ -124,6 +136,7 @@ const CLOSE_REASONS: Record<string, string> = {
   take_profit: 'Kâr al',
   kill_switch: 'Acil kapatma',
   manual: 'Elle kapatıldı',
+  demo_reset: 'Demo borsa sıfırlandı',
 }
 
 export const closeReason = (reason: string | null) =>

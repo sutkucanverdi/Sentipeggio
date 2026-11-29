@@ -33,12 +33,21 @@ async def sync_real_prices(session: AsyncSession, symbols: list[str] | None = No
         return 0
     tokens = (await session.execute(select(Token).where(Token.symbol.in_(wanted)))).scalars().all()
     moved = 0
+    try:
+        tickers = await public.tickers()  # one shared, cached request for every coin
+    except MarketDataError as exc:
+        logger.warning("real prices unavailable: %s", exc)
+        tickers = {}
     for token in tokens:
-        try:
-            price = await public.last_price(token.symbol)
-        except MarketDataError as exc:
-            logger.warning("real price for %s unavailable: %s", token.symbol, exc)
-            continue
+        ticker = tickers.get(token.symbol)
+        if ticker is not None:
+            price = ticker.price
+        else:
+            try:
+                price = await public.last_price(token.symbol)
+            except MarketDataError as exc:
+                logger.warning("real price for %s unavailable: %s", token.symbol, exc)
+                continue
         feed.set_price(token.symbol, price)
         if token.cex_symbol:
             move_mock_market(token.cex_symbol, float(price))

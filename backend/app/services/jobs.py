@@ -14,8 +14,18 @@ from app.core.config import ExecutionMode, Settings, get_settings, quiet_http_cl
 from app.intelligence.detectors import RawEvent
 from app.intelligence.sources import DefiLlamaUnlockSource, SnapshotSource
 from app.models import Token
+from app.services.alerts import check_price_alerts
+from app.services.outlook import record_daily_forecasts
 from app.services.price_sync import sync_real_prices
-from app.services.runtime import build_orchestrator, build_trading_pipeline, get_market_data
+from app.services.runtime import (
+    build_orchestrator,
+    build_trading_pipeline,
+    get_market_data,
+    get_news_feed,
+    get_news_reader,
+    get_notifier,
+    get_public_market,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +46,13 @@ async def run_tick(factory: async_sessionmaker[AsyncSession]) -> TickResult:
             await sync_real_prices(session)
         except Exception:
             logger.exception("real price sync failed")
+    public = get_public_market()
+    if public is not None:
+        async with factory() as session:
+            try:
+                await check_price_alerts(session, public, get_notifier())
+            except Exception:
+                logger.exception("price alert check failed")
     async with factory() as session:
         confirmed = await build_trading_pipeline(session).recheck_pending()
     async with factory() as session:
@@ -79,19 +96,36 @@ async def poll_sources(factory: async_sessionmaker[AsyncSession], settings: Sett
     return processed
 
 
+FORECAST_CHECK_SECONDS = 3600
+
+
+async def daily_forecasts(factory: async_sessionmaker[AsyncSession]) -> int:
+    public = get_public_market()
+    if public is None:
+        return 0
+    async with factory() as session:
+        return await record_daily_forecasts(session, public, get_news_feed(), get_news_reader())
+
+
 async def inline_worker(
     factory: async_sessionmaker[AsyncSession],
     stop: asyncio.Event,
     clock: Callable[[], float] = time.monotonic,
 ) -> None:
     settings = get_settings()
-    next_poll = clock()
+    next_poll = next_forecast = clock()
     while not stop.is_set():
         try:
             await run_tick(factory)
-            if settings.execution_mode is not ExecutionMode.MOCK and clock() >= next_poll:
-                # Scheduled before the call, so a failing source is not retried every tick.
-                next_poll = clock() + settings.source_poll_interval_seconds
+            # Read once per check; each job is scheduled before it runs, so a failing
+            # one is not retried every tick.
+            now = clock()
+            if now >= next_forecast:
+                # Hourly is plenty: only coins without a call for today do any work.
+                next_forecast = now + FORECAST_CHECK_SECONDS
+                await daily_forecasts(factory)
+            if settings.execution_mode is not ExecutionMode.MOCK and now >= next_poll:
+                next_poll = now + settings.source_poll_interval_seconds
                 await poll_sources(factory, settings)
         except Exception:
             logger.exception("inline worker tick failed")

@@ -62,7 +62,7 @@ export function ModeNotice({
   const text =
     mode === 'mock'
       ? realPrices
-        ? 'Demo ortamındasınız: para, borsa ve bakiye sahte; gerçek para kullanılmaz. BTC, ETH ve SOL fiyatları gerçek piyasadan gelir, diğer tokenların fiyatları demo amaçlıdır.'
+        ? 'Demo ortamındasınız: para, borsa ve bakiye sahte; gerçek para kullanılmaz. Coin İncele sayfasındaki 15 büyük coinin (BTC, ETH, SOL ve diğerleri) fiyatı gerçek piyasadan gelir; ARB, UNI, AAVE, LDO ve OP fiyatları demo amaçlıdır.'
         : 'Demo ortamındasınız: fiyatlar, borsa ve bakiye sahte. Gerçek para ya da gerçek borsa yok; her şeyi gönül rahatlığıyla deneyebilirsiniz.'
       : 'Testnet ortamındasınız: fiyatlar gerçek piyasadan gelir, emirler borsanın demo hesabına gider. Bakiye sanal, gerçek para kullanılmaz.'
   return (

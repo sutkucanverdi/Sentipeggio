@@ -13,6 +13,7 @@ from sqlalchemy import select
 
 from app.api import outlook as outlook_api
 from app.api import routes
+from app.core.coins import COINS
 from app.core.security import create_token
 from app.db.session import get_session
 from app.intelligence.market_data import Candle, MarketDataError, MockMarketData
@@ -34,7 +35,12 @@ from app.intelligence.outlook import (
     price_scenario,
     regime_at,
 )
-from app.intelligence.public_market import PUBLIC_PAIRS, PublicMarketData, has_public_data
+from app.intelligence.public_market import (
+    PUBLIC_PAIRS,
+    PublicMarketData,
+    Ticker,
+    has_public_data,
+)
 from app.models import Forecast, Token, User
 from app.services import outlook as outlook_service
 from app.services import price_sync
@@ -99,6 +105,13 @@ class FakeMarket:
         if self.fail:
             raise MarketDataError("down")
         return self.daily[-1].close
+
+    async def tickers(self, symbols=None):
+        if self.fail:
+            raise MarketDataError("down")
+        last, previous = self.daily[-1].close, self.daily[-2].close
+        change = float(last / previous) - 1 if len(self.daily) > 1 else None
+        return {symbol: Ticker(last, change) for symbol in (symbols or PUBLIC_PAIRS)}
 
 
 class FixedReader:
@@ -216,7 +229,8 @@ class TestPublicMarketData:
         with pytest.raises(MarketDataError):
             await market.candles("ARB", "1d", 5)
         assert has_public_data("btc") and not has_public_data("ARB")
-        assert set(PUBLIC_PAIRS) == {"BTC", "ETH", "SOL"}
+        assert {"BTC", "ETH", "SOL"} <= set(PUBLIC_PAIRS)
+        assert not {"ARB", "UNI", "AAVE", "LDO", "OP"} & set(PUBLIC_PAIRS)
 
 
 # --- headlines --------------------------------------------------------------------
@@ -469,14 +483,10 @@ async def btc(session):
 
 class TestForecasts:
     async def test_major_coins_are_added_once(self, session):
-        assert await ensure_major_coins(session) == 3
+        assert await ensure_major_coins(session) == len(COINS)
         assert await ensure_major_coins(session) == 0
-        coins = (
-            (await session.execute(select(Token).where(Token.symbol.in_(["BTC", "ETH", "SOL"]))))
-            .scalars()
-            .all()
-        )
-        assert {c.cex_symbol for c in coins} == {"BTC/USDT:USDT", "ETH/USDT:USDT", "SOL/USDT:USDT"}
+        coins = (await session.execute(select(Token))).scalars().all()
+        assert {c.cex_symbol for c in coins} == {f"{c.symbol}/USDT:USDT" for c in COINS}
         assert all(c.is_tracked and not c.snapshot_space and not c.defillama_slug for c in coins)
 
     async def test_one_call_per_coin_variant_and_day(self, session, btc):
@@ -640,7 +650,7 @@ class TestOutlookEndpoint:
     async def test_coin_cards(self, http, headers, btc, monkeypatch):
         use_market(monkeypatch, FakeMarket([100.0] * 10 + [110.0]))
         cards = (await http.get("/api/v1/outlook", headers=headers)).json()
-        assert [c["symbol"] for c in cards] == ["BTC", "ETH", "SOL"]
+        assert [c["symbol"] for c in cards] == [c.symbol for c in COINS]
         assert cards[0]["change_24h"] == pytest.approx(0.1)
         assert all(c["tradable"] for c in cards)
 
@@ -651,7 +661,7 @@ class TestRealPriceInMockMode:
         monkeypatch.setattr(price_sync, "get_public_market", lambda: FakeMarket([58000.0, 59078.5]))
         monkeypatch.setattr(price_sync, "get_market_data", lambda: feed)
         exchange_before = get_mock_exchange("bybit", "early")
-        assert await price_sync.sync_real_prices(session) == 3  # BTC, ETH and SOL
+        assert await price_sync.sync_real_prices(session) == len(COINS)
         assert (await feed.snapshot(btc)).price == D("59078.5")
         await session.refresh(btc)
         assert btc.price_usd == D("59078.5")

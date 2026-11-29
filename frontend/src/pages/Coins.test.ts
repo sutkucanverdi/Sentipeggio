@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { CoinOutlook } from '../lib/api'
-import { changeWords, newsShiftWords, plainStory, replayVerdict } from './Coins'
+import type { CoinOutlook, Position } from '../lib/api'
+import { changeWords, newsShiftWords, plainStory, replayVerdict, tradesFor } from './Coins'
 
 const replay = (hit: number | null, baseline: number | null): CoinOutlook['replay'] => ({
   days: 365,
@@ -68,5 +68,48 @@ describe('plainStory', () => {
         'Fiyat şu an her zamankinden hareketli; ani iniş çıkışlar olabilir. ' +
         'Tipik bir haftada fiyat yaklaşık ±%8 oynuyor.',
     )
+  })
+})
+
+describe('tradesFor', () => {
+  const position = (overrides: Partial<Position>): Position => ({
+    id: 'p',
+    signal_id: null,
+    symbol: 'BTC/USDT:USDT',
+    venue_type: 'cex',
+    venue: 'bybit',
+    direction: 'long',
+    status: 'closed',
+    entry_price: '1',
+    amount: '1',
+    remaining_amount: '0',
+    leverage: 1,
+    margin_usd: '1',
+    stop_price: '1',
+    tp1_price: null,
+    tp2_price: null,
+    tp1_filled: false,
+    realized_pnl_usd: '0',
+    fees_usd: '0',
+    close_reason: 'stop_loss',
+    opened_at: '2026-11-01T00:00:00Z',
+    closed_at: '2026-11-02T00:00:00Z',
+    ...overrides,
+  })
+
+  it('keeps one coin, open trades first, newest closed next, and sums the result', () => {
+    const result = tradesFor(
+      [
+        position({ id: 'old', realized_pnl_usd: '5', closed_at: '2026-11-02T00:00:00Z' }),
+        position({ id: 'eth', symbol: 'ETH/USDT:USDT', realized_pnl_usd: '100' }),
+        position({ id: 'new', realized_pnl_usd: '-2', closed_at: '2026-11-09T00:00:00Z' }),
+        position({ id: 'open', status: 'open', closed_at: null }),
+        position({ id: 'bitcoincash', symbol: 'BCH/USDT:USDT' }),
+      ],
+      'BTC',
+    )
+    expect(result.list.map((p) => p.id)).toEqual(['open', 'new', 'old'])
+    expect(result.closed).toBe(2)
+    expect(result.closedPnl).toBe(3)
   })
 })

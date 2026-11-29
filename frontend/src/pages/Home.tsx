@@ -35,6 +35,12 @@ import {
   relativeTime,
   signedUsd,
 } from '../lib/format'
+import {
+  dismissFirstSteps,
+  firstSteps,
+  firstStepsDismissed,
+  hasVisitedCoins,
+} from '../lib/firstSteps'
 import { useAction, useLiveMarks, useResource } from '../lib/hooks'
 
 const START_ACTIONS = [
@@ -42,7 +48,7 @@ const START_ACTIONS = [
     to: '/coins',
     icon: Compass,
     title: 'Bir coini incele',
-    text: 'BTC, ETH, SOL: gerçek fiyat, 7 günlük senaryolar ve haberler.',
+    text: '15 büyük coin: gerçek fiyat, senaryolar, haberler, alarm ve düzenli alım hesabı.',
   },
   {
     to: '/coins?coin=BTC',
@@ -150,6 +156,58 @@ function BotStatus({
   )
 }
 
+function FirstSteps({ alerts, positions }: { alerts: number | null; positions: number | null }) {
+  const [hidden, setHidden] = useState(firstStepsDismissed)
+  if (hidden || alerts === null || positions === null) return null
+  const steps = firstSteps({ visited: hasVisitedCoins(), alerts, positions })
+  const left = steps.filter((step) => !step.done).length
+  if (!left) return null
+  return (
+    <Panel
+      title={`İlk adımlar · ${steps.length - left}/${steps.length}`}
+      aside={
+        <button
+          type="button"
+          onClick={() => {
+            dismissFirstSteps()
+            setHidden(true)
+          }}
+          className="text-xs text-ink-3 hover:text-ink"
+        >
+          Gizle
+        </button>
+      }
+    >
+      <ol className="space-y-3">
+        {steps.map((step, index) => (
+          <li key={step.title} className="flex items-start gap-3">
+            {step.done ? (
+              <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-up" aria-label="Tamamlandı" />
+            ) : (
+              <Circle size={18} className="mt-0.5 shrink-0 text-ink-3" aria-hidden />
+            )}
+            <div className="min-w-0 flex-1">
+              <div className={`text-[13px] font-semibold ${step.done ? 'text-ink-2 line-through' : ''}`}>
+                {index + 1}. {step.title}
+              </div>
+              <div className="text-xs text-ink-2">{step.text}</div>
+            </div>
+            {!step.done && (
+              <Link
+                to={step.to}
+                className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-info hover:underline"
+              >
+                {step.action}
+                <ArrowRight size={12} aria-hidden />
+              </Link>
+            )}
+          </li>
+        ))}
+      </ol>
+    </Panel>
+  )
+}
+
 function SetupGuide({ hasKey, profile }: { hasKey: boolean; profile: RiskProfile }) {
   const steps = [
     {
@@ -251,6 +309,7 @@ export function HomePage({
   const positions = useResource(api.positions)
   const signals = useResource(() => api.signals())
   const keys = useResource(api.exchangeKeys)
+  const alerts = useResource(api.alerts)
 
   const open = positions.data?.filter((position) => position.status === 'open') ?? []
   const marks = useLiveMarks(open.length > 0)
@@ -269,6 +328,10 @@ export function HomePage({
 
       <div className="space-y-4">
         <StartHere />
+        <FirstSteps
+          alerts={alerts.data ? alerts.data.length : null}
+          positions={positions.data ? positions.data.length : null}
+        />
         {risk ? (
           <BotStatus profile={risk} hasKey={hasKey} onChange={onRiskChange} />
         ) : (

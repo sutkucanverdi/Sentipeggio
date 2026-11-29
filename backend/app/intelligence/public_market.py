@@ -6,28 +6,32 @@ Trading still goes only to the mock exchange or a testnet. It is kept apart from
 ccxt trading clients on purpose so the two can never be mixed up.
 """
 
+import json
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 
 import httpx
 
+from app.core.coins import COINS
 from app.intelligence.market_data import TIMEFRAMES, Candle, MarketDataError
 
-# Coins that have real public data. Each maps to the spot pair on both venues.
+# Coins that have real public data: symbol -> (Binance pair, OKX pair).
 PUBLIC_PAIRS: dict[str, tuple[str, str]] = {
-    "BTC": ("BTCUSDT", "BTC-USDT"),
-    "ETH": ("ETHUSDT", "ETH-USDT"),
-    "SOL": ("SOLUSDT", "SOL-USDT"),
+    coin.symbol: (coin.binance_pair, coin.okx_pair) for coin in COINS
 }
+# Exchange rates that are read the same way but are not shown as coins.
+FX_PAIRS: dict[str, tuple[str, str]] = {"USDTTRY": ("USDTTRY", "USDT-TRY")}
+_ALL_PAIRS = {**PUBLIC_PAIRS, **FX_PAIRS}
 
-# symbol, name, CoinGecko id, perpetual market used by the demo exchange
-MAJOR_COINS: tuple[tuple[str, str, str, str], ...] = (
-    ("BTC", "Bitcoin", "bitcoin", "BTC/USDT:USDT"),
-    ("ETH", "Ethereum", "ethereum", "ETH/USDT:USDT"),
-    ("SOL", "Solana", "solana", "SOL/USDT:USDT"),
-)
+
+@dataclass(frozen=True, slots=True)
+class Ticker:
+    price: Decimal
+    change_24h: float | None
+
 
 _BINANCE_LIMIT = 1000
 _OKX_LIMIT = 300
@@ -99,6 +103,7 @@ class PublicMarketData:
         self._cache_seconds = cache_seconds
         self._clock = clock
         self._cache: dict[tuple[str, str, int], tuple[float, list[Candle]]] = {}
+        self._ticker_cache: dict[tuple[str, str], tuple[float, dict[str, Ticker]]] = {}
 
     def _client(self) -> httpx.AsyncClient:
         # A client per call: the inline worker and request handlers may run on
@@ -132,7 +137,7 @@ class PublicMarketData:
     async def candles(self, symbol: str, timeframe: str, limit: int) -> list[Candle]:
         """Oldest first. The last candle is the one still forming."""
         symbol = symbol.upper()
-        if symbol not in PUBLIC_PAIRS:
+        if symbol not in _ALL_PAIRS:
             raise MarketDataError(f"no public data for {symbol}")
         if timeframe not in TIMEFRAMES:
             raise MarketDataError(f"unsupported timeframe {timeframe}")
@@ -140,7 +145,7 @@ class PublicMarketData:
         cached = self._cache.get(key)
         if cached is not None and self._clock() - cached[0] < self._cache_seconds:
             return cached[1]
-        binance_pair, okx_pair = PUBLIC_PAIRS[symbol]
+        binance_pair, okx_pair = _ALL_PAIRS[symbol]
         errors: list[str] = []
         for name, fetch, pair in (
             ("binance", self._binance, binance_pair),
@@ -165,5 +170,84 @@ class PublicMarketData:
         raise MarketDataError("public prices unavailable (" + ", ".join(errors) + ")")
 
     async def last_price(self, symbol: str) -> Decimal:
+        symbol = symbol.upper()
+        if symbol in PUBLIC_PAIRS:
+            try:
+                # One request covers every coin, so syncing all of them stays cheap.
+                ticker = (await self.tickers()).get(symbol)
+            except MarketDataError:
+                ticker = None
+            if ticker is not None:
+                return ticker.price
         rows = await self.candles(symbol, "15m", 2)
         return rows[-1].close
+
+    async def _binance_tickers(self, symbols: list[str]) -> dict[str, Ticker]:
+        pairs = {PUBLIC_PAIRS[s][0]: s for s in symbols}
+        async with self._client() as client:
+            response = await client.get(
+                f"{self._binance_url}/api/v3/ticker/24hr",
+                params={"symbols": json.dumps(sorted(pairs), separators=(",", ":"))},
+            )
+            response.raise_for_status()
+            rows = response.json()
+        if not isinstance(rows, list):
+            raise MarketDataError("unexpected ticker payload")
+        result: dict[str, Ticker] = {}
+        for row in rows:
+            if not isinstance(row, dict):
+                raise MarketDataError("unexpected ticker payload")
+            symbol = pairs.get(row.get("symbol"))
+            if symbol is None:
+                continue
+            change = row.get("priceChangePercent")
+            result[symbol] = Ticker(
+                price=_decimal(row["lastPrice"]),
+                change_24h=None if change is None else float(change) / 100,
+            )
+        return result
+
+    async def _okx_tickers(self, symbols: list[str]) -> dict[str, Ticker]:
+        pairs = {PUBLIC_PAIRS[s][1]: s for s in symbols}
+        async with self._client() as client:
+            response = await client.get(
+                f"{self._okx_url}/api/v5/market/tickers", params={"instType": "SPOT"}
+            )
+            response.raise_for_status()
+            payload = response.json()
+        if not isinstance(payload, dict) or str(payload.get("code")) != "0":
+            raise MarketDataError("okx returned an error")
+        result: dict[str, Ticker] = {}
+        for row in payload.get("data") or []:
+            if not isinstance(row, dict):
+                raise MarketDataError("unexpected ticker payload")
+            symbol = pairs.get(row.get("instId"))
+            if symbol is None:
+                continue
+            last = _decimal(row["last"])
+            opened = row.get("open24h")
+            change = float(last / _decimal(opened)) - 1 if opened and _decimal(opened) else None
+            result[symbol] = Ticker(price=last, change_24h=change)
+        return result
+
+    async def tickers(self, symbols: list[str] | None = None) -> dict[str, Ticker]:
+        """Latest price and 24-hour change for many coins in a single request."""
+        wanted = sorted({s.upper() for s in (symbols or PUBLIC_PAIRS)} & set(PUBLIC_PAIRS))
+        if not wanted:
+            return {}
+        key = ("tickers", ",".join(wanted))
+        cached = self._ticker_cache.get(key)
+        if cached is not None and self._clock() - cached[0] < self._cache_seconds:
+            return cached[1]
+        errors: list[str] = []
+        for name, fetch in (("binance", self._binance_tickers), ("okx", self._okx_tickers)):
+            try:
+                result = await fetch(wanted)
+            except (httpx.HTTPError, MarketDataError, KeyError, ValueError, TypeError) as exc:
+                errors.append(f"{name}: {type(exc).__name__}")
+                continue
+            if result:
+                self._ticker_cache[key] = (self._clock(), result)
+                return result
+            errors.append(f"{name}: empty")
+        raise MarketDataError("public prices unavailable (" + ", ".join(errors) + ")")
