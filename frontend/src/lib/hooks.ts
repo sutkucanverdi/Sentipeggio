@@ -87,3 +87,13 @@ export function useLiveMarks(enabled: boolean, intervalMs = 5000): Record<string
   }, [enabled, intervalMs])
   return marks
 }
+
+/** The current time, refreshed every `intervalMs`, for countdowns and "5 dk önce" labels. */
+export function useNow(intervalMs = 1000): number {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), intervalMs)
+    return () => window.clearInterval(timer)
+  }, [intervalMs])
+  return now
+}

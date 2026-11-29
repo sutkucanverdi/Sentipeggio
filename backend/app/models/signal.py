@@ -27,9 +27,7 @@ class SignalEvent(IdMixin, TimestampMixin, Base):
 
     rule_score: Mapped[int] = mapped_column(Integer, default=0)
     llm_sentiment: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    llm_risk_level: Mapped[RiskLevel | None] = mapped_column(
-        enum_column(RiskLevel), nullable=True
-    )
+    llm_risk_level: Mapped[RiskLevel | None] = mapped_column(enum_column(RiskLevel), nullable=True)
     llm_summary: Mapped[str | None] = mapped_column(Text, nullable=True)
     llm_citations: Mapped[list] = mapped_column(JsonColumn, default=list)
     composite_score: Mapped[int] = mapped_column(Integer, default=0)

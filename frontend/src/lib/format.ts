@@ -123,6 +123,10 @@ const REASONS: Record<string, string> = {
   'entry did not fill': 'Emir gerçekleşmedi; işlem açılmadı.',
   size_too_small: 'Hesaplanan işlem, borsanın izin verdiği en küçük tutarın altında kaldı.',
   no_equity: 'Borsa hesabınızda kullanılabilir bakiye yok.',
+  live_disabled:
+    'Gerçek hesap bağlantısı bu sunucuda kapalı. Önce test hesabıyla devam edin; gerçek para için yöneticinin canlı işlemi açması gerekir.',
+  not_awaiting: 'Bu karar artık onay beklemiyor.',
+  approval_expired: 'Onay süresi doldu; işlem açılmadı.',
 }
 
 export function explain(reasonOrCode: string | null | undefined, fallback = ''): string {

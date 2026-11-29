@@ -13,7 +13,9 @@ from fastapi.responses import JSONResponse, Response
 from app import __version__
 from app.api.alerts import router as alerts_router
 from app.api.ask import router as ask_router
+from app.api.bot import router as bot_router
 from app.api.deps import SlidingWindowLimiter, client_ip
+from app.api.news import router as news_router
 from app.api.outlook import router as outlook_router
 from app.api.routes import router
 from app.core.config import ExecutionMode, get_settings, quiet_http_client_logs
@@ -97,6 +99,8 @@ def create_app() -> FastAPI:
     app.include_router(ask_router)
     app.include_router(outlook_router)
     app.include_router(alerts_router)
+    app.include_router(news_router)
+    app.include_router(bot_router)
     return app
 
 

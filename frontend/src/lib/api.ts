@@ -93,6 +93,11 @@ export interface SearchHit {
   score: number
 }
 
+/** "testnet": the venue's test environment, play money. "live": real money. */
+export type KeyEnvironment = 'testnet' | 'live'
+/** The environment of the user's active exchange key, or "none" without one. */
+export type AccountEnvironment = KeyEnvironment | 'none'
+
 export interface ExchangeKey {
   id: string
   exchange: ExchangeId
@@ -101,6 +106,25 @@ export interface ExchangeKey {
   permissions: { verified?: boolean }
   validated_at: string | null
   is_active: boolean
+  /** Older servers leave it out; those keys are testnet keys. */
+  environment?: KeyEnvironment
+}
+
+export interface AccountPosition {
+  symbol: string
+  side: string
+  contracts: string | number
+  entry_price: string | number | null
+  unrealized_pnl: string | number | null
+}
+
+export interface ExchangeAccount {
+  exchange: ExchangeId
+  environment: KeyEnvironment
+  equity_usdt: string | number | null
+  available_usdt: string | number | null
+  positions: AccountPosition[]
+  checked_at: string
 }
 
 export interface DexWallet {
@@ -245,21 +269,119 @@ export interface Channel {
   signing_secret?: string | null
 }
 
-export interface TestnetMove {
-  symbol: string
-  cex_symbol: string | null
-  hours: number
-  price_then: string | null
-  price_now: string | null
-  move: string | null
-  error: string | null
-}
-
 export interface SystemInfo {
   execution_mode: 'mock' | 'testnet'
   llm_provider: string
-  live_trading_available: boolean
+  /** True only when the server runs with LIVE_TRADING_ENABLED=true. */
+  live_trading_enabled?: boolean
+  /** Older name of the same flag. */
+  live_trading_available?: boolean
   real_prices?: boolean
+}
+
+export const liveTradingEnabled = (system: SystemInfo | null | undefined): boolean =>
+  Boolean(system?.live_trading_enabled ?? system?.live_trading_available)
+
+// News -------------------------------------------------------------------------------
+export type NewsDirection = 'long' | 'short' | 'neutral'
+
+export interface NewsItem {
+  id: string
+  source: string
+  title: string
+  url: string | null
+  summary: string
+  published_at: string | null
+  fetched_at: string
+  coins: string[]
+  analyzed: boolean
+  impact: number | null
+  direction: NewsDirection | null
+  main_coin: string | null
+  summary_tr: string
+}
+
+export interface NewsSource {
+  name: string
+  kind: 'rss' | 'binance' | 'cryptopanic'
+  enabled: boolean
+  last_ok_at: string | null
+  last_error: string | null
+  items_24h: number
+}
+
+export interface NewsQuery {
+  coin?: string
+  limit?: number
+  min_impact?: number
+  before?: string
+}
+
+// Bot --------------------------------------------------------------------------------
+export type ApprovalMode = 'auto' | 'always' | 'threshold'
+
+export interface BotSettings {
+  news_trading_enabled: boolean
+  min_news_impact: number
+  approval_mode: ApprovalMode
+  approval_above_margin_usd: string | number
+  approval_above_leverage: number
+  max_leverage: number
+  kill_switch_active: boolean
+  environment: AccountEnvironment
+  live_trading_available: boolean
+}
+
+export interface BotSettingsInput {
+  news_trading_enabled: boolean
+  min_news_impact: number
+  approval_mode: ApprovalMode
+  approval_above_margin_usd: number
+  approval_above_leverage: number
+}
+
+export type DecisionStatus =
+  | 'skipped'
+  | 'awaiting_approval'
+  | 'approved'
+  | 'rejected'
+  | 'expired'
+  | 'executed'
+  | 'blocked'
+  | 'failed'
+
+export interface BotDecision {
+  id: string
+  article: {
+    id: string
+    title: string
+    source: string
+    url: string | null
+    impact: number | null
+    direction: NewsDirection | null
+  } | null
+  symbol: string
+  direction: 'long' | 'short' | 'none'
+  leverage: number
+  /** 0-100 */
+  confidence: number
+  margin_usd: string | number | null
+  reasoning_tr: string
+  status: DecisionStatus
+  reason: string
+  position_id: string | null
+  created_at: string
+  expires_at: string | null
+  decided_at: string | null
+}
+
+export interface BotReport {
+  id: string
+  period_start: string
+  period_end: string
+  body_tr: string
+  model: string
+  created_at: string
 }
 
 export interface CoinCard {
@@ -435,6 +557,17 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return (response.status === 204 ? undefined : await response.json()) as T
 }
 
+/** "?a=1&b=x" from the defined, non-empty values; "" when there are none. */
+export function queryString(query: object): string {
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries(query) as [string, unknown][]) {
+    if (value === undefined || value === null || value === '') continue
+    params.set(key, String(value))
+  }
+  const text = params.toString()
+  return text ? `?${text}` : ''
+}
+
 const post = <T>(path: string, body?: unknown) =>
   request<T>(path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) })
 
@@ -449,9 +582,6 @@ export const api = {
   signals: (limit = 60) => request<Signal[]>(`/signals?limit=${limit}`),
   demoSignal: (scenario: string, symbol: string) =>
     post<Signal>('/demo/signals', { scenario, symbol }),
-  testnetMoves: (hours: number) => request<TestnetMove[]>(`/testnet/moves?hours=${hours}`),
-  testnetReplay: (scenario: string, symbol: string, hours: number) =>
-    post<Signal>('/testnet/replay', { scenario, symbol, hours }),
   demoMove: (id: string, body: { move_pct?: string; with_signal?: boolean } = {}) =>
     post<Signal>(`/demo/signals/${id}/market-move`, body),
 
@@ -491,8 +621,26 @@ export const api = {
     api_key: string
     api_secret: string
     passphrase?: string
+    environment?: KeyEnvironment
   }) => post<ExchangeKey>('/exchange-keys', body),
   deleteExchangeKey: (id: string) => request<void>(`/exchange-keys/${id}`, { method: 'DELETE' }),
+  exchangeAccount: (id: string) =>
+    request<ExchangeAccount>(`/exchange-keys/${encodeURIComponent(id)}/account`),
+
+  news: (query: NewsQuery = {}) => request<NewsItem[]>(`/news${queryString(query)}`),
+  newsSources: () => request<NewsSource[]>('/news/sources'),
+
+  botSettings: () => request<BotSettings>('/bot/settings'),
+  saveBotSettings: (body: BotSettingsInput) =>
+    request<BotSettings>('/bot/settings', { method: 'PUT', body: JSON.stringify(body) }),
+  decisions: (query: { status?: DecisionStatus; limit?: number } = {}) =>
+    request<BotDecision[]>(`/bot/decisions${queryString(query)}`),
+  approveDecision: (id: string) =>
+    post<BotDecision>(`/bot/decisions/${encodeURIComponent(id)}/approve`),
+  rejectDecision: (id: string) =>
+    post<BotDecision>(`/bot/decisions/${encodeURIComponent(id)}/reject`),
+  reports: (limit = 10) => request<BotReport[]>(`/bot/reports?limit=${limit}`),
+  createReport: () => post<BotReport>('/bot/reports'),
 
   wallets: () => request<DexWallet[]>('/dex-wallets'),
   addWallet: (body: {

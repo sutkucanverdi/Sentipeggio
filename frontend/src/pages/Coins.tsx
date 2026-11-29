@@ -29,6 +29,7 @@ import { useResource } from '../lib/hooks'
 import { AlertsPanel, DcaPanel } from '../components/CoinTools'
 import { PositionsTable } from '../components/PositionsTable'
 import { markCoinsVisited } from '../lib/firstSteps'
+import { useSession } from '../lib/session'
 import { ManualTrade } from './Trade'
 
 const PriceChart = lazy(() => import('../components/PriceChart'))
@@ -79,6 +80,18 @@ export function newsShiftWords(shift: number): string {
 }
 
 const FIRST_COINS = 6
+
+/** The trade box title says plainly whose money is used. */
+export function tradeTitle(
+  symbol: string,
+  mode: 'mock' | 'testnet' | undefined,
+  environment: string | null,
+): string {
+  if (mode === 'mock') return `Demo parayla ${symbol} dene`
+  if (environment === 'live') return `${symbol} işlemi aç · gerçek para`
+  if (environment === 'testnet') return `${symbol} işlemini test hesabında dene`
+  return `${symbol} işlemi aç`
+}
 
 function CoinPicker({
   cards,
@@ -391,6 +404,7 @@ export function CoinsPage({ system, risk }: { system: SystemInfo | null; risk: R
     : /^[A-Z0-9]{2,10}$/.test(requested)
   const symbol = known ? requested : 'BTC'
   useEffect(() => markCoinsVisited(), [])
+  const { environment } = useSession()
   const outlook = useResource(() => api.outlook(symbol), [symbol])
   const keys = useResource(api.exchangeKeys)
   const positions = useResource(api.positions)
@@ -401,7 +415,7 @@ export function CoinsPage({ system, risk }: { system: SystemInfo | null; risk: R
     <>
       <PageHeader
         title="Coin İncele"
-        description="Bir coin seçin: gerçek fiyatını, önümüzdeki 7 gün için olası senaryoları ve haberlerin ne dediğini sade bir dille görün. İsterseniz demo parayla deneyin."
+        description="Bir coin seçin: gerçek fiyatını, önümüzdeki 7 gün için olası senaryoları ve haberlerin ne dediğini sade bir dille görün. İsterseniz bağlı borsa hesabınızda işlem açın."
       />
       <ModeNotice mode={system?.execution_mode} realPrices={system?.real_prices} />
 
@@ -469,7 +483,7 @@ export function CoinsPage({ system, risk }: { system: SystemInfo | null; risk: R
               <div className="space-y-2">
                 {data.tradable ? (
                   <ManualTrade
-                    title={`Demo parayla ${symbol} dene`}
+                    title={tradeTitle(symbol, system?.execution_mode, environment)}
                     symbol={symbol}
                     risk={risk}
                     hasKey={Boolean(keys.data?.length)}

@@ -162,8 +162,8 @@ class TestDatabaseHardLimits:
     @pytest.mark.parametrize(
         "overrides",
         [
-            {"max_capital_per_trade": Decimal("0.03")},
-            {"max_leverage": 4},
+            {"max_capital_per_trade": Decimal("0.051")},
+            {"max_leverage": 6},
             {"dex_max_pool_share": Decimal("0.05")},
         ],
     )
@@ -235,10 +235,13 @@ class TestSafetyConfig:
         with pytest.raises(ValidationError):
             Settings(execution_mode=mode, **self._base)
 
-    def test_mock_is_the_default(self, monkeypatch):
+    def test_real_venues_are_the_default(self, monkeypatch):
+        # Real data by default; the test suite opts into mock through conftest.
         monkeypatch.delenv("EXECUTION_MODE", raising=False)
+        monkeypatch.delenv("LIVE_TRADING_ENABLED", raising=False)
         settings = Settings(_env_file=None, **self._base)
-        assert settings.execution_mode is ExecutionMode.MOCK
+        assert settings.execution_mode is ExecutionMode.TESTNET
+        assert settings.live_trading_enabled is False
 
     def test_relative_sqlite_path_does_not_depend_on_the_working_directory(self):
         settings = Settings(

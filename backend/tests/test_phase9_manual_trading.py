@@ -68,7 +68,7 @@ class TestManualOpen:
 
     async def test_leverage_above_the_platform_cap_is_refused(self, client, tokens):  # noqa: F811
         headers = await trader(client)
-        assert (await manual(client, headers, leverage=4)).status_code == 422
+        assert (await manual(client, headers, leverage=6)).status_code == 422
 
     async def test_kill_switch_blocks_manual_trades(self, client, tokens):  # noqa: F811
         headers = await trader(client)

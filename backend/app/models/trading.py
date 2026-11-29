@@ -31,6 +31,7 @@ class UserExchangeKey(IdMixin, TimestampMixin, Base):
         UniqueConstraint("user_id", "exchange", "label", name="user_exchange_label"),
         # Last line of defence: no code path can persist a withdraw-enabled key.
         CheckConstraint("can_withdraw = false", name="no_withdraw_keys"),
+        CheckConstraint("environment IN ('testnet', 'live')", name="key_environment"),
     )
 
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
@@ -45,6 +46,9 @@ class UserExchangeKey(IdMixin, TimestampMixin, Base):
     can_withdraw: Mapped[bool] = mapped_column(Boolean, default=False)
     validated_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # "testnet": the venue's test environment, play money. "live": real money; accepted
+    # only when the server runs with LIVE_TRADING_ENABLED=true.
+    environment: Mapped[str] = mapped_column(String(8), default="testnet")
 
 
 class DexWalletConfig(IdMixin, TimestampMixin, Base):

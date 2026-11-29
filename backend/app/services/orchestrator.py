@@ -45,9 +45,11 @@ from app.models.enums import (
 )
 from app.services.notifications import Notifier
 from app.trading.cex_executor import (
+    LIVE,
     CexExecutor,
     EntryRequest,
     ExchangeCredentials,
+    ExchangeSafetyError,
     ExecutionResult,
     ExecutionStatus,
     PlacedOrder,
@@ -74,7 +76,13 @@ logger = logging.getLogger(__name__)
 _MIN_STOP_MOVE = Decimal("0.0025")
 
 Web3Factory = Callable[[DexWalletConfig], Awaitable[Any]]
-ClientFactory = Callable[[Exchange, ExchangeCredentials, ExecutionMode], Any]
+# (exchange, credentials, mode, environment=...) -> ccxt-like client
+ClientFactory = Callable[..., Any]
+
+LIVE_DISABLED_MESSAGE = (
+    "Gerçek para ile işlem bu sunucuda kapalı. Testnet anahtarı kullanın; gerçek hesap için "
+    "sunucu sahibinin LIVE_TRADING_ENABLED=true ayarını açması gerekir."
+)
 
 # "Check the portfolio, trade, record it" must not interleave for one user, or two
 # requests both pass the checks before either position exists. This guards a single
@@ -206,6 +214,8 @@ class ExecutionOrchestrator:
         token = signal.token
         key = await self._active_key(user_id) if token.cex_symbol else None
         if key is not None:
+            if not self.environment_allowed(key):
+                return DispatchOutcome(user_id, "blocked", "live_disabled")
             return await self._execute_cex(signal, profile, token, key)
 
         wallet = await self._active_wallet(user_id)
@@ -260,11 +270,52 @@ class ExecutionOrchestrator:
             )
         ) is not None
 
+    def environment_allowed(self, key: UserExchangeKey) -> bool:
+        """Testnet keys always; live keys only while the server allows real money."""
+        return key.environment != LIVE or bool(self.settings.live_trading_enabled)
+
+    def mode_label(self, key: UserExchangeKey) -> str:
+        """What an order row records: "mock", or the key's own "testnet" / "live"."""
+        if self.settings.execution_mode is ExecutionMode.MOCK:
+            return ExecutionMode.MOCK.value
+        return key.environment
+
     def _executor(self, key: UserExchangeKey) -> CexExecutor:
+        """A client for this key's own environment; the factory refuses live when disabled."""
         client = self.client_factory(
-            key.exchange, open_credentials(self.cipher, key), self.settings.execution_mode
+            key.exchange,
+            open_credentials(self.cipher, key),
+            self.settings.execution_mode,
+            environment=key.environment,
         )
         return CexExecutor(client, key.exchange)
+
+    async def account_equity(self, user_id: str) -> Decimal | None:
+        """USDT equity of the user's active key; None when there is no usable key."""
+        key = await self._active_key(user_id)
+        if key is None or not self.environment_allowed(key):
+            return None
+        try:
+            executor = self._executor(key)
+        except ExchangeSafetyError:
+            return None
+        try:
+            return await executor.fetch_equity()
+        except BaseError as exc:
+            logger.warning("equity unavailable for user %s: %s", user_id, type(exc).__name__)
+            return None
+        finally:
+            await executor.close()
+
+    async def account_overview(self, key: UserExchangeKey) -> dict[str, Any]:
+        """Balance and open positions of one key, read from the venue. Raises on failure."""
+        if not self.environment_allowed(key):
+            raise RiskViolation("live_disabled", LIVE_DISABLED_MESSAGE)
+        executor = self._executor(key)
+        try:
+            return await executor.account_overview()
+        finally:
+            await executor.close()
 
     async def _execute_cex(
         self, signal: SignalEvent, profile: RiskProfile, token: Token, key: UserExchangeKey
@@ -349,7 +400,7 @@ class ExecutionOrchestrator:
                 parent_order_id=parent_id,
                 venue_type=VenueType.CEX,
                 venue=key.exchange.value,
-                execution_mode=self.settings.execution_mode.value,
+                execution_mode=self.mode_label(key),
                 symbol=symbol,
                 side=OrderSide(placed.side),
                 role=placed.role,
@@ -528,6 +579,10 @@ class ExecutionOrchestrator:
         key = await self.session.get(UserExchangeKey, position.credential_id)
         if key is None or not key.is_active:
             return
+        if not self.environment_allowed(key):
+            # The stop and take-profits keep resting on the venue; only trailing pauses.
+            logger.warning("position %s is on a live key while live is disabled", position.id)
+            return
         executor = self._executor(key)
         try:
             contract_size = await executor.contract_size(position.symbol)
@@ -615,7 +670,7 @@ class ExecutionOrchestrator:
                     position_id=position.id,
                     venue_type=VenueType.CEX,
                     venue=position.venue,
-                    execution_mode=self.settings.execution_mode.value,
+                    execution_mode=self.mode_label(key),
                     symbol=position.symbol,
                     side=stop_order.side,
                     role=OrderRole.STOP_LOSS,
@@ -772,6 +827,8 @@ class ExecutionOrchestrator:
         key = await self._active_key(user_id)
         if key is None:
             raise RiskViolation("no_exchange_key", "connect an exchange account first")
+        if not self.environment_allowed(key):
+            raise RiskViolation("live_disabled", LIVE_DISABLED_MESSAGE)
 
         symbol = token.cex_symbol
         idempotency = f"manual:{user_id}:{request_id}"
@@ -839,6 +896,8 @@ class ExecutionOrchestrator:
         key = await self.session.get(UserExchangeKey, position.credential_id)
         if key is None:
             raise RiskViolation("no_exchange_key", "the exchange key for this position is gone")
+        if not self.environment_allowed(key):
+            raise RiskViolation("live_disabled", LIVE_DISABLED_MESSAGE)
         executor = self._executor(key)
         try:
             closing = await executor.close_market(position.symbol)
@@ -846,7 +905,9 @@ class ExecutionOrchestrator:
             await executor.close()
         exit_price = closing.average if closing else None
         if closing is not None:
-            self.session.add(self._order_row(position, closing, f"{position.id}:close"))
+            self.session.add(
+                self._order_row(position, closing, f"{position.id}:close", self.mode_label(key))
+            )
         if exit_price is None:
             # A stop or take-profit already closed it on the venue: book those fills.
             try:
@@ -870,7 +931,9 @@ class ExecutionOrchestrator:
         self._close(position, "manual")
         await self._cancel_local_orders(position.id)
 
-    def _order_row(self, position: Position, placed: PlacedOrder, key: str) -> TradeOrder:
+    def _order_row(
+        self, position: Position, placed: PlacedOrder, key: str, mode: str
+    ) -> TradeOrder:
         return TradeOrder(
             client_order_id=client_order_id(key, placed.role.value),
             user_id=position.user_id,
@@ -878,7 +941,7 @@ class ExecutionOrchestrator:
             position_id=position.id,
             venue_type=VenueType.CEX,
             venue=position.venue,
-            execution_mode=self.settings.execution_mode.value,
+            execution_mode=mode,
             symbol=position.symbol,
             side=OrderSide(placed.side),
             role=placed.role,
@@ -912,6 +975,8 @@ class ExecutionOrchestrator:
         key = await self.session.get(UserExchangeKey, position.credential_id)
         if key is None:
             raise RiskViolation("no_exchange_key", "the exchange key for this position is gone")
+        if not self.environment_allowed(key):
+            raise RiskViolation("live_disabled", LIVE_DISABLED_MESSAGE)
 
         executor = self._executor(key)
         try:
@@ -932,7 +997,9 @@ class ExecutionOrchestrator:
                 part,
                 client_order_id(idempotency, OrderRole.CLOSE.value),
             )
-            self.session.add(self._order_row(position, closing, idempotency))
+            self.session.add(
+                self._order_row(position, closing, idempotency, self.mode_label(key))
+            )
             closed_base = closing.filled * contract_size
             self._realize_cex(position, closing.average, closed_base)
             position.remaining_amount -= closed_base
@@ -963,7 +1030,12 @@ class ExecutionOrchestrator:
                     order.status = OrderStatus.CANCELED
                 for leg in placed:
                     self.session.add(
-                        self._order_row(position, leg, f"{idempotency}:{leg.client_order_id}")
+                        self._order_row(
+                            position,
+                            leg,
+                            f"{idempotency}:{leg.client_order_id}",
+                            self.mode_label(key),
+                        )
                     )
                 take_profits = [leg for leg in placed if leg.role is OrderRole.TAKE_PROFIT]
                 if len(take_profits) == 2 and not position.tp1_filled:
@@ -1050,7 +1122,11 @@ class ExecutionOrchestrator:
                 else None
             )
             # One exchange client per account, reused for all its markets.
-            executor = self._executor(key) if key is not None else None
+            executor = (
+                self._executor(key)
+                if key is not None and self.environment_allowed(key)
+                else None
+            )
             try:
                 for position in group:
                     last = await self._mark_price(position, executor)
@@ -1109,7 +1185,12 @@ class ExecutionOrchestrator:
             )
         )
         for key in keys.scalars().all():
-            executor = self._executor(key)
+            try:
+                executor = self._executor(key)
+            except ExchangeSafetyError:
+                logger.error("kill switch cannot reach %s: live trading is disabled", key.id)
+                failed.append(key.exchange.value)
+                continue
             try:
                 outcome = await executor.flatten_all()
             except Exception:
@@ -1149,6 +1230,7 @@ class ExecutionOrchestrator:
                                 average=last,
                             ),
                             f"{position.id}:kill",
+                            self.mode_label(key),
                         )
                     )
                     self._realize_cex(position, last, position.remaining_amount)

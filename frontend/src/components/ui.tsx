@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Clock3,
   FlaskConical,
+  Gauge,
   Info,
   LoaderCircle,
   Minus,
@@ -14,8 +15,19 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from 'react'
-import type { Direction, RiskLevel, Severity, SignalStatus } from '../lib/api'
+import { Link } from 'react-router-dom'
+import type {
+  AccountEnvironment,
+  Direction,
+  NewsDirection,
+  RiskLevel,
+  Severity,
+  SignalStatus,
+} from '../lib/api'
+import { ENVIRONMENT_BADGE, type Tone } from '../lib/bot'
 import { explain } from '../lib/format'
+import { impactLabel, newsDirectionLabel, type ImpactLevel } from '../lib/news'
+import { useSession } from '../lib/session'
 
 export function Panel({
   title,
@@ -58,19 +70,150 @@ export function ModeNotice({
   mode: 'mock' | 'testnet' | undefined
   realPrices?: boolean
 }) {
+  const { environment } = useSession()
   if (!mode) return null
-  const text =
-    mode === 'mock'
-      ? realPrices
-        ? 'Demo ortamındasınız: para, borsa ve bakiye sahte; gerçek para kullanılmaz. Coin İncele sayfasındaki 15 büyük coinin (BTC, ETH, SOL ve diğerleri) fiyatı gerçek piyasadan gelir; ARB, UNI, AAVE, LDO ve OP fiyatları demo amaçlıdır.'
-        : 'Demo ortamındasınız: fiyatlar, borsa ve bakiye sahte. Gerçek para ya da gerçek borsa yok; her şeyi gönül rahatlığıyla deneyebilirsiniz.'
-      : 'Testnet ortamındasınız: fiyatlar gerçek piyasadan gelir, emirler borsanın demo hesabına gider. Bakiye sanal, gerçek para kullanılmaz.'
+  if (mode === 'mock') {
+    const text = realPrices
+      ? 'Demo ortamındasınız: para, borsa ve bakiye sahte; gerçek para kullanılmaz. Coin İncele sayfasındaki 15 büyük coinin (BTC, ETH, SOL ve diğerleri) fiyatı gerçek piyasadan gelir; ARB, UNI, AAVE, LDO ve OP fiyatları demo amaçlıdır.'
+      : 'Demo ortamındasınız: fiyatlar, borsa ve bakiye sahte. Gerçek para ya da gerçek borsa yok; her şeyi gönül rahatlığıyla deneyebilirsiniz.'
+    return <Notice tone="warn" icon={FlaskConical} text={text} />
+  }
+  if (environment === 'live') {
+    return (
+      <Notice
+        tone="down"
+        icon={ShieldAlert}
+        text="Gerçek Binance hesabınız bağlı: işlemler gerçek parayla açılır ve kâr da zarar da gerçektir. Risk limitlerinizi Bot Ayarları → Risk sekmesinden kontrol edin."
+      />
+    )
+  }
+  if (environment === 'testnet') {
+    return (
+      <Notice
+        tone="warn"
+        icon={FlaskConical}
+        text="Binance Futures test hesabınız bağlı: fiyatlar gerçek piyasadan gelir, emirler test hesabına gider. Bakiye sanal, gerçek para kullanılmaz."
+      />
+    )
+  }
+  if (environment === 'none') {
+    return (
+      <Notice
+        tone="info"
+        icon={Info}
+        text="Fiyatlar gerçek piyasadan gelir. İşlem açmak için önce Bot Ayarları → Borsa bağlantısı bölümünden Binance test hesabınızı bağlayın."
+      />
+    )
+  }
+  return null
+}
+
+function Notice({ tone, icon: Icon, text }: { tone: 'warn' | 'down' | 'info'; icon: LucideIcon; text: string }) {
+  const style = {
+    warn: 'border-warn/30 bg-warn/5 text-warn',
+    down: 'border-down/40 bg-down/10 text-down',
+    info: 'border-info/30 bg-info/5 text-info',
+  }[tone]
   return (
-    <p className="mb-4 flex items-start gap-2 rounded-md border border-warn/30 bg-warn/5 px-3 py-2 text-[12px] text-ink-2">
-      <FlaskConical size={14} className="mt-0.5 shrink-0 text-warn" aria-hidden />
-      {text}
+    <p className={`mb-4 flex items-start gap-2 rounded-md border px-3 py-2 text-[12px] ${style}`}>
+      <Icon size={14} className="mt-0.5 shrink-0" aria-hidden />
+      <span className="text-ink-2">{text}</span>
     </p>
   )
+}
+
+const toneChip: Record<Tone, string> = {
+  up: 'text-up bg-up/10 border-up/30',
+  down: 'text-down bg-down/10 border-down/30',
+  info: 'text-info bg-info/10 border-info/30',
+  warn: 'text-warn bg-warn/10 border-warn/30',
+  muted: 'text-ink-2 bg-raised border-line',
+}
+
+/** A small rounded label in one of the shared tones. */
+export function Chip({
+  tone = 'muted',
+  icon: Icon,
+  children,
+  className = '',
+}: {
+  tone?: Tone
+  icon?: LucideIcon
+  children: ReactNode
+  className?: string
+}) {
+  return (
+    <span
+      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded border px-1.5 py-0.5 text-[11px] font-semibold ${toneChip[tone]} ${className}`}
+    >
+      {Icon && <Icon size={12} aria-hidden />}
+      {children}
+    </span>
+  )
+}
+
+/** Where orders go: the active key's environment, or the demo venue in mock mode. */
+export function EnvironmentBadge({
+  mode,
+  environment,
+}: {
+  mode: 'mock' | 'testnet' | undefined
+  environment: AccountEnvironment | null
+}) {
+  if (!mode) return null
+  if (mode === 'mock') {
+    return (
+      <span className="num inline-flex items-center gap-1.5 rounded border border-warn/40 bg-warn/10 px-2 py-0.5 text-[11px] font-semibold text-warn">
+        <span className="live-dot size-1.5 rounded-full bg-warn" aria-hidden />
+        DEMO · SAHTE PARA
+      </span>
+    )
+  }
+  if (!environment) return null
+  const { label, tone } = ENVIRONMENT_BADGE[environment]
+  if (environment === 'none') {
+    return (
+      <Link
+        to="/bot?tab=keys"
+        className="inline-flex items-center gap-1.5 rounded border border-line bg-raised px-2 py-0.5 text-[11px] font-semibold text-ink-2 hover:text-ink"
+      >
+        <span className="size-1.5 rounded-full bg-ink-3" aria-hidden />
+        {label}
+      </Link>
+    )
+  }
+  const color = tone === 'down' ? 'border-down/50 bg-down/15 text-down' : 'border-warn/40 bg-warn/10 text-warn'
+  const dot = tone === 'down' ? 'bg-down' : 'bg-warn'
+  return (
+    <span className={`num inline-flex items-center gap-1.5 rounded border px-2 py-0.5 text-[11px] font-semibold ${color}`}>
+      <span className={`live-dot size-1.5 rounded-full ${dot}`} aria-hidden />
+      {label}
+    </span>
+  )
+}
+
+const impactTone: Record<ImpactLevel, Tone> = { low: 'muted', medium: 'info', high: 'warn' }
+
+export function ImpactBadge({ impact }: { impact: number | null }) {
+  const label = impactLabel(impact)
+  if (!label) return <Chip icon={LoaderCircle}>Analiz bekleniyor</Chip>
+  return (
+    <Chip tone={impactTone[label.level]} icon={Gauge}>
+      <span className="num">{label.text}</span>
+    </Chip>
+  )
+}
+
+export function NewsDirectionBadge({ direction }: { direction: NewsDirection | 'none' | null }) {
+  const text = newsDirectionLabel(direction)
+  if (direction === 'long') return <Chip tone="up" icon={ArrowUpRight}>{text}</Chip>
+  if (direction === 'short') return <Chip tone="down" icon={ArrowDownRight}>{text}</Chip>
+  return <Chip icon={Minus}>{text}</Chip>
+}
+
+/** A grey placeholder block that keeps the layout steady while data loads. */
+export function Skeleton({ className = '' }: { className?: string }) {
+  return <div aria-hidden className={`animate-pulse rounded-md bg-raised ${className}`} />
 }
 
 export function Stat({
