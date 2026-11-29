@@ -51,11 +51,19 @@ export function PageHeader({ title, description }: { title: string; description:
 }
 
 /** Says in plain words what the current environment means for the user's money. */
-export function ModeNotice({ mode }: { mode: 'mock' | 'testnet' | undefined }) {
+export function ModeNotice({
+  mode,
+  realPrices = false,
+}: {
+  mode: 'mock' | 'testnet' | undefined
+  realPrices?: boolean
+}) {
   if (!mode) return null
   const text =
     mode === 'mock'
-      ? 'Demo ortamındasınız: fiyatlar, borsa ve bakiye sahte. Gerçek para ya da gerçek borsa yok; her şeyi gönül rahatlığıyla deneyebilirsiniz.'
+      ? realPrices
+        ? 'Demo ortamındasınız: para, borsa ve bakiye sahte; gerçek para kullanılmaz. BTC, ETH ve SOL fiyatları gerçek piyasadan gelir, diğer tokenların fiyatları demo amaçlıdır.'
+        : 'Demo ortamındasınız: fiyatlar, borsa ve bakiye sahte. Gerçek para ya da gerçek borsa yok; her şeyi gönül rahatlığıyla deneyebilirsiniz.'
       : 'Testnet ortamındasınız: fiyatlar gerçek piyasadan gelir, emirler borsanın demo hesabına gider. Bakiye sanal, gerçek para kullanılmaz.'
   return (
     <p className="mb-4 flex items-start gap-2 rounded-md border border-warn/30 bg-warn/5 px-3 py-2 text-[12px] text-ink-2">
@@ -283,7 +291,7 @@ export function Tabs<T extends string>({
   onChange: (key: T) => void
 }) {
   return (
-    <div role="tablist" className="mb-4 flex gap-1 overflow-x-auto border-b border-line">
+    <div role="tablist" className="mb-4 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line">
       {tabs.map(({ key, label, icon: Icon }) => (
         <button
           key={key}

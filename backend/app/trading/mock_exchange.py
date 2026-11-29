@@ -65,6 +65,8 @@ class MockExchange:
             "ARB/USDT:USDT": MockMarket(mid=1.0),
             "UNI/USDT:USDT": MockMarket(mid=8.0),
             "BTC/USDT:USDT": MockMarket(mid=60_000.0, amount_step="0.0001", price_tick="0.1"),
+            "ETH/USDT:USDT": MockMarket(mid=3_000.0, amount_step="0.001", price_tick="0.01"),
+            "SOL/USDT:USDT": MockMarket(mid=150.0, amount_step="0.01", price_tick="0.01"),
             "AAVE/USDT:USDT": MockMarket(mid=180.0, price_tick="0.01"),
             "LDO/USDT:USDT": MockMarket(mid=1.6),
             "OP/USDT:USDT": MockMarket(mid=1.9),
@@ -360,14 +362,24 @@ class MockExchange:
 
 
 _REGISTRY: dict[tuple[str, str], MockExchange] = {}
+# Latest price per market, so an account created later opens at the same price.
+_MARKS: dict[str, float] = {}
 
 
 def get_mock_exchange(exchange_id: str, account: str) -> MockExchange:
     """One simulated account per key, so positions persist between requests."""
-    return _REGISTRY.setdefault((exchange_id, account), MockExchange(exchange_id=exchange_id))
+    key = (exchange_id, account)
+    exchange = _REGISTRY.get(key)
+    if exchange is None:
+        exchange = _REGISTRY[key] = MockExchange(exchange_id=exchange_id)
+        for symbol, price in _MARKS.items():
+            if symbol in exchange.markets_config:
+                exchange.set_mark(symbol, price)
+    return exchange
 
 
 def move_mock_market(symbol: str, price: float) -> None:
+    _MARKS[symbol] = price
     for exchange in _REGISTRY.values():
         if symbol in exchange.markets_config:
             exchange.set_mark(symbol, price)
@@ -375,3 +387,4 @@ def move_mock_market(symbol: str, price: float) -> None:
 
 def reset_mock_exchanges() -> None:
     _REGISTRY.clear()
+    _MARKS.clear()

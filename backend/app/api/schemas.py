@@ -53,6 +53,8 @@ class SystemInfo(BaseModel):
     execution_mode: str
     llm_provider: str
     live_trading_available: bool = False
+    # BTC, ETH and SOL prices come from the real market (keyless, read-only).
+    real_prices: bool = False
 
 
 class SignalOut(ORMModel):

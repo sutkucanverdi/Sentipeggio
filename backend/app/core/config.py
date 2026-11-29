@@ -77,6 +77,18 @@ class Settings(BaseSettings):
 
     telegram_bot_token: str = ""
 
+    # Real prices for BTC, ETH and SOL from public endpoints, read with no API key. They
+    # power the coin outlook and, in mock mode, move the demo market to the real price.
+    # Orders still go only to the mock exchange or a testnet.
+    public_market_data: bool = True
+    binance_public_url: str = "https://api.binance.com"
+    okx_public_url: str = "https://www.okx.com"
+    # Comma separated RSS feeds for headlines. Empty turns headlines off.
+    news_feeds: str = (
+        "https://www.coindesk.com/arc/outboundfeeds/rss/,"
+        "https://cointelegraph.com/rss,https://decrypt.co/feed"
+    )
+
     # True runs the signal and position loops inside the API process. Turn it off when
     # Celery workers are deployed.
     run_inline_worker: bool = True
@@ -112,6 +124,10 @@ class Settings(BaseSettings):
     @property
     def cors_origin_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+    @property
+    def news_feed_list(self) -> tuple[str, ...]:
+        return tuple(url.strip() for url in self.news_feeds.split(",") if url.strip())
 
     @property
     def operator_email_set(self) -> frozenset[str]:

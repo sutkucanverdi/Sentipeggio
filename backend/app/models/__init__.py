@@ -1,3 +1,4 @@
+from app.models.forecast import Forecast
 from app.models.signal import SignalEvent
 from app.models.token import AuditFinding, DaoProposal, DocumentChunk, Token, TokenUnlock
 from app.models.trading import DexWalletConfig, Position, TradeOrder, UserExchangeKey
@@ -9,6 +10,7 @@ __all__ = [
     "DaoProposal",
     "DexWalletConfig",
     "DocumentChunk",
+    "Forecast",
     "NotificationChannel",
     "Position",
     "RiskProfile",

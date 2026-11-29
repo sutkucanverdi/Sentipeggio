@@ -235,7 +235,7 @@ frontend'de 65 test geçiyor, `tsc` ve derleme temiz.
 | Frontend testleri | Eklendi (65 test); `format.ts`'te 6 hata bulunup düzeltildi | `npm test` |
 | Belgelere soru-cevap | Eklendi: atıflı yanıt, belgede yoksa "yok" diyor | 29 test; panelde gerçek Gemini ile denendi |
 | Getirme sorgusu | İyileştirildi: başlığa ek olarak olayın gerçekleri de sorguda | Testler |
-| CI ve belgeler | Eklendi: `.github/workflows/ci.yml`, README, `docs/ARCHITECTURE.md`, `CONTRIBUTING.md`, `SECURITY.md` | CI henüz GitHub'da çalışmadı |
+| CI ve belgeler | Eklendi: `.github/workflows/ci.yml`, README, `docs/ARCHITECTURE.md`, `CONTRIBUTING.md`, `SECURITY.md` | CI GitHub'da çalıştı ve geçti (PR #1) |
 
 ### Kalanlar ve bilinen sınırlar
 

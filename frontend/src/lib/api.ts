@@ -259,6 +259,70 @@ export interface SystemInfo {
   execution_mode: 'mock' | 'testnet'
   llm_provider: string
   live_trading_available: boolean
+  real_prices?: boolean
+}
+
+export interface CoinCard {
+  symbol: string
+  name: string
+  price: string | null
+  change_24h: number | null
+  tradable: boolean
+}
+
+export type Outcome = 'up' | 'flat' | 'down'
+
+export interface Odds {
+  up: number
+  flat: number
+  down: number
+  most_likely: Outcome
+}
+
+export interface CoinOutlook {
+  symbol: string
+  name: string
+  horizon_days: number
+  generated_at: string
+  source: string
+  facts: {
+    price: number
+    change_24h: number | null
+    change_7d: number | null
+    change_30d: number | null
+    volatility: 'sakin' | 'normal' | 'hareketli'
+    weekly_swing: number
+    trend: 'up' | 'down'
+  }
+  price_only: {
+    odds: Odds
+    low: number
+    high: number
+    band: number
+    similar_days: number
+    reasons: string[]
+  }
+  with_news: Odds
+  news: {
+    available: boolean
+    score: number
+    summary: string
+    positives: string[]
+    negatives: string[]
+    model: string
+    shift: number
+    headlines: { title: string; link: string | null; source: string; published_at: string | null }[]
+  }
+  replay: {
+    days: number
+    hit_rate: number | null
+    baseline_hit_rate: number | null
+    brier: number
+    baseline_brier: number
+    range_rate: number | null
+  }
+  track: Record<'price' | 'news', { resolved: number; hits: number; pending: number }>
+  tradable: boolean
 }
 
 const TOKEN_KEY = 'chainpulse.session'
@@ -356,6 +420,8 @@ export const api = {
     post<Signal>(`/demo/signals/${id}/market-move`, body),
 
   tokens: () => request<Token[]>('/tokens'),
+  coins: () => request<CoinCard[]>('/outlook'),
+  outlook: (symbol: string) => request<CoinOutlook>(`/outlook/${symbol}`),
   dueDiligence: (symbol: string) => request<DueDiligence>(`/tokens/${symbol}/due-diligence`),
   search: (symbol: string, q: string) =>
     request<SearchHit[]>(`/tokens/${symbol}/search?q=${encodeURIComponent(q)}`),

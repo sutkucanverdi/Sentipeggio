@@ -12,6 +12,7 @@ Veri kaynakları → Kural dedektörleri → RAG + LLM analizi → %2 piyasa tey
 
 ## Özellikler
 
+- **Coin İncele (yeni başlayanlar için):** BTC, ETH ve SOL için gerçek fiyat, sade Türkçe özet ve önümüzdeki 7 gün için yükseliş / yatay / düşüş senaryoları. Senaryolar iki türlü gösterilir: yalnızca fiyat geçmişine göre ve son haberler de hesaba katılınca. Her senaryonun yanında dürüstlük kutusu durur: aynı yöntem geçen yılın her gününde, yalnızca o güne kadarki veriyle yeniden çalıştırılır ve isabet oranı "hiç analiz yapmadan tahmin" ile karşılaştırılır. Panel her gün bir tahmin kaydeder ve 7 gün sonra tutup tutmadığını kendisi işaretler. Aynı sayfadan demo parayla işlem açılır; mock modda bu üç coinin fiyatı gerçek piyasayı izler. Fiyatlar Binance/OKX'in herkese açık uçlarından **API anahtarı olmadan, yalnızca okunarak** alınır; haberler CoinDesk, Cointelegraph ve Decrypt RSS akışlarından gelir ve `GEMINI_API_KEY` varsa Gemini, yoksa kelime sayımıyla değerlendirilir.
 - **Token Röntgeni:** kilit açılımları, DAO oylamaları, denetim bulguları ve yüklediğiniz belgeler (metin, URL, PDF) üzerinde arama. LLM yorumu yalnızca kendisine verilen belge parçalarına atıf yapabilir.
 - **Belgelere sor:** Token Röntgeni'nde bir token hakkında düz Türkçe soru sorulur; yanıt yalnızca o token için eklenen belgelerden hazırlanır ve dayandığı bölümler gösterilir. Belgede cevap yoksa bunu söyler, yatırım tavsiyesi vermez. `GEMINI_API_KEY` yoksa belgelerden ilgili cümleler alıntılanır.
 - **Sinyal akışı:** yönü kural dedektörleri belirler, LLM onaylar veya engeller, emir ancak fiyat sinyal yönünde en az %2 hareket ederse açılır.
@@ -137,7 +138,7 @@ Güvenlik açığı bildirmek için [SECURITY.md](SECURITY.md) dosyasına bakın
 
 - Borsa katmanı **OKX demo hesabında uçtan uca doğrulandı**. Binance, Bybit ve Gate testnet'lerinde ve DEX tarafında gerçek ağda henüz çalıştırılmadı; bunlar mock borsa ve mock RPC ile test edildi.
 - Zamanlanmış kaynaklar yalnızca Snapshot (DAO oylamaları) ve DefiLlama'dır (kilit açılımları). **Balina transferi ve denetim bulgusu sinyalleri henüz canlı veri kaynağına bağlı değil**; dedektörleri hazırdır ve şimdilik yalnızca simülatör senaryolarıyla tetiklenir.
-- **Geriye dönük test (backtest) henüz yok.** Strateji geçmiş veride sınanmadı; kârlılık hakkında hiçbir iddia yoktur.
+- **Sinyal stratejisinin geriye dönük testi henüz yok.** Coin İncele'deki 7 günlük senaryolar geçmiş veride sınanır ve sonucu sayfada gösterilir: fiyat aralığı haftaların yaklaşık %80'inde tutuyor, yön tahmini ise basit tahminden belirgin biçimde iyi değil. Sayfa bunu kullanıcıya açıkça söyler. Kârlılık hakkında hiçbir iddia yoktur.
 - Canlı işlem yoktur.
 
 ## Üretime çıkmadan önce bilinmesi gerekenler

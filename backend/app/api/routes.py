@@ -81,6 +81,7 @@ from app.intelligence.documents import (
 )
 from app.intelligence.embeddings import EmbeddingError
 from app.intelligence.market_data import ExchangeMarketData, MarketDataError, MockMarketData
+from app.intelligence.public_market import has_public_data
 from app.models import (
     AuditFinding,
     AuditLog,
@@ -114,12 +115,14 @@ from app.services.notifications import (
     validate_public_url,
 )
 from app.services.orchestrator import seal_credentials
+from app.services.price_sync import sync_real_prices
 from app.services.runtime import (
     build_orchestrator,
     build_trading_pipeline,
     get_embedder,
     get_market_data,
     get_notifier,
+    get_public_market,
 )
 from app.trading.cex_executor import (
     ExchangeCredentials,
@@ -211,6 +214,7 @@ async def system_info() -> SystemInfo:
     return SystemInfo(
         execution_mode=settings.execution_mode.value,
         llm_provider=settings.gemini_model if settings.gemini_api_key else "offline-heuristic",
+        real_prices=settings.public_market_data,
     )
 
 
@@ -330,14 +334,25 @@ async def token_candles(
 ) -> CandlesOut:
     token = await _token_by_symbol(session, symbol)
     market = get_market_data()
+    public = get_public_market()
+    # In mock mode the demo market follows the real price of these coins, so the chart
+    # shows the real history too. On testnet the chart stays on the venue's own prices.
+    real = (
+        public is not None
+        and isinstance(market, MockMarketData)
+        and has_public_data(token.symbol)
+    )
     try:
-        candles = await market.candles(token, timeframe, limit)
+        if real:
+            candles = await public.candles(token.symbol, timeframe, limit)
+        else:
+            candles = await market.candles(token, timeframe, limit)
     except MarketDataError as exc:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
     return CandlesOut(
         symbol=token.symbol,
         timeframe=timeframe,
-        simulated=isinstance(market, MockMarketData),
+        simulated=isinstance(market, MockMarketData) and not real,
         candles=[
             CandleOut(
                 time=c.time, open=c.open, high=c.high, low=c.low, close=c.close, volume=c.volume
@@ -741,6 +756,8 @@ async def manual_trade(
     """Open a trade by hand. Every risk rule still applies; only the signal gate is skipped."""
     token = await _token_by_symbol(session, body.symbol)
     await _profile(session, user.id)
+    # Mock mode: a demo BTC/ETH/SOL trade fills at the real price of this moment.
+    await sync_real_prices(session, [token.symbol])
     orchestrator = build_orchestrator(session)
     try:
         outcome = await orchestrator.open_manual(
