@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import type { TrackStats } from './api'
 import {
+  hitRange,
+  hitText,
+  returnTone,
+  signedPercent,
   baseSymbol,
   confidencePct,
   countdownText,
@@ -155,5 +160,43 @@ describe('wizardIssues', () => {
 
   it('has nothing to block on the last step', () => {
     expect(wizardIssues('test', state({ apiKey: '', apiSecret: '' }))).toEqual([])
+  })
+})
+
+const trackStats = (fields: Partial<TrackStats> = {}): TrackStats => ({
+  count: 20,
+  hits: 11,
+  hit_rate: 0.55,
+  hit_low: 0.34,
+  hit_high: 0.74,
+  avg_return: 0.0021,
+  always_long_return: -0.001,
+  ...fields,
+})
+
+describe('track record helpers', () => {
+  it('signs returns and keeps zero plain', () => {
+    expect(signedPercent(0.0123)).toBe('+%1,2')
+    expect(signedPercent(-0.004)).toBe('−%0,4')
+    expect(signedPercent(0.00001)).toBe('%0,0')
+    expect(signedPercent(null)).toBe('—')
+    expect(signedPercent(Number.NaN)).toBe('—')
+  })
+
+  it('shows the hit rate with its count', () => {
+    expect(hitText(trackStats())).toBe('%55 · 11/20')
+    expect(hitText(trackStats({ count: 0, hits: 0, hit_rate: null }))).toBe('—')
+  })
+
+  it('explains the likely range in words', () => {
+    expect(hitRange(trackStats())).toBe('Gerçek oran büyük olasılıkla %34 ile %74 arasında')
+    expect(hitRange(trackStats({ count: 0, hit_low: null, hit_high: null }))).toBe('')
+  })
+
+  it('colours returns by sign', () => {
+    expect(returnTone(0.01)).toBe('up')
+    expect(returnTone(-0.01)).toBe('down')
+    expect(returnTone(0)).toBe('muted')
+    expect(returnTone(null)).toBe('muted')
   })
 })

@@ -1,5 +1,6 @@
 """The news bot ("Otomatik Pilot"): settings, decisions, approvals and reports."""
 
+from dataclasses import asdict
 from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Literal
@@ -13,6 +14,7 @@ from app.api.deps import CurrentUser, SessionDep, SlidingWindowLimiter
 from app.autotrader.jobs import build_report_writer, get_bot_service
 from app.autotrader.reports import ReportWriter, generate_report
 from app.autotrader.service import BotService, DecisionConflict, DecisionNotFound
+from app.autotrader.track import track_report
 from app.core.config import get_settings
 from app.core.constants import HARD_MAX_LEVERAGE
 from app.models import BotDecision, BotReport, NewsArticle, RiskProfile, UserExchangeKey
@@ -100,6 +102,44 @@ class ReportOut(BaseModel):
     body_tr: str
     model: str
     created_at: datetime
+
+
+class TrackStatsOut(BaseModel):
+    count: int
+    hits: int
+    hit_rate: float | None
+    hit_low: float | None
+    hit_high: float | None
+    avg_return: float | None
+    always_long_return: float | None
+
+
+class TrackGroupOut(BaseModel):
+    key: str
+    label: str
+    horizons: dict[str, TrackStatsOut]
+
+
+class TrackRecentOut(BaseModel):
+    symbol: str
+    direction: str
+    impact: int
+    title: str
+    source: str
+    entry_at: datetime
+    entry_price: Decimal | None
+    moves: dict[str, float | None]
+
+
+class TrackRecordOut(BaseModel):
+    min_impact: int
+    fee_round_trip: float
+    verdict: str
+    verdict_level: Literal["waiting", "no_edge", "edge"]
+    groups: list[TrackGroupOut]
+    recent: list[TrackRecentOut]
+    recorded: int
+    pending: int
 
 
 # --- helpers -----------------------------------------------------------------------------
@@ -252,6 +292,17 @@ async def reject_decision(
     decision_id: str, session: SessionDep, user: CurrentUser, service: BotServiceDep
 ) -> DecisionOut:
     return await _act("reject", decision_id, session, user.id, service)
+
+
+# --- track record ------------------------------------------------------------------------
+@router.get("/bot/track-record", response_model=TrackRecordOut)
+async def get_track_record(session: SessionDep, user: CurrentUser) -> TrackRecordOut:
+    """How the headlines the bot reads turned out on the real price afterwards."""
+    profile = await _profile(session, user.id)
+    report = await track_report(
+        session, user.id, profile.min_news_impact, get_settings().exchange_fee_rate
+    )
+    return TrackRecordOut.model_validate(asdict(report))
 
 
 # --- reports -----------------------------------------------------------------------------

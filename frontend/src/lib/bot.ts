@@ -1,6 +1,15 @@
 // Pure helpers for Otomatik Pilot and the Binance connection wizard.
 
-import type { ApprovalMode, BotDecision, DecisionStatus, KeyEnvironment } from './api'
+import type {
+  ApprovalMode,
+  BotDecision,
+  DecisionStatus,
+  KeyEnvironment,
+  TrackHorizon,
+  TrackRecord,
+  TrackStats,
+} from './api'
+import { percent } from './format'
 
 export type Tone = 'up' | 'down' | 'info' | 'warn' | 'muted'
 
@@ -168,4 +177,44 @@ export function environmentOf(
   const active = keys.find((key) => key.is_active)
   if (!active) return 'none'
   return active.environment ?? 'testnet'
+}
+
+// Track record ---------------------------------------------------------------------------
+
+export const TRACK_HORIZONS: { key: TrackHorizon; label: string }[] = [
+  { key: '1h', label: '1 saat' },
+  { key: '4h', label: '4 saat' },
+  { key: '24h', label: '24 saat' },
+]
+
+export const VERDICT_TONE: Record<TrackRecord['verdict_level'], Tone> = {
+  waiting: 'info',
+  no_edge: 'warn',
+  edge: 'up',
+}
+
+/** "+%1,2" / "−%0,4" / "—": a return or a price move as a signed percentage. */
+export function signedPercent(value: number | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return '—'
+  const text = percent(Math.abs(value))
+  if (text === '%0,0') return text
+  return `${value >= 0 ? '+' : '−'}${text}`
+}
+
+/** "%55 · 11/20" for a hit rate, or "—" with no result yet. */
+export function hitText(stats: TrackStats): string {
+  if (!stats.count || stats.hit_rate === null) return '—'
+  return `${percent(stats.hit_rate, 0)} · ${stats.hits}/${stats.count}`
+}
+
+/** "%35 ile %75 arası": the 95% range of the hit rate, for a tooltip. */
+export function hitRange(stats: TrackStats): string {
+  if (!stats.count || stats.hit_low === null || stats.hit_high === null) return ''
+  return `Gerçek oran büyük olasılıkla ${percent(stats.hit_low, 0)} ile ${percent(stats.hit_high, 0)} arasında`
+}
+
+/** The tone for a return: green above zero, red below, grey without one. */
+export function returnTone(value: number | null | undefined): Tone {
+  if (value === null || value === undefined || !Number.isFinite(value)) return 'muted'
+  return value > 0 ? 'up' : value < 0 ? 'down' : 'muted'
 }

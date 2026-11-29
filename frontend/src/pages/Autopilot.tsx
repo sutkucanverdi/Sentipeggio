@@ -39,6 +39,7 @@ import {
   type BotReport,
   type BotSettings,
   type RiskProfile,
+  type TrackRecord,
 } from '../lib/api'
 import {
   APPROVAL_MODES,
@@ -47,9 +48,15 @@ import {
   countdownText,
   decisionDirection,
   decisionStatus,
+  hitRange,
+  hitText,
   impactExplanation,
   isExpired,
+  returnTone,
+  signedPercent,
   thresholdIssues,
+  TRACK_HORIZONS,
+  type Tone,
 } from '../lib/bot'
 import { dateTime, explain, percent, relativeTime, usd } from '../lib/format'
 import { safeUrl } from '../lib/news'
@@ -662,6 +669,150 @@ function DecisionLog({
   )
 }
 
+// Track record ---------------------------------------------------------------------------
+
+const TONE_TEXT: Record<Tone, string> = {
+  up: 'text-up',
+  down: 'text-down',
+  info: 'text-info',
+  warn: 'text-warn',
+  muted: 'text-ink-3',
+}
+
+const VERDICT_BOX: Record<TrackRecord['verdict_level'], string> = {
+  waiting: 'border-info/30 bg-info/5',
+  no_edge: 'border-warn/40 bg-warn/5',
+  edge: 'border-up/40 bg-up/5',
+}
+
+function TrackTable({ record }: { record: TrackRecord }) {
+  const own = record.groups.find((group) => group.key === 'threshold')
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[520px] text-left text-xs">
+        <thead>
+          <tr className="border-b border-line text-ink-3">
+            <th className="py-2 pr-3 font-medium">Haberler</th>
+            {TRACK_HORIZONS.map((horizon) => (
+              <th key={horizon.key} className="px-2 py-2 font-medium">
+                {horizon.label} sonra
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-line">
+          {record.groups.map((group) => (
+            <tr key={group.key}>
+              <th scope="row" className="py-2 pr-3 font-medium text-ink-2">
+                {group.label}
+              </th>
+              {TRACK_HORIZONS.map((horizon) => {
+                const stats = group.horizons[horizon.key]
+                return (
+                  <td key={horizon.key} className="px-2 py-2 align-top" title={hitRange(stats)}>
+                    <div className="num text-ink">{hitText(stats)}</div>
+                    <div className={`num text-[11px] ${TONE_TEXT[returnTone(stats.avg_return)]}`}>
+                      {stats.count ? `ort. ${signedPercent(stats.avg_return)}` : ''}
+                    </div>
+                  </td>
+                )
+              })}
+            </tr>
+          ))}
+          {own && (
+            <tr className="text-ink-3">
+              <th scope="row" className="py-2 pr-3 font-medium">
+                Karşılaştırma: aynı anlarda hep yükseliş deseydik
+              </th>
+              {TRACK_HORIZONS.map((horizon) => {
+                const stats = own.horizons[horizon.key]
+                return (
+                  <td key={horizon.key} className="px-2 py-2 align-top">
+                    <div className={`num text-[11px] ${TONE_TEXT[returnTone(stats.always_long_return)]}`}>
+                      {stats.count ? `ort. ${signedPercent(stats.always_long_return)}` : '—'}
+                    </div>
+                  </td>
+                )
+              })}
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function TrackRecent({ record }: { record: TrackRecord }) {
+  if (!record.recent.length) return null
+  return (
+    <details className="group/details mt-3">
+      <summary className="flex cursor-pointer list-none items-center gap-1.5 text-xs font-semibold text-ink-2 hover:text-ink">
+        <ChevronRight size={12} className="shrink-0 transition-transform group-open/details:rotate-90" aria-hidden />
+        Son {record.recent.length} haber ve sonrasında fiyat ne yaptı
+      </summary>
+      <ul className="mt-2 divide-y divide-line">
+        {record.recent.map((item) => (
+          <li key={`${item.entry_at}-${item.title}`} className="py-2">
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-ink-3">
+              <Chip tone={item.direction === 'long' ? 'up' : 'down'}>
+                {item.symbol} · {item.direction === 'long' ? 'yükseliş dedi' : 'düşüş dedi'}
+              </Chip>
+              <span className="num">etki {item.impact}</span>
+              <span>· {item.source}</span>
+              <span>· {relativeTime(item.entry_at)}</span>
+            </div>
+            <p className="mt-1 text-[13px] leading-snug wrap-anywhere">{item.title}</p>
+            <p className="num mt-1 flex flex-wrap gap-x-3 text-[11px]">
+              {TRACK_HORIZONS.map((horizon) => {
+                const value = item.moves[horizon.key]
+                return (
+                  <span key={horizon.key} className={TONE_TEXT[returnTone(value)]}>
+                    {horizon.label}: {value === null ? 'bekleniyor' : signedPercent(value)}
+                  </span>
+                )
+              })}
+            </p>
+          </li>
+        ))}
+      </ul>
+    </details>
+  )
+}
+
+function TrackRecordPanel() {
+  const record = useResource(api.trackRecord)
+  usePolling(record.reload, 60_000)
+  const data = record.data
+  return (
+    <Panel title="Bot ne kadar isabetli?" aside={<Scale size={15} className="text-ink-3" aria-hidden />}>
+      <ErrorNote message={record.error} />
+      {record.loading && !data && <Skeleton className="h-28 w-full" />}
+      {data && (
+        <>
+          <p className={`rounded-md border px-3 py-2.5 text-[13px] leading-relaxed ${VERDICT_BOX[data.verdict_level]}`}>
+            {data.verdict}
+          </p>
+          <p className="mt-3 text-xs leading-relaxed text-ink-2">
+            Bot kurallarına uyan her haber için, botun haberi okuduğu andaki gerçek fiyat ile 1, 4 ve
+            24 saat sonraki gerçek fiyat karşılaştırılır. Tabloda üstteki sayı, ücretler düşüldükten
+            sonra kârlı çıkan haberlerin oranı; alttaki, işlem başına ortalama sonuç.
+          </p>
+          <div className="mt-3">
+            <TrackTable record={data} />
+          </div>
+          <TrackRecent record={data} />
+          <p className="mt-3 text-[11px] leading-relaxed text-ink-3">
+            {data.recorded} haber kaydedildi, {data.pending} tanesinin sonucu bekleniyor. İşlem başına{' '}
+            {percent(data.fee_round_trip, 2)} ücret düşülür. Kaldıraç, zarar durdur ve kâr al hesaba
+            katılmaz: 3x kaldıraçla sonuç, iki yönde de üç kat olurdu. Geçmişteki sonuç geleceği
+            garanti etmez.
+          </p>
+        </>
+      )}
+    </Panel>
+  )
+}
+
 // Reports --------------------------------------------------------------------------------
 
 function ReportBody({ report }: { report: BotReport }) {
@@ -808,6 +959,8 @@ export function AutopilotPage({
             />
             <LimitsPanel risk={risk} />
           </div>
+
+          <TrackRecordPanel />
 
           <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
             <DecisionLog decisions={log.data} loading={log.loading} error={log.error} now={now} />

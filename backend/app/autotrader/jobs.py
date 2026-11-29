@@ -1,5 +1,7 @@
 """Worker hooks for the news bot; the manager wires them into ``app/services/jobs.py``."""
 
+from collections.abc import Callable
+from datetime import datetime
 from functools import lru_cache
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -12,7 +14,9 @@ from app.autotrader.reports import (
     daily,
 )
 from app.autotrader.service import BotService
+from app.autotrader.track import update_outcomes
 from app.core.config import get_settings
+from app.db.base import utcnow
 from app.services.runtime import build_orchestrator, get_notifier, get_public_market
 
 
@@ -58,6 +62,17 @@ async def expire_approvals(
 ) -> int:
     """Marks approvals that waited too long as expired; returns how many."""
     return await (service or get_bot_service()).expire(factory)
+
+
+async def update_news_outcomes(
+    factory: async_sessionmaker[AsyncSession], clock: Callable[[], datetime] = utcnow
+) -> int:
+    """Records new headlines and fills in their later real prices; returns rows changed."""
+    market = get_public_market()
+    if market is None:
+        return 0
+    async with factory() as session:
+        return await update_outcomes(session, market, clock())
 
 
 async def daily_reports(
