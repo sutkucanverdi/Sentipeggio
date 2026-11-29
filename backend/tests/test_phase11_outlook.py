@@ -14,6 +14,7 @@ from sqlalchemy import select
 from app.api import outlook as outlook_api
 from app.api import routes
 from app.core.coins import COINS
+from app.core.config import get_settings
 from app.core.security import create_token
 from app.db.session import get_session
 from app.intelligence.market_data import Candle, MarketDataError, MockMarketData
@@ -677,6 +678,27 @@ class TestRealPriceInMockMode:
         monkeypatch.setattr(price_sync, "get_public_market", lambda: FakeMarket([1.0, 2.0]))
         assert await price_sync.sync_real_prices(session, ["ARB"]) == 0
 
+    async def test_testnet_keeps_stored_prices_current(self, session, btc, monkeypatch):
+        feed = MockMarketData()
+        monkeypatch.setenv("EXECUTION_MODE", "testnet")
+        get_settings.cache_clear()
+        try:
+            monkeypatch.setattr(
+                price_sync, "get_public_market", lambda: FakeMarket([58000.0, 59078.5])
+            )
+            monkeypatch.setattr(price_sync, "get_market_data", lambda: feed)
+            exchange = get_mock_exchange("bybit", "testnet-check")
+            mid_before = exchange.markets_config["BTC/USDT:USDT"].mid
+            assert await price_sync.sync_real_prices(session) == len(COINS)
+            await session.refresh(btc)
+            assert btc.price_usd == D("59078.5")
+            # Orders on testnet use the venue's prices: the demo market is left alone.
+            assert "BTC" not in feed._snapshots
+            assert exchange.markets_config["BTC/USDT:USDT"].mid == mid_before
+        finally:
+            monkeypatch.delenv("EXECUTION_MODE")
+            get_settings.cache_clear()
+
     async def test_a_failing_source_leaves_prices_alone(self, session, btc, monkeypatch):
         market = FakeMarket([1.0, 2.0])
         market.fail = True
@@ -693,6 +715,18 @@ class TestRealPriceInMockMode:
             await http.get("/api/v1/tokens/BTC/candles?timeframe=1d&limit=50", headers=headers)
         ).json()
         assert body["simulated"] is False and len(body["candles"]) == 50
+
+    async def test_testnet_chart_uses_the_real_market(self, http, headers, btc, monkeypatch):
+        class SlowVenue:
+            async def candles(self, token, timeframe, limit):
+                raise AssertionError("the testnet venue should not be asked")
+
+        monkeypatch.setattr(routes, "get_public_market", lambda: FakeMarket(walk(200)))
+        monkeypatch.setattr(routes, "get_market_data", lambda: SlowVenue())
+        body = (
+            await http.get("/api/v1/tokens/BTC/candles?timeframe=1d&limit=30", headers=headers)
+        ).json()
+        assert body["simulated"] is False and len(body["candles"]) == 30
 
     async def test_other_tokens_keep_the_demo_chart(self, http, headers, session, monkeypatch):
         session.add(

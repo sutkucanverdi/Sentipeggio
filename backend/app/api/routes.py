@@ -343,13 +343,9 @@ async def token_candles(
     token = await _token_by_symbol(session, symbol)
     market = get_market_data()
     public = get_public_market()
-    # In mock mode the demo market follows the real price of these coins, so the chart
-    # shows the real history too. On testnet the chart stays on the venue's own prices.
-    real = (
-        public is not None
-        and isinstance(market, MockMarketData)
-        and has_public_data(token.symbol)
-    )
+    # The chart always shows the real market for the major coins: in mock mode the demo
+    # market follows it, and the testnet's own order book is thin and often slow.
+    real = public is not None and has_public_data(token.symbol)
     try:
         if real:
             candles = await public.candles(token.symbol, timeframe, limit)

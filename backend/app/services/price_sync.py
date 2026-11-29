@@ -1,7 +1,10 @@
-"""Keeps the demo market on the real price of BTC, ETH and SOL in mock mode.
+"""Keeps the stored coin prices on the real market price.
 
-The money stays fake and orders stay on the mock exchange; only the price is real, so a
-beginner's demo trade behaves like the market they read about.
+In every mode the ``tokens`` table follows the real price, so pages that show the stored
+price (Token Röntgeni, risk notes) are current. In mock mode the demo market and the demo
+exchange move with it too: the money stays fake and orders stay on the mock exchange, so a
+beginner's demo trade behaves like the market they read about. On testnet and live the
+orders and stops keep using the venue's own prices.
 """
 
 import logging
@@ -20,13 +23,12 @@ logger = logging.getLogger(__name__)
 
 
 async def sync_real_prices(session: AsyncSession, symbols: list[str] | None = None) -> int:
-    """Returns how many coins were moved. Does nothing outside mock mode."""
-    if get_settings().execution_mode is not ExecutionMode.MOCK:
-        return 0
+    """Returns how many coins got a fresh price."""
     public = get_public_market()
-    feed = get_market_data()
-    if public is None or not isinstance(feed, MockMarketData):
+    if public is None:
         return 0
+    feed = get_market_data()
+    demo = get_settings().execution_mode is ExecutionMode.MOCK and isinstance(feed, MockMarketData)
     wanted = [s.upper() for s in symbols] if symbols else list(PUBLIC_PAIRS)
     wanted = [s for s in wanted if s in PUBLIC_PAIRS]
     if not wanted:
@@ -48,9 +50,10 @@ async def sync_real_prices(session: AsyncSession, symbols: list[str] | None = No
             except MarketDataError as exc:
                 logger.warning("real price for %s unavailable: %s", token.symbol, exc)
                 continue
-        feed.set_price(token.symbol, price)
-        if token.cex_symbol:
-            move_mock_market(token.cex_symbol, float(price))
+        if demo:
+            feed.set_price(token.symbol, price)  # type: ignore[union-attr]
+            if token.cex_symbol:
+                move_mock_market(token.cex_symbol, float(price))
         token.price_usd = price
         moved += 1
     if moved:

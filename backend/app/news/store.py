@@ -100,6 +100,93 @@ def tag_coins(title: str, summary: str = "", hints: Iterable[str] = ()) -> list[
     return found[:MAX_COINS]
 
 
+# --- crypto relevance -------------------------------------------------------------------
+# Crypto outlets also publish general markets, tech and AI stories (Nvidia stock, bank
+# failures, chip exports). Only stories with a tagged coin or a crypto term are kept.
+_CRYPTO_TERMS = re.compile(
+    _L
+    + "(?:"
+    + "|".join(
+        (
+            r"crypto\w*",
+            r"kripto\w*",
+            r"\w*coin\w*",  # bitcoin, altcoin, stablecoin, coinbase, "coinler"
+            r"token\w*",
+            r"blockchain\w*",
+            r"blok\s?zincir\w*",
+            r"on-?chain",
+            r"cross-?chain",
+            r"defi",
+            r"web3",
+            r"nfts?",
+            r"daos?",
+            r"airdrop\w*",
+            r"stak(?:e|ed|es|er|ers|ing)",
+            r"validators?",
+            r"satoshi",
+            r"halving",
+            r"mining",
+            r"miners?",
+            r"madencilik",
+            r"wallets?",
+            r"cüzdan\w*",
+            r"dex",
+            r"ethereum",
+            r"ether",
+            r"solana",
+            r"ripple",
+            r"xrp",
+            r"cardano",
+            r"polkadot",
+            r"chainlink",
+            r"tron",
+            r"avalanche",
+            r"shiba\s+inu",
+            r"tether",
+            r"usd[tc]",
+            r"binance",
+            r"kraken",
+            r"bybit",
+            r"okx",
+            r"bitfinex",
+            r"paribu",
+            r"btcturk",
+            r"hyperliquid",
+            r"uniswap",
+            r"metamask",
+            r"pump\.fun",
+            r"ftx",
+            r"sbf",
+            r"cz",
+            r"justin\s+sun",
+            r"saylor",
+            r"microstrategy",
+            r"zcash",
+            r"monero",
+            r"xmr",
+            r"zec",
+            r"btc",
+            r"eth",
+            r"sol",
+            r"bnb",
+            r"doge",
+            r"shib",
+            r"pepe",
+        )
+    )
+    + ")"
+    + _R,
+    re.IGNORECASE,
+)
+
+
+def is_crypto_news(title: str, summary: str | None, coins: Sequence[str]) -> bool:
+    """True for a story about crypto: a tagged coin, or a crypto term in the text."""
+    if coins:
+        return True
+    return bool(_CRYPTO_TERMS.search(f"{title}\n{summary or ''}"))
+
+
 # --- storing ----------------------------------------------------------------------------
 def _fresh(raw: RawArticle, now: datetime) -> bool:
     return raw.published_at is None or raw.published_at >= now - MAX_AGE
@@ -146,7 +233,11 @@ async def store_articles(
             )
         )
         existing.update(rows.all())
-    new = [_row(raw, key, now) for key, raw in candidates.items() if key not in existing]
+    new = [
+        row
+        for row in (_row(raw, key, now) for key, raw in candidates.items() if key not in existing)
+        if is_crypto_news(row.title, row.summary, row.coins)
+    ]
     if not new:
         return []
     session.add_all(new)

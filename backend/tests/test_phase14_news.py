@@ -34,7 +34,13 @@ from app.news.sources import (
     binance_tickers,
     build_registry,
 )
-from app.news.store import dedupe_key, normalise_title, store_articles, tag_coins
+from app.news.store import (
+    dedupe_key,
+    is_crypto_news,
+    normalise_title,
+    store_articles,
+    tag_coins,
+)
 from app.news.stream import PING, news_updates
 
 NOW = datetime.now(UTC)
@@ -79,7 +85,7 @@ def raw(title: str, source: str = "a.com", age_hours: float = 1, **kw) -> RawArt
         source=source,
         title=title,
         url=kw.get("url"),
-        summary=kw.get("summary", ""),
+        summary=kw.get("summary", "Kripto piyasası haberi."),
         published_at=None if age_hours is None else NOW - timedelta(hours=age_hours),
         coin_hints=kw.get("hints", ()),
     )
@@ -351,6 +357,36 @@ class TestStore:
     async def test_future_dates_are_capped(self, session):
         (row,) = await store_articles(session, [raw("Clock skew", age_hours=-5)], now=NOW)
         assert row.published_at == NOW
+
+    async def test_only_crypto_stories_are_kept(self, session):
+        stored = await store_articles(
+            session,
+            [
+                raw("How Will Nvidia Stock React as Jensen Huang Faces Congress?", summary=""),
+                raw("Biggest US Bank Failure Since 2024 Will Cost the FDIC $1.8B", summary=""),
+                raw("Fransa resesyonda: ECB açıklama yaptı", summary=""),
+                raw("Bitcoin ETFs see record outflows", summary=""),
+                raw("Monero (XMR) drops 15% daily", summary=""),
+                raw("Pots Money exploit drains $5.7M", summary="Attackers took USDT on BNB Chain."),
+                raw("SPK onayladı: Paribu sermaye piyasalarına giriyor", summary=""),
+            ],
+            now=NOW,
+        )
+        assert sorted(row.title for row in stored) == [
+            "Bitcoin ETFs see record outflows",
+            "Monero (XMR) drops 15% daily",
+            "Pots Money exploit drains $5.7M",
+            "SPK onayladı: Paribu sermaye piyasalarına giriyor",
+        ]
+
+    def test_crypto_relevance(self):
+        assert is_crypto_news("Anything", "", ["SOL"])
+        assert is_crypto_news("Altcoinler yükseliyor", None, [])
+        assert is_crypto_news("Wall Street to go 23-hour: what it means for crypto", "", [])
+        assert not is_crypto_news("OpenAI countersues Apple", "Trade secrets dispute.", [])
+        assert not is_crypto_news("Tesla buys assets from EMAG", "", [])
+        # Words that merely contain a term do not count.
+        assert not is_crypto_news("Whether the method holds", "Solvent dealers", [])
 
     async def test_stored_rows_are_tagged(self, session):
         (row,) = await store_articles(
