@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from enum import StrEnum
 from typing import Any, TypeVar
+from uuid import uuid4
 
 import ccxt.async_support as ccxt_async
 from ccxt.base.errors import (
@@ -408,6 +409,20 @@ def _dec(value: Any) -> Decimal | None:
     return None if value is None else Decimal(str(value))
 
 
+def _positive(value: Any) -> Decimal | None:
+    """A finite, positive decimal, or None for anything else ("", "0", NaN, junk)."""
+    try:
+        number = _dec(value)
+    except (ArithmeticError, ValueError):
+        return None
+    return number if number is not None and number.is_finite() and number > 0 else None
+
+
+# After an exit, the venue's position can take a moment to show the reduction.
+EXIT_SETTLE_CHECKS = 3
+EXIT_SETTLE_DELAY = 0.1
+
+
 class CexExecutor:
     def __init__(self, client: Any, exchange: Exchange) -> None:
         self.client = client
@@ -761,16 +776,63 @@ class CexExecutor:
             _ZERO,
         )
 
+    async def _contracts_after(self, symbol: str, before: Decimal) -> Decimal:
+        """The venue position after an exit, rechecked briefly while it has not moved."""
+        after = await self.live_contracts(symbol)
+        for attempt in range(1, EXIT_SETTLE_CHECKS):
+            if after < before:
+                break
+            await asyncio.sleep(EXIT_SETTLE_DELAY * attempt)
+            after = await self.live_contracts(symbol)
+        return after
+
+    async def _exit_price(self, symbol: str, order: dict) -> Decimal:
+        """Average fill price of an exit that the venue position already confirmed.
+
+        Binance returns it with the order. OKX and Bybit answer a new order with its id
+        only, so the order is looked up; if even that fails, the last price is used,
+        because the reduction itself is certain and must still be booked.
+        """
+        average = _positive(order.get("average"))
+        if average is not None:
+            return average
+        order_id = order.get("id")
+        if order_id:
+            try:
+                fetched = await with_retry(lambda: self.client.fetch_order(order_id, symbol))
+                average = _positive((fetched or {}).get("average"))
+                if average is not None:
+                    return average
+            except BaseError as exc:
+                logger.warning("exit order %s on %s not readable: %s", order_id, symbol, exc)
+        logger.warning("exit price on %s unknown; booking it at the last price", symbol)
+        return await self.fetch_last_price(symbol)
+
     async def reduce(
         self, symbol: str, direction: SignalDirection, contracts: Decimal, client_id: str
     ) -> PlacedOrder:
-        """Close part of a position at market, reduce-only so it can never flip it."""
+        """Close part of a position at market, reduce-only so it can never flip it.
+
+        An accepted order is not a fill. Success means the venue position really shrank;
+        otherwise ``close_unconfirmed`` is raised and the existing reduce-only stop and
+        take-profits stay in place. The order's own fill report is not required, because
+        OKX and Bybit do not send one when an order is placed.
+        """
+        before = await self.live_contracts(symbol)
+        if before <= _ZERO:
+            raise RiskViolation("close_unconfirmed", "the venue holds no position to reduce")
         close_side = "sell" if direction is SignalDirection.LONG else "buy"
         order = await self.client.create_order(
             symbol, "market", close_side, float(contracts), None,
             {"reduceOnly": True, "clientOrderId": client_id},
         )
-        average = _dec(order.get("average")) or await self.fetch_last_price(symbol)
+        after = await self._contracts_after(symbol, before)
+        reduced = before - after
+        if reduced <= _ZERO:
+            raise RiskViolation("close_unconfirmed", "the venue position did not shrink")
+        # Never book more than was asked for, nor more than the venue really took off.
+        filled = min(reduced, contracts)
+        average = await self._exit_price(symbol, order or {})
         return PlacedOrder(
             role=OrderRole.CLOSE,
             side=close_side,
@@ -779,7 +841,7 @@ class CexExecutor:
             client_order_id=client_id,
             external_id=order.get("id"),
             status=str(order.get("status") or "closed"),
-            filled=_dec(order.get("filled")) or contracts,
+            filled=filled,
             average=average,
         )
 
@@ -833,14 +895,15 @@ class CexExecutor:
         # Reduce-only cannot flip the position, so repeating this attempt is safe.
         for attempt in range(3):
             try:
-                await self.client.create_order(
-                    request.symbol, "market", close_side, float(contracts), None,
-                    {"reduceOnly": True, "clientOrderId": f"{client_id[:22]}r{attempt}"},
+                await self.reduce(
+                    request.symbol, request.direction, contracts, f"{client_id[:22]}r{attempt}"
                 )
+                if await self.live_contracts(request.symbol) > _ZERO:
+                    raise RiskViolation("close_unconfirmed", "emergency exit is not flat")
                 result.status = ExecutionStatus.FLATTENED
                 result.reason = reason
                 return result
-            except BaseError as exc:
+            except (BaseError, RiskViolation) as exc:
                 last_error = exc
                 await asyncio.sleep(0.05 * 2**attempt)
         logger.critical("UNPROTECTED POSITION on %s: %s", request.symbol, last_error)
@@ -932,10 +995,10 @@ class CexExecutor:
                 logger.warning("cancel-all on %s (%s) failed: %s", symbol, listing, exc)
 
     async def close_market(self, symbol: str) -> PlacedOrder | None:
-        """Cancel the market's stop and take-profits, then close it reduce-only.
+        """Close reduce-only, and cancel protection only after the venue is flat.
 
-        Returns the closing order, or None when the venue holds no position there
-        (a stop or take-profit already closed it). Raises if the close fails.
+        Zero/unknown fills and partial exits are unresolved, never a successful full
+        close. Existing reduce-only legs remain in place on those failure paths.
         """
         positions = await with_retry(lambda: self.client.fetch_positions([symbol]))
         live = next(
@@ -946,29 +1009,21 @@ class CexExecutor:
             ),
             None,
         )
-        await self._cancel_all(symbol)
         if live is None:
+            await self._cancel_all(symbol)
             return None
-        close_side = "sell" if live.get("side") == "long" else "buy"
+        direction = SignalDirection.LONG if live.get("side") == "long" else SignalDirection.SHORT
         contracts = Decimal(str(live["contracts"]))
-        order = await self.client.create_order(
-            symbol, "market", close_side, float(contracts), None, {"reduceOnly": True}
+        closing = await self.reduce(
+            symbol, direction, contracts, client_order_id(uuid4().hex, "close")
         )
-        average = _dec(order.get("average")) or await self.fetch_last_price(symbol)
-        return PlacedOrder(
-            role=OrderRole.CLOSE,
-            side=close_side,
-            order_type="market",
-            amount=contracts,
-            client_order_id=f"close-{order.get('id')}",
-            external_id=order.get("id"),
-            status=str(order.get("status") or "closed"),
-            filled=contracts,
-            average=average,
-        )
+        if await self.live_contracts(symbol) > _ZERO:
+            raise RiskViolation("close_unconfirmed", "position is not fully closed")
+        await self._cancel_all(symbol)
+        return closing
 
     async def flatten_all(self) -> dict[str, list[str]]:
-        """Kill switch: cancel resting orders and close every position."""
+        """Kill switch: preserve protection unless each exit is confirmed flat."""
         positions = await with_retry(self.client.fetch_positions)
         closed: list[str] = []
         failed: list[str] = []
@@ -977,14 +1032,10 @@ class CexExecutor:
             if contracts <= _ZERO:
                 continue
             symbol = position["symbol"]
-            await self._cancel_all(symbol)
-            close_side = "sell" if position.get("side") == "long" else "buy"
             try:
-                await self.client.create_order(
-                    symbol, "market", close_side, float(contracts), None, {"reduceOnly": True}
-                )
+                await self.close_market(symbol)
                 closed.append(symbol)
-            except BaseError as exc:
-                logger.critical("kill switch could not close %s: %s", symbol, exc)
+            except (BaseError, RiskViolation) as exc:
+                logger.critical("kill switch could not confirm close of %s: %s", symbol, exc)
                 failed.append(symbol)
         return {"closed": closed, "failed": failed}

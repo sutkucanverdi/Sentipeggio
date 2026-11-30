@@ -33,10 +33,15 @@ CurrentUser = Annotated[User, Depends(current_user)]
 
 
 async def operator_user(user: CurrentUser) -> User:
-    """Gate for actions that affect every user. An empty operator list allows everyone."""
+    """Gate for actions that affect every user. An empty operator list denies everyone."""
     operators = get_settings().operator_email_set
-    if operators and user.email.lower() not in operators:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "this action is limited to operators")
+    if user.email.lower() not in operators:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "Bu işlem yalnızca yönetici hesaplarına açık. Sunucunun .env dosyasındaki "
+            "OPERATOR_EMAILS ayarına hesabınızın e-posta adresini ekleyip sunucuyu yeniden "
+            "başlatın.",
+        )
     return user
 
 

@@ -96,6 +96,7 @@ class TestRecording:
                 article("unknown-coin", main_coin="ZZZ"),
                 article("no-coin", main_coin=None),
                 article("stale", published_at=NOW - timedelta(hours=5)),
+                article("untagged", main_coin="BNB", coins=["IBS"]),
                 article("unanalysed", analyzed_at=None),
             ]
         )
@@ -175,7 +176,7 @@ class TestPrices:
         assert row.status == "expired"
 
     async def test_one_request_per_coin(self, session):
-        session.add_all([article("a"), article("b"), article("c", main_coin="ETH")])
+        session.add_all([article("a"), article("b"), article("c", main_coin="ETH", coins=["ETH"])])
         await session.commit()
         market = FakeMarket()
         await update_outcomes(session, market, NOW + timedelta(hours=1))

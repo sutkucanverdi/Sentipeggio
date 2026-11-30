@@ -317,7 +317,7 @@ class TestOperatorGate:
         detail = await client.post(
             "/api/v1/tokens/ARB/documents/text", headers=outsider, json=self.TEXT
         )
-        assert "operators" in detail.json()["detail"]
+        assert "OPERATOR_EMAILS" in detail.json()["detail"]
 
         # The operator reaches the endpoints' own logic (replay is 403 only by mode).
         assert await self._gated_calls(client, operator) == {
@@ -339,7 +339,7 @@ class TestOperatorGate:
         configure(OPERATOR_EMAILS="ops@example.com")
         body = {"scenario": "unlock", "symbol": "ARB"}
         refused = await client.post("/api/v1/testnet/replay", headers=outsider, json=body)
-        assert refused.status_code == 403 and "operators" in refused.json()["detail"]
+        assert refused.status_code == 403 and "OPERATOR_EMAILS" in refused.json()["detail"]
         allowed = await client.post("/api/v1/testnet/replay", headers=operator, json=body)
         assert allowed.status_code == 403 and "testnet mode" in allowed.json()["detail"]
 
@@ -355,11 +355,13 @@ class TestOperatorGate:
         )
         assert search.status_code == 200
 
-    async def test_empty_list_keeps_everything_open(self, client, tokens):  # noqa: F811
+    async def test_empty_list_denies_all_shared_writes(
+        self, client, tokens, configure  # noqa: F811
+    ):
+        configure(OPERATOR_EMAILS=" , ")
         assert get_settings().operator_email_set == frozenset()
         statuses = await self._gated_calls(client, await signup(client))
-        assert statuses["demo_signal"] == 201 and statuses["text"] == 200
-        assert statuses["demo_price"] == 200
+        assert set(statuses.values()) == {403}, statuses
 
     async def test_gate_still_requires_a_login(self, client, tokens, configure):  # noqa: F811
         configure(OPERATOR_EMAILS="ops@example.com")

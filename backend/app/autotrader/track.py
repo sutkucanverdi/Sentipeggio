@@ -79,6 +79,9 @@ async def record_new(session: AsyncSession, now: datetime) -> int:
         # The bot ignores news that was already old when it was read; so does the record.
         if article.analyzed_at - when > MAX_NEWS_AGE_FOR_TRADING:  # type: ignore[operator]
             continue
+        # Nor does it trade a coin the article is not tagged with (a misread main coin).
+        if (article.main_coin or "").strip().upper() not in (article.coins or []):
+            continue
         session.add(
             NewsOutcome(
                 article_id=article.id,
