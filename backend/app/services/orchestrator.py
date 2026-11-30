@@ -1005,6 +1005,8 @@ class ExecutionOrchestrator:
             position.remaining_amount -= closed_base
             await self.session.flush()
 
+            # A market exit can fill less than requested; protect the actual remainder.
+            rest = position.remaining_amount / contract_size
             legs = self._protection_legs(position, rest, step, contract_size)
             try:
                 placed = await executor.place_protection(

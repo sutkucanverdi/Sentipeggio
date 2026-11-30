@@ -353,13 +353,13 @@ def gemini_transport(payload: dict | None = None, status: int = 200, seen: list 
 
 
 class TestDecider:
-    async def test_rule_fallback_trades_only_strong_news_at_1x(self) -> None:
+    async def test_rule_decider_stands_down_even_on_strong_news(self) -> None:
         weak = await RuleDecider().decide(request(impact=84))
         assert (weak.trade, weak.direction, weak.model) == (False, "none", "kural")
         strong = await RuleDecider().decide(request(impact=85, direction="short"))
-        assert (strong.trade, strong.direction, strong.leverage) == (True, "short", 1)
-        assert strong.confidence == 65 and strong.model == "kural"
-        assert "yapay zekâ olmadan" in strong.reasoning_tr
+        assert (strong.trade, strong.direction, strong.leverage) == (False, "none", 1)
+        assert strong.confidence == 0 and strong.model == "kural"
+        assert "işlem açılmadı" in strong.reasoning_tr
 
     async def test_gemini_is_clamped_to_the_users_max_leverage(self) -> None:
         seen: list[httpx.Request] = []
@@ -405,12 +405,12 @@ class TestDecider:
         assert (idea.trade, idea.leverage) == (False, 1)
 
     @pytest.mark.parametrize("status", [500, 200])
-    async def test_failure_falls_back_to_the_rule(self, status) -> None:  # noqa: ANN001
+    async def test_failure_refuses_the_trade(self, status) -> None:  # noqa: ANN001
         transport = gemini_transport({"bad": "shape"}, status=status)
         idea = await GeminiDecider(GeminiClient(FAKE_GEMINI_KEY, "g", transport)).decide(
             request(impact=90)
         )
-        assert idea.model == "kural" and idea.leverage == 1 and idea.trade
+        assert idea.model == "kural" and idea.leverage == 1 and not idea.trade
 
     async def test_market_facts_from_real_price_shape(self) -> None:
         facts = await gather_market(FakeMarket(), "BTC")

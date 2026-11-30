@@ -6,7 +6,7 @@ from enum import StrEnum
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.core.constants import DEFAULT_EXCHANGE_FEE_RATE
@@ -114,7 +114,7 @@ class Settings(BaseSettings):
     # False closes sign-up; existing accounts keep working.
     registration_enabled: bool = True
     # Comma separated. When set, only these accounts may create scenario signals (which
-    # reach every auto-trading user) or add to the shared document base. Empty: everyone.
+    # reach every auto-trading user) or add to the shared document base. Empty: nobody.
     operator_emails: str = ""
 
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
@@ -141,6 +141,23 @@ class Settings(BaseSettings):
                 "LIVE_TRADING_ENABLED=true and add a key marked as a real account"
             )
         return value
+
+    @model_validator(mode="after")
+    def _refuse_public_secrets(self) -> "Settings":
+        # Development is not an exemption: the quickstart uses real exchange clients.
+        if self.execution_mode is ExecutionMode.MOCK or self.environment == "test":
+            return self
+        examples = {
+            "JWT_SECRET": (self.jwt_secret, "fake-development-jwt-secret-change-me-please"),
+            "MASTER_ENCRYPTION_KEY": (
+                self.master_encryption_key,
+                "Y2hhaW5wdWxzZS1kZXYtb25seS1mYWtlLWtleS0wMDA=",
+            ),
+        }
+        for name, (value, example) in examples.items():
+            if value.strip() == example:
+                raise ValueError(f"{name} must be replaced: public .env.example secret")
+        return self
 
     @property
     def cors_origin_list(self) -> list[str]:

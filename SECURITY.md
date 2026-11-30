@@ -17,8 +17,8 @@ Bildirimler olabildiğince hızlı yanıtlanır, ancak garanti edilen bir yanıt
 
 Kapsamda:
 
-- canlı (mainnet veya gerçek hesap) emir gönderilmesini mümkün kılan her yol
-- sabit risk sınırlarının (%2 sermaye, 3x kaldıraç, %2 piyasa teyidi, %3 havuz payı, zorunlu stop) atlanması
+- iki kilitli gerçek hesap yetkilendirmesini (`LIVE_TRADING_ENABLED=true` ve `environment="live"`) atlayan her emir yolu; DEX mainnet erişimi
+- sert risk tavanlarının (%5 sermaye, 5x kaldıraç; varsayılan %2 ve 3x), olay sinyallerinde %2 piyasa teyidinin, %3 havuz payının veya zorunlu stopun atlanması
 - para çekme yetkili bir API anahtarının kabul edilmesi
 - saklanan sırların (borsa anahtarı, cüzdan özel anahtarı, bildirim hedefi) açığa çıkması ya da başka bir kullanıcı adına çözülebilmesi
 - kimlik doğrulama ve yetkilendirme hataları: başka bir kullanıcının anahtarına, pozisyonuna veya ayarına erişim
@@ -39,7 +39,7 @@ Aşağıdakilerden birini bozan her davranış güvenlik açığı sayılır.
 
 - **Saklama yok, yalnızca işlem yetkisi.** Platform kullanıcı fonlarını tutmaz. Yalnızca işlem yetkili API anahtarı kabul edilir; para çekme yetkisi olan veya yetkisi doğrulanamayan anahtar reddedilir (`validate_api_key`), veritabanındaki `no_withdraw_keys` CHECK kısıtı böyle bir kaydı ayrıca engeller.
 - **Sahibine bağlı AES-256-GCM.** Borsa anahtarları, DEX cüzdan anahtarları ve bildirim hedefleri AES-256-GCM ile şifrelenir (`app/core/crypto.py`). Her şifreli metin ilişkili veriyle sahibine bağlıdır; başka bir kullanıcının satırına kopyalanırsa çözülmez. Ana anahtarın kaynak kodda varsayılanı yoktur ve `python -m app.reseal_secrets` ile döndürülebilir.
-- **Yalnızca sandbox borsa istemcileri.** `EXECUTION_MODE` yalnızca `mock` veya `testnet` olabilir. ccxt istemcisi sandbox modunda olduğu doğrulanamazsa oluşturulmaz (`create_exchange_client`); RPC ucu izinli bir testnet zincir kimliği bildirmezse bağlantı reddedilir (`connect_testnet`).
+- **İki kilitli gerçek hesap erişimi.** `EXECUTION_MODE=testnet` gerçek borsa bağlantı modudur, sanal para garantisi değildir. Testnet anahtarı yalnızca doğrulanmış sandbox istemcisinde çalışır. Gerçek para için hem sunucuda `LIVE_TRADING_ENABLED=true` hem kullanıcı anahtarında `environment="live"` gerekir; gerçek hesap istemcisi sandbox kullanmaz (`create_exchange_client`). DEX yalnızca izinli testnet zincirlerinde çalışır (`connect_testnet`).
 - **Kullanıcı URL'lerinde SSRF denetimi.** Belge adresleri ve webhook hedefleri yalnızca https ise ve genel IP adreslerine çözülüyorsa kabul edilir (`validate_public_url`).
 - **Sabit risk tavanları üç katmanda.** Risk motoru, API doğrulaması ve veritabanı CHECK kısıtları aynı tavanları ayrı ayrı uygular.
 - **Parolalar ve oturumlar.** Parolalar scrypt ile özetlenir; oturumlar süreli JWT'dir; giriş ve kayıt uç noktaları hız sınırlıdır.
@@ -47,5 +47,5 @@ Aşağıdakilerden birini bozan her davranış güvenlik açığı sayılır.
 ## Kullanıcılar için
 
 - Borsada anahtar oluştururken yalnızca **okuma ve işlem** yetkisi verin; para çekme yetkisi vermeyin.
-- Yalnızca demo veya testnet hesabı anahtarlarını kullanın. Bu sürüm gerçek hesaplarla çalışmaz.
-- `MASTER_ENCRYPTION_KEY` ve `JWT_SECRET` için `.env.example` içindeki sahte değerleri kullanmayın; kendi değerlerinizi üretin.
+- Önce demo veya testnet hesabını kullanın. Bu sürüm, sunucuda `LIVE_TRADING_ENABLED=true` ve anahtarda "Gerçek hesap" birlikte seçildiğinde gerçek parayla işlem yapar; `EXECUTION_MODE=testnet` bunu engellemez.
+- `MASTER_ENCRYPTION_KEY` ve `JWT_SECRET` için `.env.example` içindeki sahte değerleri kullanmayın; kendi değerlerinizi üretin. Mock/test dışında bu açık örnek değerlerle açılış reddedilir.

@@ -17,7 +17,6 @@ import httpx
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.coins import COIN_BY_SYMBOL
 from app.db.base import utcnow
 from app.intelligence.embeddings import GEMINI_BASE_URL
 from app.models import NewsArticle
@@ -188,8 +187,8 @@ def _clean_coin(value: Any, article: NewsArticle) -> str | None:
     symbol = value.strip().upper().removeprefix("$")
     if not _SYMBOL.match(symbol):
         return None
-    # Only a coin the article is tagged with, or a known one: no invented tickers.
-    if symbol in (article.coins or []) or symbol in COIN_BY_SYMBOL:
+    # A known major is not sufficient: it must belong to this article.
+    if symbol in (article.coins or []):
         return symbol
     return None
 

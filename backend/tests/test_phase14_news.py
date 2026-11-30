@@ -539,7 +539,8 @@ class TestAnalyzer:
 
     async def test_gemini_batches_ten_in_one_call(self, session):
         session.add_all(
-            [article(title=f"Story {i}", n=i, published_at=NOW - timedelta(minutes=i))
+            [article(title=f"Story {i}", n=i, coins=["BTC"],
+                     published_at=NOW - timedelta(minutes=i))
              for i in range(12)]
         )  # fmt: skip
         await session.commit()

@@ -51,7 +51,9 @@ class NewsItem:
 def _clean(text: str | None, limit: int) -> str:
     if not text:
         return ""
-    plain = _SPACE.sub(" ", html.unescape(_TAG.sub(" ", text))).strip()
+    # Decode before stripping, then repeat for doubly encoded feed markup.
+    plain = _TAG.sub(" ", html.unescape(text))
+    plain = _SPACE.sub(" ", _TAG.sub(" ", html.unescape(plain))).strip()
     return plain if len(plain) <= limit else plain[: limit - 1].rstrip() + "…"
 
 

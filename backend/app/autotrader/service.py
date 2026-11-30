@@ -158,6 +158,8 @@ class BotService:
                 analyzed_at=row.analyzed_at,  # type: ignore[arg-type]
             )
             for row in rows.scalars().all()
+            # Recheck persisted readings too, including ones analysed before this guard.
+            if (row.main_coin or "").strip().upper() in (row.coins or [])
         ]
 
     async def _candidate_users(self, session: AsyncSession) -> list[str]:

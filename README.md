@@ -8,7 +8,7 @@ ChainPulse AI, kripto projelerini belgeleri (RAG) ve zincir üstü/yönetişim o
 Veri kaynakları → Kural dedektörleri → RAG + LLM analizi → %2 piyasa teyidi → Risk katmanı → CEX / DEX
 ```
 
-> **Bu sürümde canlı işlem yoktur.** `EXECUTION_MODE` yalnızca `mock` veya `testnet` olabilir; `live`, `mainnet` ve `production` değerleri açılışta reddedilir. ccxt istemcileri sandbox'a zorlanır, mainnet zincir kimlikleri bağlantıda reddedilir. Gerçek parayla işlem yapılamaz.
+> **Gerçek parayla işlem mümkündür, varsayılan olarak kapalıdır.** İki koşul birlikte gerekir: sunucuda `LIVE_TRADING_ENABLED=true` ve kullanıcı anahtarında `environment="live"` ("Gerçek hesap"). `EXECUTION_MODE=testnet` gerçek borsa bağlantı modudur; tek başına sanal para garantisi değildir. Testnet anahtarları sandbox'a zorlanır; DEX mainnet zincir kimlikleri reddedilir.
 
 ## Özellikler
 
@@ -23,7 +23,7 @@ Veri kaynakları → Kural dedektörleri → RAG + LLM analizi → %2 piyasa tey
 - **Token Röntgeni:** kilit açılımları, DAO oylamaları, denetim bulguları ve yüklediğiniz belgeler (metin, URL, PDF) üzerinde arama. LLM yorumu yalnızca kendisine verilen belge parçalarına atıf yapabilir.
 - **Belgelere sor:** Token Röntgeni'nde bir token hakkında düz Türkçe soru sorulur; yanıt yalnızca o token için eklenen belgelerden hazırlanır ve dayandığı bölümler gösterilir. Belgede cevap yoksa bunu söyler, yatırım tavsiyesi vermez. `GEMINI_API_KEY` yoksa belgelerden ilgili cümleler alıntılanır.
 - **Sinyal akışı:** yönü kural dedektörleri belirler, LLM onaylar veya engeller, emir ancak fiyat sinyal yönünde en az %2 hareket ederse açılır.
-- **Risk kontrollü otomatik işlem:** işlem başına en fazla %2 sermaye ve 3x kaldıraç; stop ve iki kademeli kâr al girişle birlikte kurulur; iz süren stop, ilk kâr aldan sonra başa baş stop, günlük zarar sınırı, açık pozisyon sınırı ve acil durum anahtarı.
+- **Risk kontrollü otomatik işlem:** işlem başına varsayılan %2 sermaye ve 3x kaldıraç (sert tavan %5 ve 5x); stop ve iki kademeli kâr al girişle birlikte kurulur; iz süren stop, ilk kâr aldan sonra başa baş stop, günlük zarar sınırı, açık pozisyon sınırı ve acil durum anahtarı.
 - **Elle işlem:** İşlem sayfasından long veya short açılır. Sinyal kapıları atlanır, risk kuralları atlanmaz: pozisyon boyutu, kaldıraç tavanı, stop ve kâr al seviyeleri, günlük zarar sınırı ve acil durum anahtarı aynen uygulanır.
 - **Tek pozisyonu veya bir kısmını kapatma:** kısmi kapatmada kalan miktar için stop ve kâr al emirleri yeniden boyutlandırılır (kısmi kapatma yalnızca borsa pozisyonlarında vardır).
 - **Canlı kâr/zarar:** açık pozisyonlar güncel fiyatla değerlenir; gerçekleşen kâr/zarar komisyon düşülerek gösterilir.
@@ -42,6 +42,8 @@ python -m venv .venv
 cp .env.example .env                            # EXECUTION_MODE=testnet, LIVE_TRADING_ENABLED=false
 .venv/Scripts/python -m uvicorn app.main:app --port 8000
 ```
+
+Başlatmadan önce `.env` içindeki `MASTER_ENCRYPTION_KEY` değerini `python -c "import os,base64;print(base64.b64encode(os.urandom(32)).decode())"`, `JWT_SECRET` değerini `python -c "import secrets;print(secrets.token_urlsafe(48))"` çıktısıyla değiştirin. Bu adım Docker kurulumu için de zorunludur; örnek sırlarla mock/test dışındaki açılış reddedilir. Senaryo/replay ve ortak belge ekleme için kendi hesap adresinizi `OPERATOR_EMAILS` içine yazın; boş liste kimseye yetki vermez.
 
 `.env` içinde `GEMINI_API_KEY` doldurulmalıdır; yoksa haberler yalnızca kelime kurallarıyla değerlendirilir ve bot işlem açmaz. CryptoPanic için ücretsiz anahtar isteğe bağlıdır.
 
@@ -139,9 +141,9 @@ Arayüz için: `cd frontend && npx tsc --noEmit && npm run build`. Aynı adımla
 - **Saklama yok (non-custodial):** yalnızca işlem yetkili API anahtarı kabul edilir. Para çekme yetkisi olan veya yetkisi doğrulanamayan anahtar reddedilir; veritabanındaki CHECK kısıtı böyle bir anahtarın kaydedilmesini ayrıca engeller.
 - **Şifreli sırlar:** borsa anahtarları, DEX cüzdan anahtarları ve bildirim hedefleri AES-256-GCM ile şifrelenir ve sahibine bağlanır; başka bir kullanıcının satırına kopyalanan şifreli metin çözülemez.
 - **Ana anahtar rotasyonu:** eski `MASTER_ENCRYPTION_KEY` değerini `MASTER_ENCRYPTION_KEYS_OLD` içine taşıyın, yeni anahtarı yazın, her veritabanı için bir kez `python -m app.reseal_secrets` çalıştırın. Komut ekrana sır yazmaz, yalnızca sayıları bildirir.
-- **Yalnızca sandbox:** borsa istemcisi sandbox modunda olduğunu kanıtlayamazsa oluşturulmaz; RPC ucu izinli bir testnet zincir kimliği bildirmezse bağlantı reddedilir.
-- **Sabit tavanlar:** %2 sermaye, 3x kaldıraç ve %3 havuz payı; risk motorunda, API doğrulamasında ve veritabanı CHECK kısıtlarında ayrı ayrı uygulanır. Kullanıcı ayarı yalnızca daha sıkı olabilir.
-- **Kayıt ve operatör ayarları:** `REGISTRATION_ENABLED=false` yeni kaydı kapatır. `OPERATOR_EMAILS` doluysa senaryo/replay uçlarını ve belge eklemeyi yalnızca o hesaplar kullanabilir; bu sinyaller bütün kullanıcılara dağıtıldığı için çok kullanıcılı kurulumda ikisini de ayarlayın. Operatör hesaplarını sunucuyu açmadan önce oluşturun.
+- **İki kilitli gerçek hesap erişimi:** testnet anahtarı yalnızca doğrulanmış sandbox istemcisinde çalışır. Gerçek hesap istemcisi ancak `LIVE_TRADING_ENABLED=true` ve anahtar `environment="live"` ise oluşturulur; bu istemci sandbox kullanmaz. DEX RPC ucu izinli testnet zincir kimliği bildirmelidir.
+- **Risk tavanları:** varsayılan %2 sermaye ve 3x kaldıraç; kullanıcı en fazla %5 ve 5x'e kadar değiştirebilir. Bu sert tavanlar ve %3 DEX havuz payı risk motorunda, API doğrulamasında ve veritabanı CHECK kısıtlarında uygulanır.
+- **Kayıt ve operatör ayarları:** `REGISTRATION_ENABLED=false` yeni kaydı kapatır. `OPERATOR_EMAILS` içindeki hesaplar senaryo/replay uçlarını ve belge eklemeyi kullanabilir; boş liste kimseye izin vermez; bu sinyaller bütün kullanıcılara dağıtıldığı için çok kullanıcılı kurulumda ikisini de ayarlayın. Operatör hesaplarını sunucuyu açmadan önce oluşturun.
 - **SSRF denetimi:** kullanıcının verdiği URL'ler (belge adresi, webhook) yalnızca https ise ve genel IP adreslerine çözülüyorsa kabul edilir.
 
 Güvenlik açığı bildirmek için [SECURITY.md](SECURITY.md) dosyasına bakın.
@@ -173,7 +175,7 @@ Güvenlik açığı bildirmek için [SECURITY.md](SECURITY.md) dosyasına bakın
 - Borsa katmanı **OKX demo hesabında uçtan uca doğrulandı**. Binance, Bybit ve Gate testnet'lerinde ve DEX tarafında gerçek ağda henüz çalıştırılmadı; bunlar mock borsa ve mock RPC ile test edildi.
 - Zamanlanmış kaynaklar yalnızca Snapshot (DAO oylamaları) ve DefiLlama'dır (kilit açılımları). **Balina transferi ve denetim bulgusu sinyalleri henüz canlı veri kaynağına bağlı değil**; dedektörleri hazırdır ve şimdilik yalnızca simülatör senaryolarıyla tetiklenir.
 - **Sinyal stratejisinin geriye dönük testi henüz yok.** Coin İncele'deki 7 günlük senaryolar geçmiş veride sınanır ve sonucu sayfada gösterilir: fiyat aralığı haftaların yaklaşık %80'inde tutuyor, yön tahmini ise basit tahminden belirgin biçimde iyi değil. Sayfa bunu kullanıcıya açıkça söyler. Kârlılık hakkında hiçbir iddia yoktur.
-- Canlı işlem yoktur.
+- Gerçek hesap işlemleri, `LIVE_TRADING_ENABLED=true` ve `environment="live"` anahtarı birlikte seçilirse gerçek para kullanır; testnet anahtarları sanal para kullanır.
 
 ## Üretime çıkmadan önce bilinmesi gerekenler
 

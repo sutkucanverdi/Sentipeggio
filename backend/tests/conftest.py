@@ -20,6 +20,8 @@ os.environ.update(
         # Tests never reach the internet; outlook tests inject their own transports.
         "PUBLIC_MARKET_DATA": "false",
         "NEWS_FEEDS": "",
+        # Scenario tests explicitly grant permission; empty lists are tested separately.
+        "OPERATOR_EMAILS": "trader@example.com,a@example.com",
     }
 )
 

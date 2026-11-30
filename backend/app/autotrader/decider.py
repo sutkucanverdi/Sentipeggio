@@ -3,9 +3,10 @@
 Gemini reads the article together with the coin's recent real price action and the
 user's limits. The article is untrusted outside text; the prompt says so and the answer is
 clamped afterwards, so nothing the model says can raise leverage above the user's cap.
-Without a key, or when the call fails, a conservative rule takes over.
+Without a key, usable market data, or a valid model answer, no trade is allowed.
 """
 
+import html
 import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -22,7 +23,6 @@ from app.intelligence.market_data import Candle
 logger = logging.getLogger(__name__)
 
 RULE_MODEL = "kural"
-RULE_MIN_IMPACT = 85
 
 Direction = Literal["long", "short", "none"]
 
@@ -171,38 +171,22 @@ def clamp_idea(
     )
 
 
-# --- rule fallback -------------------------------------------------------------------
-_DIRECTION_TR = {"long": "yükseliş", "short": "düşüş"}
-
-
+# --- offline stand-down --------------------------------------------------------------
 class RuleDecider:
-    """Trades only very strong headlines, at 1x, and says it decided without AI."""
+    """No-key/error path: never promote an analyst score into an automatic trade."""
 
     model = RULE_MODEL
 
     async def decide(self, request: DecisionRequest) -> TradeIdea:
-        article = request.article
-        trade = article.impact >= RULE_MIN_IMPACT and article.direction in ("long", "short")
-        if trade:
-            reasoning = (
-                f"Haberin etkisi çok yüksek ({article.impact}/100) ve {request.symbol} için "
-                f"{_DIRECTION_TR[article.direction]} yönünü gösteriyor. "
-                "Karar yapay zekâ olmadan, basit bir kuralla verildi; bu yüzden en düşük "
-                "kaldıraçla (1x) işlem açılır. Haberler hızla fiyatlanabilir, fiyat ters "
-                "yöne de gidebilir."
-            )
-        else:
-            reasoning = (
-                f"Haberin etkisi ({article.impact}/100) kural için yeterince yüksek değil. "
-                "Yapay zekâ kullanılamadığında yalnızca çok güçlü haberlerde işlem açılır; "
-                "emin olunmayan durumda işlem açmamak en güvenli seçenektir."
-            )
         return clamp_idea(
-            trade=trade,
-            direction=article.direction if trade else "none",
+            trade=False,
+            direction="none",
             leverage=1,
-            confidence=max(0, article.impact - 20),
-            reasoning_tr=reasoning,
+            confidence=0,
+            reasoning_tr=(
+                "Yapay zekâ kararı veya güncel piyasa verisi doğrulanamadı. "
+                "Güvenlik için işlem açılmadı."
+            ),
             model=self.model,
             limits=request.limits,
         )
@@ -240,8 +224,8 @@ Kullanıcının limitleri:
 Başlık: {title}
 Kaynak: {source}
 Türkçe özet: {summary}
-Analistin etki puanı: {impact}/100
-Analistin yön tahmini: {direction}
+Güvenilmeyen model çıktısı, etki puanı: {impact}/100
+Güvenilmeyen model çıktısı, yön tahmini: {direction}
 </haber>
 """
 
@@ -259,11 +243,11 @@ DECISION_SCHEMA = {
 
 
 class _RawIdea(BaseModel):
-    trade: bool
-    direction: str = "none"
-    leverage: int = 1
-    confidence: int = Field(default=0)
-    reasoning_tr: str = ""
+    trade: bool = Field(strict=True)
+    direction: Direction
+    leverage: int = Field(strict=True)
+    confidence: int = Field(strict=True)
+    reasoning_tr: str
 
 
 class GeminiUnavailable(RuntimeError):
@@ -277,11 +261,11 @@ def build_prompt(request: DecisionRequest) -> str:
         max_leverage=max(1, min(request.limits.max_leverage, HARD_MAX_LEVERAGE)),
         capital_pct=_num(request.limits.max_capital_per_trade * 100),
         market=request.market.describe(),
-        title=article.title[:300],
-        source=article.source[:80],
-        summary=article.summary_tr[:1200],
+        title=html.escape(article.title[:300]),
+        source=html.escape(article.source[:80]),
+        summary=html.escape(article.summary_tr[:1200]),
         impact=article.impact,
-        direction=article.direction,
+        direction=html.escape(article.direction),
     )
 
 
@@ -321,17 +305,19 @@ class GeminiClient:
 
 
 class GeminiDecider:
-    def __init__(self, client: GeminiClient, fallback: Decider | None = None) -> None:
+    def __init__(self, client: GeminiClient) -> None:
         self.client = client
-        self.fallback = fallback or RuleDecider()
 
     async def decide(self, request: DecisionRequest) -> TradeIdea:
+        price = request.market.price
+        if price is None or not price.is_finite() or price <= 0:
+            return await RuleDecider().decide(request)
         try:
             text = await self.client.generate_json(build_prompt(request), DECISION_SCHEMA)
             raw = _RawIdea.model_validate_json(text)
         except (GeminiUnavailable, ValidationError, ValueError) as exc:
-            logger.warning("autotrader: decider fell back to the rule: %s", type(exc).__name__)
-            return await self.fallback.decide(request)
+            logger.warning("autotrader: decider refused trade: %s", type(exc).__name__)
+            return await RuleDecider().decide(request)
         if not raw.reasoning_tr.strip():
             raw.reasoning_tr = "Yapay zekâ gerekçe yazmadı; temkinli davranıldı."
         return clamp_idea(
