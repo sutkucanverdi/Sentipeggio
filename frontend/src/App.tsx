@@ -52,17 +52,46 @@ const AutopilotPage = lazy(() =>
   import('./pages/Autopilot').then((module) => ({ default: module.AutopilotPage })),
 )
 
-const NAV: { to: string; label: string; icon: LucideIcon }[] = [
+type NavItem = { to: string; label: string; icon: LucideIcon }
+
+// What most people need, in the order they meet it.
+const NAV_MAIN: NavItem[] = [
   { to: '/', label: 'Özet', icon: House },
   { to: '/news', label: 'Canlı Haberler', icon: Newspaper },
-  { to: '/autopilot', label: 'Otomatik Pilot', icon: Bot },
   { to: '/coins', label: 'Coin İncele', icon: Compass },
-  { to: '/signals', label: 'Sinyaller', icon: Activity },
-  { to: '/trade', label: 'İşlem', icon: CandlestickChart },
-  { to: '/token', label: 'Token Röntgeni', icon: Radar },
+  { to: '/autopilot', label: 'Otomatik Pilot', icon: Bot },
+  { to: '/history', label: 'İşlemlerim', icon: LineChart },
   { to: '/bot', label: 'Bot Ayarları', icon: Settings },
-  { to: '/history', label: 'İşlemler ve Kâr/Zarar', icon: LineChart },
 ]
+
+// Tools for people who already know what they are looking at.
+const NAV_ADVANCED: NavItem[] = [
+  { to: '/trade', label: 'Grafik ve Elle İşlem', icon: CandlestickChart },
+  { to: '/signals', label: 'Olay Sinyalleri', icon: Activity },
+  { to: '/token', label: 'Token Röntgeni', icon: Radar },
+]
+
+function NavItems({ items }: { items: NavItem[] }) {
+  return (
+    <>
+      {items.map(({ to, label, icon: Icon }) => (
+        <NavLink
+          key={to}
+          to={to}
+          end={to === '/'}
+          className={({ isActive }) =>
+            `flex shrink-0 items-center gap-2.5 rounded-md px-3 py-2 text-[13px] transition-colors ${
+              isActive ? 'bg-raised font-semibold text-ink' : 'text-ink-2 hover:text-ink'
+            }`
+          }
+        >
+          <Icon size={16} aria-hidden />
+          {label}
+        </NavLink>
+      ))}
+    </>
+  )
+}
 
 export default function App() {
   const [authenticated, setAuthenticated] = useState(() => Boolean(getToken()))
@@ -139,21 +168,12 @@ export default function App() {
           <span className="md:hidden">{badge}</span>
         </div>
         <nav aria-label="Ana menü" className="flex gap-1 overflow-x-auto px-2 pb-2 [scrollbar-width:none] md:flex-1 md:flex-col md:overflow-visible [&::-webkit-scrollbar]:hidden">
-          {NAV.map(({ to, label, icon: Icon }) => (
-            <NavLink
-              key={to}
-              to={to}
-              end={to === '/'}
-              className={({ isActive }) =>
-                `flex shrink-0 items-center gap-2.5 rounded-md px-3 py-2 text-[13px] transition-colors ${
-                  isActive ? 'bg-raised font-semibold text-ink' : 'text-ink-2 hover:text-ink'
-                }`
-              }
-            >
-              <Icon size={16} aria-hidden />
-              {label}
-            </NavLink>
-          ))}
+          <NavItems items={NAV_MAIN} />
+          <span aria-hidden className="mx-1 my-2 w-px shrink-0 bg-line md:hidden" />
+          <span className="hidden px-3 pb-1 pt-4 text-[10px] font-semibold uppercase tracking-wider text-ink-3 md:block">
+            Gelişmiş
+          </span>
+          <NavItems items={NAV_ADVANCED} />
         </nav>
         <div className="hidden border-t border-line p-3 md:block">
           <div className="mb-2 truncate text-xs text-ink-3" title={email}>

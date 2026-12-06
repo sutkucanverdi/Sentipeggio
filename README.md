@@ -2,197 +2,115 @@
 
 [![CI](https://github.com/sutkucanverdi/ChainPulse-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/sutkucanverdi/ChainPulse-ai/actions/workflows/ci.yml)
 
-ChainPulse AI, kripto projelerini belgeleri (RAG) ve zincir üstü/yönetişim olaylarıyla inceleyen, bulduğu sinyalleri ancak piyasa da teyit ederse sabit risk sınırları içinde emre çeviren bir analiz ve otomatik işlem platformudur. Bir tokenı almadan önce "bu projede ne oluyor?" sorusuna kanıtlı yanıt arayan ve işlemlerini kurallara bağlamak isteyen bireysel yatırımcılar ile böyle bir sistemi inceleyip geliştirmek isteyen yazılımcılar içindir.
+**Kripto dünyasındaki haberleri anlık okuyan, Türkçe özetleyen ve isterseniz Binance vadeli hesabınızda sizin kurallarınızla işlem açan, kendi bilgisayarınızda çalışan açık kaynak bir yardımcı.**
 
-```
-Veri kaynakları → Kural dedektörleri → RAG + LLM analizi → %2 piyasa teyidi → Risk katmanı → CEX / DEX
-```
+![Canlı Haberler sayfası](docs/images/canli-haberler.png)
 
-> **Gerçek parayla işlem mümkündür, varsayılan olarak kapalıdır.** İki koşul birlikte gerekir: sunucuda `LIVE_TRADING_ENABLED=true` ve kullanıcı anahtarında `environment="live"` ("Gerçek hesap"). `EXECUTION_MODE=testnet` gerçek borsa bağlantı modudur; tek başına sanal para garantisi değildir. Testnet anahtarları sandbox'a zorlanır; DEX mainnet zincir kimlikleri reddedilir.
+> [!WARNING]
+> **Bu bir yatırım tavsiyesi aracı değildir ve kazanç garantisi vermez.** Kaldıraçlı vadeli işlem, yatırdığınız paranın hızla kaybedilmesine yol açabilir. ChainPulse varsayılan olarak **sanal parayla** (Binance test hesabı) çalışır. Gerçek para iki ayrı kilidin ikisi de açılmadan kullanılamaz. Uygulamanın kendi ölçümü, haberlere ve fiyata dayalı yön tahmininin şimdiye kadar şanstan belirgin şekilde iyi olmadığını gösteriyor; bunu ekranda da açıkça yazar.
 
-## Özellikler
+## Ne yapar?
 
-- **Canlı Haberler:** CoinDesk, Cointelegraph, Decrypt, The Block, Bitcoin Magazine, CryptoSlate, BeInCrypto, U.Today, CryptoPotato, Cryptonews, NewsBTC, Bitcoinist, The Defiant, Türkçe kaynaklar (tr.beincrypto.com, coin-turk.com, bitcoinsistemi.com, coinkolik.com, uzmancoin.com), Binance listeleme ve delist duyuruları ve isteğe bağlı CryptoPanic. Haberler her dakika toplanır, aynı haber iki kaynaktan gelirse bir kez kaydedilir ve panele anlık akar. Gemini her haberi Türkçe özetler, 0-100 etki puanı ve yön (yükseliş/düşüş/nötr) verir.
-- **Otomatik Pilot (haberle işlem yapan bot):** Etkisi yüksek bir haber gelince Gemini haberi, coinin son 48 saatlik gerçek fiyatını ve kullanıcının limitlerini okuyup işlem açıp açmamaya karar verir ve gerekçesini Türkçe yazar. Onay ayarı kullanıcınındır: "Tam otomatik", "Her işlemi bana sor" ya da "Yalnızca büyük işlemlerde sor" (marjin veya kaldıraç eşiği). Onay bekleyen işlem süresi dolunca düşer. Her karar panelde ve Telegram'da raporlanır; her gün kısa bir Türkçe rapor yazılır. Bot yalnızca son 2 saatte yayımlanmış ve Gemini tarafından okunmuş haberlerle işlem yapar; kelime kurallarıyla değerlendirilmiş haberlerle işlem açmaz.
-- **Botun isabet kaydı ("Bot ne kadar isabetli?"):** Bot kurallarına uyan her haber için, botun haberi okuduğu andaki gerçek fiyat ile 1, 4 ve 24 saat sonraki gerçek fiyat (Binance, 15 dakikalık mumlar) kaydedilir. İleriye bakmamak için her zaman haberden sonra başlayan ilk mumun açılış fiyatı kullanılır. İsabet, işlem başına %0,15 ücret düşüldükten sonra kârlı çıkan haberdir. Sonuç şansla ve aynı anlarda "hep alım" yapmakla karşılaştırılır; isabet oranının %95 güven aralığı %50'nin üstünde kalmadıkça ve ortalama sonuç ikisini de geçmedikçe panel "şanstan belirgin şekilde iyi değil" der. En az 20 sonuç birikmeden yorum yapılmaz. Kaldıraç, zarar durdur ve kâr al hesaba katılmaz.
-- **Binance Futures bağlantısı:** Adım adım sihirbaz. Önce testnet (gerçek fiyat, sanal para); gerçek hesap sunucuda `LIVE_TRADING_ENABLED=true` olmadıkça kilitlidir. Gerçek hesap anahtarında para çekme ve iç transfer kapalı, vadeli işlem açık olmalıdır; IP kısıtı yoksa uyarı gösterilir. Hedge pozisyon modu reddedilir, tek yönlü (One-way) mod gerekir.
-- **Coin İncele (yeni başlayanlar için):** 15 büyük coin (BTC, ETH, SOL, XRP, BNB, DOGE, ADA, TRX, AVAX, LINK, DOT, LTC, BCH, TON, SUI) için gerçek fiyat, sade Türkçe özet ve önümüzdeki 7 gün için yükseliş / yatay / düşüş senaryoları. Senaryolar iki türlü gösterilir: yalnızca fiyat geçmişine göre ve son haberler de hesaba katılınca. Her senaryonun yanında dürüstlük kutusu durur: aynı yöntem geçen yılın her gününde, yalnızca o güne kadarki veriyle yeniden çalıştırılır ve isabet oranı "hiç analiz yapmadan tahmin" ile karşılaştırılır. Panel her gün bir tahmin kaydeder ve 7 gün sonra tutup tutmadığını kendisi işaretler. Aynı sayfadan demo parayla işlem açılır; mock modda bu coinlerin fiyatı gerçek piyasayı izler. Fiyatlar Binance/OKX'in herkese açık uçlarından **API anahtarı olmadan, yalnızca okunarak** alınır; haberler CoinDesk, Cointelegraph ve Decrypt RSS akışlarından gelir ve `GEMINI_API_KEY` varsa Gemini, yoksa kelime sayımıyla değerlendirilir.
-- **Fiyat alarmı:** "BTC 55.000 $ altına inerse haber ver". Alarm bir kez çalışır ve kendini kapatır; bağlıysa Telegram ya da webhook ile bildirilir, değilse panelde görünür.
-- **Düzenli alım (DCA) hesaplayıcısı:** "Son 24 ayda her ay 1.000 TL ile BTC alsaydım?" sorusunu gerçek geçmiş fiyatlarla yanıtlar. TL tutarlar her alım günündeki USDT/TRY kuruyla çevrilir ve sonuç, aynı TL'yi dolar olarak tutmakla karşılaştırılır.
-- **İlk adımlar:** Özet sayfasında yeni kullanıcıyı coin incelemeye, alarm kurmaya ve ilk demo işleme götüren üç adımlık kart.
-- **Token Röntgeni:** kilit açılımları, DAO oylamaları, denetim bulguları ve yüklediğiniz belgeler (metin, URL, PDF) üzerinde arama. LLM yorumu yalnızca kendisine verilen belge parçalarına atıf yapabilir.
-- **Belgelere sor:** Token Röntgeni'nde bir token hakkında düz Türkçe soru sorulur; yanıt yalnızca o token için eklenen belgelerden hazırlanır ve dayandığı bölümler gösterilir. Belgede cevap yoksa bunu söyler, yatırım tavsiyesi vermez. `GEMINI_API_KEY` yoksa belgelerden ilgili cümleler alıntılanır.
-- **Sinyal akışı:** yönü kural dedektörleri belirler, LLM onaylar veya engeller, emir ancak fiyat sinyal yönünde en az %2 hareket ederse açılır.
-- **Risk kontrollü otomatik işlem:** işlem başına varsayılan %2 sermaye ve 3x kaldıraç (sert tavan %5 ve 5x); stop ve iki kademeli kâr al girişle birlikte kurulur; iz süren stop, ilk kâr aldan sonra başa baş stop, günlük zarar sınırı, açık pozisyon sınırı ve acil durum anahtarı.
-- **Elle işlem:** İşlem sayfasından long veya short açılır. Sinyal kapıları atlanır, risk kuralları atlanmaz: pozisyon boyutu, kaldıraç tavanı, stop ve kâr al seviyeleri, günlük zarar sınırı ve acil durum anahtarı aynen uygulanır.
-- **Tek pozisyonu veya bir kısmını kapatma:** kısmi kapatmada kalan miktar için stop ve kâr al emirleri yeniden boyutlandırılır (kısmi kapatma yalnızca borsa pozisyonlarında vardır).
-- **Canlı kâr/zarar:** açık pozisyonlar güncel fiyatla değerlenir; gerçekleşen kâr/zarar komisyon düşülerek gösterilir.
-- **Fiyat grafiği:** mum grafiği üzerinde giriş, zarar durdur ve kâr al çizgileri ile alım/satım işaretleri.
-- **Sade Türkçe panel:** Özet, Sinyaller, İşlem, Token Röntgeni, Bot Ayarları ve İşlemler ve Kâr/Zarar sayfaları teknik bilgisi olmayan kullanıcıya göre yazılmıştır; ekranda her zaman "DEMO · SAHTE PARA" veya "TESTNET · SANAL PARA" etiketi durur.
-- **Ana anahtar rotasyonu:** saklanan sırlar `python -m app.reseal_secrets` ile yeni ana anahtara taşınır.
-- **Testnet'te uçtan uca zincir:** `python -m app.run_testnet` ve `npm run dev:testnet` ile, mock demodan ayrı port ve veritabanında, borsanın demo hesabına karşı çalışır.
-- **Bildirimler:** Telegram ve imzalı webhook.
+- **Canlı Haberler:** CoinDesk, Cointelegraph, Decrypt, The Block, Türkçe kripto siteleri ve Binance duyuruları dahil 20'ye yakın kaynaktan haberleri dakikada bir toplar. Yapay zekâ (Google Gemini) her haberi iki cümleyle Türkçe özetler, fiyata etkisini 0–100 arasında puanlar ve yönünü (yükseliş, düşüş, nötr) söyler. Kripto dışı haberler ayıklanır.
+- **Coin İncele:** BTC, ETH, SOL ve 12 büyük coin daha için Binance'ten saniye saniye canlı fiyat ve grafik. Önümüzdeki 7 gün için sade dille yazılmış senaryolar ve bu senaryoların geçmişte ne kadar tuttuğu. Fiyat alarmı ve "her ay 1.000 TL ile alsaydım ne olurdu?" hesaplayıcısı.
+- **Otomatik Pilot:** Etkisi yüksek bir haber gelince bot haberi, coinin son 48 saatlik fiyat hareketini ve sizin limitlerinizi değerlendirir; işlem açıp açmamaya karar verir ve nedenini Türkçe yazar. Ne kadar özgür olacağına siz karar verirsiniz: **tam otomatik**, **her işlemi bana sor** ya da **yalnızca büyük işlemlerde sor**.
+- **Bot ne kadar isabetli?** Botun okuduğu her haberden sonra fiyatın 1, 4 ve 24 saatte gerçekte ne yaptığını kaydeder. Ücretler düşüldükten sonra kaç tanesinin kâra döndüğünü şansla karşılaştırarak gösterir. Yeterli sonuç birikmeden yorum yapmaz.
+- **Her işlemde koruma:** Her işlem zarar durdur ve kâr al emirleriyle birlikte açılır. Varsayılan limitler: işlem başına sermayenin %2'si, en fazla 3x kaldıraç, günde en fazla %5 zarar, aynı anda en fazla 3 işlem. Tek tuşla her şeyi kapatan acil durum düğmesi vardır.
 
-## Hızlı başlangıç (gerçek veri, Binance testnet)
+## Ne yapmaz?
 
-```bash
-cd backend
-python -m venv .venv
-.venv/Scripts/pip install -r requirements.txt   # Linux/macOS: .venv/bin/pip
-cp .env.example .env                            # EXECUTION_MODE=testnet, LIVE_TRADING_ENABLED=false
-.venv/Scripts/python -m uvicorn app.main:app --port 8000
-```
+- **Paranızı tutmaz.** Paranız Binance hesabınızda kalır. Uygulama yalnızca işlem yetkisi olan bir API anahtarı kullanır.
+- **Para çekemez.** Para çekme yetkisi olan anahtarlar reddedilir.
+- **Siz açmadıkça gerçek parayla işlem yapmaz.** Kurulumla birlikte gelen ayar sanal paradır.
+- **Verilerinizi bir sunucuya göndermez.** Her şey kendi bilgisayarınızda çalışır. Dışarıya giden yalnızca şunlardır: haber başlıkları ve özetleri (Gemini'ye, yorumlansın diye), fiyat istekleri (Binance'in herkese açık servisine) ve emirleriniz (borsanıza).
 
-Başlatmadan önce `.env` içindeki `MASTER_ENCRYPTION_KEY` değerini `python -c "import os,base64;print(base64.b64encode(os.urandom(32)).decode())"`, `JWT_SECRET` değerini `python -c "import secrets;print(secrets.token_urlsafe(48))"` çıktısıyla değiştirin. Bu adım Docker kurulumu için de zorunludur; örnek sırlarla mock/test dışındaki açılış reddedilir. Senaryo/replay ve ortak belge ekleme için kendi hesap adresinizi `OPERATOR_EMAILS` içine yazın; boş liste kimseye yetki vermez.
+## Ekranlar
 
-`.env` içinde `GEMINI_API_KEY` doldurulmalıdır; yoksa haberler yalnızca kelime kurallarıyla değerlendirilir ve bot işlem açmaz. CryptoPanic için ücretsiz anahtar isteğe bağlıdır.
-
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
-1. <http://localhost:5173> adresinde hesap oluşturun.
-2. <https://testnet.binancefuture.com> adresinde test hesabı açın, API anahtarı oluşturun ve pozisyon modunu **One-way** yapın.
-3. Panelde **Bot Ayarları → Borsa bağlantısı** sihirbazıyla anahtarı ekleyin ve "Bağlantıyı test et" ile bakiyeyi görün.
-4. **Otomatik Pilot** sayfasında onay ayarını seçip botu açın. **Canlı Haberler** sayfasında akışı izleyin.
-
-Gerçek paraya geçmek için önce botu testnette izleyin; sonra `.env` içinde `LIVE_TRADING_ENABLED=true` yapıp sunucuyu yeniden başlatın ve sihirbazda "Gerçek hesap" seçerek ayrı bir anahtar ekleyin. Kaldıraçlı vadeli işlem hızlı kayba yol açabilir; Coin İncele'deki geriye dönük test, fiyat ve habere dayalı yön tahmininin geçen yıl şansa yakın olduğunu gösterdi.
-
-## Mock ortam (yalnızca geliştirme ve testler)
-
-Gereksinimler: Python 3.11+, Node 20+.
-
-```bash
-cd backend
-python -m venv .venv
-.venv/Scripts/pip install -r requirements.txt   # Linux/macOS: .venv/bin/pip
-cp .env.example .env
-.venv/Scripts/python -m app.seed
-.venv/Scripts/python -m uvicorn app.main:app --port 8000
-```
-
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
-<http://localhost:5173> adresini açıp giriş ekranındaki demo düğmesini kullanın (`demo@chainpulse.ai` / `demo-password-123`). Demo verisi kurgusaldır.
-
-Sinyal akışındaki simülatörle bir olay tetikleyip piyasayı kart üzerinden hareket ettirebilirsiniz. Mock modda anahtarında `withdraw` geçen API anahtarları para çekme yetkili kabul edilir, reddedilme akışını böyle görebilirsiniz.
-
-## Docker (PostgreSQL + pgvector, Redis, Celery)
-
-```bash
-cp backend/.env.example backend/.env   # compose bu dosyayı okur
-docker compose up -d --build
-```
-
-API `127.0.0.1:8000`, Postgres `127.0.0.1:5433` üzerinden açılır (`POSTGRES_HOST_PORT` ile değiştirilebilir). Compose yalnızca arka ucu çalıştırır; arayüz için `frontend` altında `npm run dev` kullanın.
-
-## Testnet
-
-### Borsa katmanını tek komutla doğrulama
-
-Borsa katmanını gerçek bir demo hesabına karşı dener: anahtar yetkisi, bakiye, kasanın %2'siyle bracket'lı pozisyon, stop güncelleme, acil kapatma ve geride emir kalmadığının kontrolü.
-
-```bash
-cd backend
-.venv/Scripts/python -m app.check_exchange okx
-```
-
-Anahtarlar `backend/.env` içinde `OKX_DEMO_API_KEY`, `OKX_DEMO_SECRET_KEY`, `OKX_DEMO_PASSPHRASE` olarak durur. OKX için anahtar **Demo Trading** modunda oluşturulmalı (yalnızca Read + Trade), hesap modu **Spot and futures** ve pozisyon modu **tek yönlü (net)** olmalıdır; aksi halde anahtar eklenirken açık bir hatayla reddedilir.
-
-### Tüm zinciri testnet'te çalıştırma
-
-```bash
-cd backend
-.venv/Scripts/python -m app.run_testnet     # API: 127.0.0.1:8001, veritabanı: chainpulse_testnet.db
-```
-
-```bash
-cd frontend
-npm run dev:testnet                         # arayüz: http://localhost:5174
-```
-
-Mock demo (8000 / 5173) etkilenmez; ikisi yan yana çalışabilir. Komut, borsanın sandbox'ında sürekli vadeli piyasası bulunan tokenları ekler; demo kullanıcı yoktur. Arayüzden kayıt olup Bot Ayarları'nda demo hesabınızın anahtarını ekleyin. Sinyaller sayfasındaki testnet paneli bir senaryoyu geçmiş bir andan başlatır ve %2 kuralını piyasanın o andan beri gerçekten yaptığı harekete göre sınar. Testnet modunda `GEMINI_API_KEY` yoksa sinyaller bekler ama teyit edilmez; elle işlem bundan etkilenmez. API portu `TESTNET_PORT` ile değişir.
-
-## Testler
-
-```bash
-cd backend
-.venv/Scripts/pip install ruff pytest pytest-asyncio   # geliştirme araçları requirements.txt içinde değildir
-.venv/Scripts/python -m pytest
-.venv/Scripts/python -m ruff check app tests
-```
-
-Testler bellek içi SQLite ve mock borsa ile çalışır; anahtar veya servis gerekmez. Gerçek pgvector testi için:
-
-```bash
-TEST_POSTGRES_URL=postgresql+asyncpg://chainpulse:chainpulse@127.0.0.1:5433/chainpulse_test .venv/Scripts/python -m pytest -m postgres
-```
-
-Arayüz için: `cd frontend && npx tsc --noEmit && npm run build`. Aynı adımlar her pull request'te [CI](.github/workflows/ci.yml) tarafından çalıştırılır.
-
-## Güvenlik modeli
-
-- **Saklama yok (non-custodial):** yalnızca işlem yetkili API anahtarı kabul edilir. Para çekme yetkisi olan veya yetkisi doğrulanamayan anahtar reddedilir; veritabanındaki CHECK kısıtı böyle bir anahtarın kaydedilmesini ayrıca engeller.
-- **Şifreli sırlar:** borsa anahtarları, DEX cüzdan anahtarları ve bildirim hedefleri AES-256-GCM ile şifrelenir ve sahibine bağlanır; başka bir kullanıcının satırına kopyalanan şifreli metin çözülemez.
-- **Ana anahtar rotasyonu:** eski `MASTER_ENCRYPTION_KEY` değerini `MASTER_ENCRYPTION_KEYS_OLD` içine taşıyın, yeni anahtarı yazın, her veritabanı için bir kez `python -m app.reseal_secrets` çalıştırın. Komut ekrana sır yazmaz, yalnızca sayıları bildirir.
-- **İki kilitli gerçek hesap erişimi:** testnet anahtarı yalnızca doğrulanmış sandbox istemcisinde çalışır. Gerçek hesap istemcisi ancak `LIVE_TRADING_ENABLED=true` ve anahtar `environment="live"` ise oluşturulur; bu istemci sandbox kullanmaz. DEX RPC ucu izinli testnet zincir kimliği bildirmelidir.
-- **Risk tavanları:** varsayılan %2 sermaye ve 3x kaldıraç; kullanıcı en fazla %5 ve 5x'e kadar değiştirebilir. Bu sert tavanlar ve %3 DEX havuz payı risk motorunda, API doğrulamasında ve veritabanı CHECK kısıtlarında uygulanır.
-- **Kayıt ve operatör ayarları:** `REGISTRATION_ENABLED=false` yeni kaydı kapatır. `OPERATOR_EMAILS` içindeki hesaplar senaryo/replay uçlarını ve belge eklemeyi kullanabilir; boş liste kimseye izin vermez; bu sinyaller bütün kullanıcılara dağıtıldığı için çok kullanıcılı kurulumda ikisini de ayarlayın. Operatör hesaplarını sunucuyu açmadan önce oluşturun.
-- **SSRF denetimi:** kullanıcının verdiği URL'ler (belge adresi, webhook) yalnızca https ise ve genel IP adreslerine çözülüyorsa kabul edilir.
-
-Güvenlik açığı bildirmek için [SECURITY.md](SECURITY.md) dosyasına bakın.
-
-## Değişmez kurallar
-
-| Kural | Uygulandığı yer |
+| Coin İncele | Otomatik Pilot |
 |---|---|
-| Varsayılan işlem başına %2 sermaye, 3x kaldıraç, günlük zarar %5, en fazla 3 açık pozisyon; kullanıcı en fazla %5 ve 5x'e kadar gevşetebilir | `app/core/constants.py`, `app/trading/risk.py`, API doğrulaması, veritabanı CHECK |
-| Olay sinyalleri yalnızca LLM yorumuyla emir açmaz; yönde en az %2 fiyat teyidi şart | `app/intelligence/confirmation.py`, `ExecutionOrchestrator.dispatch` |
-| Haber botu fiyat teyidi beklemez (haber dakikalar içinde fiyatlanır); onun yerine kullanıcının onay ayarı, risk motoru, zarar durdur ve kâr al emirleri uygulanır | `app/autotrader/`, `ExecutionOrchestrator.open_manual` |
-| Gerçek para iki kilitle açılır: sunucuda `LIVE_TRADING_ENABLED=true` ve "Gerçek hesap" olarak eklenmiş anahtar | `create_exchange_client`, `POST /exchange-keys` |
-| Stop ve iki kademeli kâr al girişle birlikte; biri başarısızsa pozisyon kapatılır | `app/trading/cex_executor.py` |
-| Derinlik yetersizse IOC limit emir veya iptal | `assess_order_book` |
-| DEX'te havuz rezervinin %3'ünden büyük swap engellenir | `check_dex_swap`, `DexExecutor.swap` |
-| Para çekme yetkili veya yetkisi doğrulanamayan anahtar reddedilir | `validate_api_key`, veritabanı CHECK |
-| Sırlar AES-256-GCM ile şifreli ve sahibine bağlı saklanır | `app/core/crypto.py` |
+| ![Coin İncele: canlı fiyat ve grafik](docs/images/coin-incele.png) | ![Otomatik Pilot: onay ayarı](docs/images/otomatik-pilot.png) |
 
-## Tasarım kararları
+| Botun isabet kaydı |
+|---|
+| ![Bot ne kadar isabetli: sonuçlar şansla karşılaştırılır](docs/images/isabet.png) |
 
-- **%2 sermaye** pozisyona ayrılan marjindir. 3x kaldıraçla notional kasanın %6'sına kadar çıkar.
-- **%2 teyit** varsayılan olarak fiyat hareketi ister (`CONFIRMATION_MODE=price_required`). Net akış tek başına yetmez, fiyatla çelişirse teyidi engeller. `price_or_flow` modu ikisinden birini yeterli sayar.
-- **Yön kararını kurallar verir.** LLM yalnızca onaylar veya engeller, kendisine verilmeyen bir dokümana atıf yaparsa skoru yarıya iner.
-- **DEX yalnızca long**: spot alım yapılır; stop ve hedefler yazılımla izlenip swap ile kapatılır.
-- **Elle işlem sinyal kapılarını atlar, risk kurallarını atlamaz.** Yalnızca "otomatik işlem açık" koşulu aranmaz, çünkü işlemi bir insan seçmiştir.
+## Kurulum (yaklaşık 5 dakika)
+
+**Gerekenler:**
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Windows, macOS ya da Linux)
+- İsteğe bağlı ama önerilir: ücretsiz bir Gemini API anahtarı ([Google AI Studio](https://aistudio.google.com/apikey)). Anahtar olmadan haberler yine gelir ama yapay zekâ yorumu olmaz ve bot işlem açmaz.
+
+**Adımlar:**
+
+1. Bu depoyu indirin: GitHub'da **Code → Download ZIP** ile indirip bir klasöre açın ya da `git clone` kullanın.
+2. Docker Desktop'ı açın ve hazır olmasını bekleyin.
+3. Klasörün içinde başlatma betiğini çalıştırın:
+   - **Windows:** klasörde boş bir yere Shift + sağ tık → "PowerShell penceresini burada aç", sonra:
+     ```powershell
+     powershell -ExecutionPolicy Bypass -File .\start.ps1
+     ```
+   - **macOS / Linux:** terminalde klasöre gidip:
+     ```bash
+     ./start.sh
+     ```
+4. Betik ilk çalıştırmada Gemini anahtarınızı ve e-posta adresinizi sorar (ikisini de boş geçebilirsiniz). Gizli anahtarları sizin için üretir, uygulamayı kurar ve paneli tarayıcıda açar: <http://localhost:8080>
+5. Panelde **Kayıt ol** ile bir hesap oluşturun. Hesap yalnızca sizin bilgisayarınızda tutulur.
+
+İlk kurulum birkaç dakika sürebilir; sonraki açılışlar birkaç saniye.
+
+**Durdurmak:** `docker compose down`. Verileriniz silinmez. Tekrar başlatmak için betiği yeniden çalıştırın.
+**Güncellemek:** yeni sürümü indirip (ya da `git pull`) betiği yeniden çalıştırın. Veritabanınız kendiliğinden güncellenir, verileriniz korunur.
+
+## İlk kullanım
+
+1. **Canlı Haberler** sayfasına göz atın: haberler birkaç dakika içinde akmaya başlar.
+2. **Coin İncele**'de bir coin seçin; senaryolara bakın, bir fiyat alarmı kurun.
+3. **Binance test hesabını bağlayın** (sanal para):
+   1. <https://testnet.binancefuture.com> adresinde test hesabı açın. Hesaba kendiliğinden sanal USDT yüklenir.
+   2. Orada bir API anahtarı oluşturun ve pozisyon modunu **One-way** (tek yönlü) yapın.
+   3. Panelde **Bot Ayarları → Borsa bağlantısı** sihirbazını izleyin ve "Bağlantıyı test et" ile bakiyenizi görün.
+4. **Otomatik Pilot**'ta önce **"Her işlemi bana sor"** ayarıyla başlayın: bot her işlemi önce size gösterir, siz onaylamadan hiçbir şey açılmaz.
+5. Bir süre **Bot ne kadar isabetli?** bölümünü izleyin. Bot sanal parayla bile kazandırmıyorsa gerçek parayla da kazandırmaz.
+
+Telegram'dan bildirim almak için: **Bot Ayarları → Bildirimler**.
+
+## Gerçek paraya geçmek
+
+Önerimiz: Bot test hesabında en az birkaç hafta çalışsın ve isabet kaydı yeterli sonucu biriktirsin; ondan önce geçmeyin. Gerçek para iki kilitle korunur:
+
+1. `backend/.env` dosyasında `LIVE_TRADING_ENABLED=true` yapıp uygulamayı yeniden başlatmak.
+2. Bağlantı sihirbazında **"Gerçek hesap"** seçerek ayrı bir anahtar eklemek: para çekme kapalı, vadeli işlem açık, mümkünse IP kısıtlı.
+
+İkisi birden yapılmadan hiçbir emir gerçek hesaba gitmez.
+
+## Sık sorulan sorular
+
+**Ücretli mi?** Hayır. Uygulama ücretsizdir. Gemini'nin ücretsiz kullanımı ve Binance test hesabı da ücretsizdir; kullanım sınırları ilgili şirketlerin koşullarına bağlıdır.
+
+**Gemini anahtarı şart mı?** Hayır, ama önerilir. Anahtar olmadan haberler basit kelime kurallarıyla puanlanır ve bot güvenlik için işlem açmaz.
+
+**Binance dışındaki borsalar?** Bağlantı sihirbazı Binance içindir. Kod OKX, Bybit ve Gate.io'yu da destekler, ancak bunlar daha az denendi.
+
+**Bilgisayarım kapanınca ne olur?** Uygulama durur; bot da durur. Açık işlemlerinizin zarar durdur ve kâr al emirleri Binance'te durduğu için çalışmaya devam eder.
+
+**Bir sorun buldum.** Lütfen [GitHub Issues](https://github.com/sutkucanverdi/ChainPulse-ai/issues) üzerinden bildirin. Güvenlik açıkları için [SECURITY.md](SECURITY.md).
 
 ## Durum
 
-- Borsa katmanı **OKX demo hesabında uçtan uca doğrulandı**. Binance, Bybit ve Gate testnet'lerinde ve DEX tarafında gerçek ağda henüz çalıştırılmadı; bunlar mock borsa ve mock RPC ile test edildi.
-- Zamanlanmış kaynaklar yalnızca Snapshot (DAO oylamaları) ve DefiLlama'dır (kilit açılımları). **Balina transferi ve denetim bulgusu sinyalleri henüz canlı veri kaynağına bağlı değil**; dedektörleri hazırdır ve şimdilik yalnızca simülatör senaryolarıyla tetiklenir.
-- **Sinyal stratejisinin geriye dönük testi henüz yok.** Coin İncele'deki 7 günlük senaryolar geçmiş veride sınanır ve sonucu sayfada gösterilir: fiyat aralığı haftaların yaklaşık %80'inde tutuyor, yön tahmini ise basit tahminden belirgin biçimde iyi değil. Sayfa bunu kullanıcıya açıkça söyler. Kârlılık hakkında hiçbir iddia yoktur.
-- Gerçek hesap işlemleri, `LIVE_TRADING_ENABLED=true` ve `environment="live"` anahtarı birlikte seçilirse gerçek para kullanır; testnet anahtarları sanal para kullanır.
+ChainPulse genç bir proje. Bilinmesi gerekenler:
 
-## Üretime çıkmadan önce bilinmesi gerekenler
+- Binance test hesabında uçtan uca gerçek emir henüz doğrulanmadı ([#6](https://github.com/sutkucanverdi/ChainPulse-ai/issues/6)). Borsa katmanı daha önce OKX demo hesabında uçtan uca denendi.
+- Botun haberle işlem yapmasının kazandırıp kazandırmadığı henüz bilinmiyor; isabet kaydı bunu ölçmek için var.
+- Açık işler ve fikirler: [Issues](https://github.com/sutkucanverdi/ChainPulse-ai/issues).
 
-- Gemini sunucudaki merkezi `GEMINI_API_KEY` ile çalışır, kullanıcıdan anahtar istenmez. Anahtar yoksa mock modda LLM yerine çevrimdışı kural analizi kullanılır ve arayüz bunu belirtir; testnet modunda sinyaller LLM değerlendirmesi olmadan teyit edilemez. Anahtarı ekledikten sonra `python -m app.check_gemini` komutu gerçek çağrıyla doğrular.
-- Varsayılan model `gemini-3.5-flash-lite`; Google, kullanımdan kaldırılan `gemini-2.5-flash` için bunu öneriyor. `GEMINI_MODEL` ile değiştirilebilir. Gemini 3.5 Flash-Lite ve sonrası `temperature`, `top_p`, `top_k` kabul etmediği için istekte gönderilmez; düşünme seviyesi modelin varsayılanı (`minimal`) olarak kalır.
-- Gate.io ve Binance testnet para çekme yetkisini doğrulayacak uç nokta sunmaz. Bu anahtarlar varsayılan olarak reddedilir. `ALLOW_UNVERIFIED_PERMISSIONS_ON_SANDBOX=True` bu anahtarlara yalnızca sandbox istemcilerinde izin verir; anahtarın çalıştığı bakiye sorgusuyla doğrulanır ve panelde "Doğrulanmadı" görünür.
-- DefiLlama emisyon verisi ücretli API anahtarı ister; yanıt şeması bu nedenle canlı doğrulanmadı.
-- DEX katmanı Uniswap V2 arayüzlü router'ları destekler. V3 ve Solana yoktur.
-- `scan_large_transfers` ve `MempoolListener` hazırdır ancak zamanlanmış işlere bağlı değildir: etiketli borsa cüzdan listesi ve salt-okunur bir RPC gerekir. Mempool yalnızca izleme içindir.
-- Gerçekleşen PnL, CEX işlemlerinde iki taraf için komisyon düşülerek hesaplanır: `(giriş + çıkış) × miktar × EXCHANGE_FEE_RATE` (varsayılan %0,075). Fonlama dahil değildir; DEX havuz ücreti swap fiyatının içindedir.
-- Hız sınırı süreç içidir; birden fazla API kopyasında proxy'de de uygulanmalıdır.
+## Geliştiriciler için
 
-## Belgeler
+- [docs/GELISTIRICI.md](docs/GELISTIRICI.md): Docker'sız kurulum, testler, veritabanı göçleri, güvenlik modeli, tasarım kararları
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): bir verinin kaynaktan emre nasıl aktığı
+- [CONTRIBUTING.md](CONTRIBUTING.md): katkı kuralları
+- [SECURITY.md](SECURITY.md): güvenlik açığı bildirme
 
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): bir sinyalin kaynaktan emre nasıl aktığı, veri modeli, çalışma modları
-- [CONTRIBUTING.md](CONTRIBUTING.md): kurulum, testler, kod kuralları
-- [SECURITY.md](SECURITY.md): güvenlik açığı bildirme ve korunan güvenlik özellikleri
+Panelin "Gelişmiş" bölümündeki araçlar (grafik ve elle işlem, olay sinyalleri, Token Röntgeni) geliştirici rehberinde anlatılır.
 
 ## Lisans
 

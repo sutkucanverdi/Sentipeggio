@@ -1,6 +1,6 @@
 # Katkıda bulunma
 
-Katkılar memnuniyetle karşılanır. Başlamadan önce [README](README.md) ve [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) dosyalarını okuyun.
+Katkılar memnuniyetle karşılanır. Başlamadan önce [README](README.md), [docs/GELISTIRICI.md](docs/GELISTIRICI.md) ve [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) dosyalarını okuyun.
 
 ## Değişmez kural
 
@@ -67,7 +67,7 @@ Testler bellek içi SQLite, mock borsa ve mock RPC ile çalışır; ortamı `bac
 ## Pull request
 
 - Küçük ve tek konulu tutun; neyi neden değiştirdiğinizi açıklayın.
-- Davranış değişiyorsa README'yi ve `docs/ARCHITECTURE.md` dosyasını güncelleyin.
+- Davranış değişiyorsa README'yi (kullanıcının gördüğü), `docs/GELISTIRICI.md` ve `docs/ARCHITECTURE.md` dosyalarını güncelleyin. Şema değişiyorsa bir Alembic göçü ekleyin.
 - CI yeşil olmalıdır.
 - Güvenlik açıklarını issue olarak açmayın; [SECURITY.md](SECURITY.md) dosyasındaki yolu izleyin.
 
