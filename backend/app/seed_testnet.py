@@ -9,7 +9,8 @@ import asyncio
 from sqlalchemy import select
 
 from app.core.config import ExecutionMode, get_settings
-from app.db.session import create_schema, get_engine, get_session_factory
+from app.db.migrations import migrate
+from app.db.session import get_engine, get_session_factory
 from app.models import Token
 from app.models.enums import Exchange
 from app.trading.cex_executor import ExchangeCredentials, create_exchange_client
@@ -40,7 +41,7 @@ async def seed_testnet() -> list[str]:
     settings = get_settings()
     if settings.execution_mode is not ExecutionMode.TESTNET:
         raise SystemExit("seed_testnet runs only with EXECUTION_MODE=testnet")
-    await create_schema(get_engine())
+    await migrate(get_engine())
     markets = await available_markets(Exchange(settings.market_data_exchange))
 
     added: list[str] = []

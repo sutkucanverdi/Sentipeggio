@@ -95,7 +95,7 @@ Kullanıcı ayrıca kendi `min_signal_score` eşiğinin altındaki sinyalleri al
 | `Position` | `app/models/trading.py` | Açık veya kapalı pozisyon: giriş, miktar ve kalan miktar, kaldıraç, marjin, stop, `watermark_price`, TP1/TP2, gerçekleşen kâr/zarar ve komisyon. Elle işlemde `signal_id` boştur |
 | `TradeOrder` | `app/models/trading.py` | Tek bir emir: rol (giriş, stop, kâr al, kapatma), durum, borsa kimliği veya işlem özeti, `execution_mode`, tekil `client_order_id` |
 
-Şifreli sır taşıyan modeller: `UserExchangeKey`, `DexWalletConfig` (`trading.py`) ve `NotificationChannel` (`user.py`). Para alanları `Decimal` olarak saklanır (`app/db/types.py`, `Money`). Şema açılışta `create_schema` ile oluşturulur; göçler `alembic/` altındadır.
+Şifreli sır taşıyan modeller: `UserExchangeKey`, `DexWalletConfig` (`trading.py`) ve `NotificationChannel` (`user.py`). Para alanları `Decimal` olarak saklanır (`app/db/types.py`, `Money`). Şema açılışta Alembic göçleriyle güncellenir (`app/db/migrations.py`, `alembic/versions/`); testler hız için `create_schema` ile kurar.
 
 ## Çalışma modları
 

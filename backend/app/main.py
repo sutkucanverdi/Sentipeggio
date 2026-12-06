@@ -19,7 +19,8 @@ from app.api.news import router as news_router
 from app.api.outlook import router as outlook_router
 from app.api.routes import router
 from app.core.config import ExecutionMode, get_settings, quiet_http_client_logs
-from app.db.session import check_connection, create_schema, get_engine, get_session_factory
+from app.db.migrations import migrate
+from app.db.session import check_connection, get_engine, get_session_factory
 from app.services.jobs import inline_worker
 from app.services.outlook import ensure_major_coins
 from app.trading.risk import RiskViolation
@@ -32,7 +33,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     logging.basicConfig(level=settings.log_level)
     quiet_http_client_logs()
-    await create_schema(get_engine())
+    await migrate(get_engine())
     async with get_session_factory()() as session:
         await ensure_major_coins(session)
     stop = asyncio.Event()

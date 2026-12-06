@@ -1,3 +1,12 @@
+"""Alembic environment.
+
+The app runs migrations itself at startup (``app.db.migrations``) and passes its own
+connection in ``config.attributes["connection"]``. Run by hand (``alembic upgrade head``,
+``alembic revision --autogenerate -m "..."``), it connects to DATABASE_URL from the
+settings. ``render_as_batch`` lets column changes work on SQLite, which cannot ALTER most
+things in place.
+"""
+
 import asyncio
 
 from alembic import context
@@ -13,7 +22,14 @@ target_metadata = Base.metadata
 
 
 def _run(connection: Connection) -> None:
-    context.configure(connection=connection, target_metadata=target_metadata, compare_type=True)
+    context.configure(
+        connection=connection,
+        target_metadata=target_metadata,
+        compare_type=True,
+        render_as_batch=True,
+        # The project's column types (Money, UTCDateTime, EmbeddingVector) live here.
+        user_module_prefix="app.db.types.",
+    )
     with context.begin_transaction():
         context.run_migrations()
 
@@ -26,4 +42,8 @@ async def _main() -> None:
     await engine.dispose()
 
 
-asyncio.run(_main())
+_given = context.config.attributes.get("connection")
+if _given is not None:
+    _run(_given)
+else:
+    asyncio.run(_main())

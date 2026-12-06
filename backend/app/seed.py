@@ -13,7 +13,8 @@ from app.core.constants import DEFAULT_EXCHANGE_FEE_RATE
 from app.core.crypto import SecretDecryptionError, fingerprint, get_cipher, mask
 from app.core.security import hash_password
 from app.db.base import new_id, utcnow
-from app.db.session import create_schema, get_engine, get_session_factory
+from app.db.migrations import migrate
+from app.db.session import get_engine, get_session_factory
 from app.intelligence.documents import ingest_document
 from app.models import (
     AuditFinding,
@@ -363,7 +364,7 @@ async def seed(session: AsyncSession) -> bool:
 async def main() -> None:
     if get_settings().execution_mode is not ExecutionMode.MOCK:
         raise SystemExit("demo data is only available in mock mode")
-    await create_schema(get_engine())
+    await migrate(get_engine())
     async with get_session_factory()() as session:
         created = await seed(session)
         await ensure_major_coins(session)
