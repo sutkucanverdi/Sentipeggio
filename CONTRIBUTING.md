@@ -71,4 +71,4 @@ Testler bellek içi SQLite, mock borsa ve mock RPC ile çalışır; ortamı `bac
 - CI yeşil olmalıdır.
 - Güvenlik açıklarını issue olarak açmayın; [SECURITY.md](SECURITY.md) dosyasındaki yolu izleyin.
 
-Lisans henüz belirlenmedi; katkı göndermeden önce bunu göz önünde bulundurun.
+Proje [AGPL-3.0](LICENSE) ile lisanslıdır. Gönderdiğiniz katkılar da aynı lisansla yayımlanır.

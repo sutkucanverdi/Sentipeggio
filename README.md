@@ -114,4 +114,12 @@ Panelin "Gelişmiş" bölümündeki araçlar (grafik ve elle işlem, olay sinyal
 
 ## Lisans
 
-Lisans henüz belirlenmedi. Bir lisans seçilene kadar kodu kullanmadan veya dağıtmadan önce depo sahibine danışın.
+ChainPulse AI, [GNU Affero Genel Kamu Lisansı v3.0](LICENSE) (AGPL-3.0) ile lisanslanmıştır. Kısaca:
+
+- Uygulamayı ücretsiz kullanabilir, inceleyebilir ve değiştirebilirsiniz.
+- Değiştirdiğiniz bir sürümü başkalarına dağıtırsanız **ya da başkalarına internet üzerinden hizmet olarak sunarsanız**, değiştirdiğiniz kaynak kodu da aynı lisansla paylaşmanız gerekir.
+- Yazılım "olduğu gibi" sunulur; hiçbir garanti verilmez.
+
+Bağlayıcı olan, [LICENSE](LICENSE) dosyasındaki lisans metninin kendisidir.
+
+Copyright © 2026 sutkucanverdi
