@@ -1,16 +1,21 @@
 name: chainpulse
 
+# Start everything with the start script (start.ps1 on Windows, ./start.sh elsewhere),
+# or by hand: docker compose up -d --build. The panel is then at http://localhost:8080.
+#
+# By default the API process also runs the background jobs (prices, news, the news bot,
+# its track record, reports). The optional "celery" profile moves the price and source
+# jobs to a separate worker; see docs/GELISTIRICI.md before using it.
+
 x-backend: &backend
   build: ./backend
   env_file: ./backend/.env
   environment:
     DATABASE_URL: postgresql+asyncpg://chainpulse:chainpulse@postgres:5432/chainpulse
     REDIS_URL: redis://redis:6379/0
-    RUN_INLINE_WORKER: "false"
+  restart: unless-stopped
   depends_on:
     postgres:
-      condition: service_healthy
-    redis:
       condition: service_healthy
 
 services:
@@ -24,30 +29,57 @@ services:
       - "127.0.0.1:${POSTGRES_HOST_PORT:-5433}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
+    restart: unless-stopped
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U chainpulse"]
       interval: 3s
       timeout: 3s
       retries: 20
 
+  api:
+    <<: *backend
+    environment:
+      DATABASE_URL: postgresql+asyncpg://chainpulse:chainpulse@postgres:5432/chainpulse
+      REDIS_URL: redis://redis:6379/0
+      # One process runs the jobs, so the per-user trading lock holds (see docs).
+      RUN_INLINE_WORKER: ${RUN_INLINE_WORKER:-true}
+    ports:
+      - "127.0.0.1:${API_HOST_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  web:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:${WEB_HOST_PORT:-8080}:80"
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+
+  # Optional: docker compose --profile celery up -d, with RUN_INLINE_WORKER=false.
   redis:
     image: redis:7-alpine
-    ports:
-      - "127.0.0.1:6379:6379"
+    profiles: ["celery"]
+    restart: unless-stopped
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 3s
       timeout: 3s
       retries: 20
 
-  api:
-    <<: *backend
-    ports:
-      - "127.0.0.1:8000:8000"
-
   worker:
     <<: *backend
+    profiles: ["celery"]
     command: ["celery", "-A", "app.worker", "worker", "-B", "-s", "/tmp/celerybeat-schedule", "-l", "info"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
 
 volumes:
   postgres-data:

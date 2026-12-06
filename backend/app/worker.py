@@ -6,9 +6,19 @@ from celery import Celery
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from sqlalchemy.pool import NullPool
 
+from app.autotrader.jobs import daily_reports, update_news_outcomes
 from app.core.config import ExecutionMode, get_settings
 from app.db.session import build_engine
-from app.services.jobs import poll_sources, run_tick
+from app.services.jobs import (
+    BOT_INTERVAL_SECONDS,
+    FORECAST_CHECK_SECONDS,
+    OUTCOME_CHECK_SECONDS,
+    REPORT_CHECK_SECONDS,
+    daily_forecasts,
+    news_and_bot,
+    poll_sources,
+    run_tick,
+)
 
 settings = get_settings()
 
@@ -24,6 +34,20 @@ celery_app.conf.update(
             "task": "chainpulse.poll_sources",
             "schedule": float(settings.source_poll_interval_seconds),
         },
+        # The same jobs the API's inline worker runs, so this profile is complete.
+        "news-and-bot": {
+            "task": "chainpulse.news_and_bot",
+            "schedule": float(max(settings.news_poll_interval_seconds, BOT_INTERVAL_SECONDS // 2)),
+        },
+        "news-outcomes": {
+            "task": "chainpulse.news_outcomes",
+            "schedule": float(OUTCOME_CHECK_SECONDS),
+        },
+        "daily-reports": {
+            "task": "chainpulse.daily_reports",
+            "schedule": float(REPORT_CHECK_SECONDS),
+        },
+        "forecasts": {"task": "chainpulse.forecasts", "schedule": float(FORECAST_CHECK_SECONDS)},
     },
 )
 
@@ -59,3 +83,26 @@ def poll() -> int:
     if _is_mock():
         return 0
     return _run(lambda factory: poll_sources(factory, get_settings()))
+
+
+@celery_app.task(name="chainpulse.news_and_bot")
+def news() -> str:
+    if _is_mock():
+        return "skipped: mock mode runs inside the API process"
+    _run(news_and_bot)
+    return "ok"
+
+
+@celery_app.task(name="chainpulse.news_outcomes")
+def outcomes() -> int:
+    return 0 if _is_mock() else _run(update_news_outcomes)
+
+
+@celery_app.task(name="chainpulse.daily_reports")
+def reports() -> int:
+    return 0 if _is_mock() else _run(daily_reports)
+
+
+@celery_app.task(name="chainpulse.forecasts")
+def forecasts() -> int:
+    return 0 if _is_mock() else _run(daily_forecasts)
