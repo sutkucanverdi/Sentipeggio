@@ -29,12 +29,12 @@ import { useAction, useResource } from '../lib/hooks'
 
 // Validated for colour-blind separation against the panel surface.
 const CATEGORIES = [
-  { key: 'team', label: 'Ekip', color: '#2f86e0' },
-  { key: 'investors', label: 'Yatırımcı', color: '#c47a1e' },
-  { key: 'community', label: 'Topluluk', color: '#9a6df0' },
+  { key: 'team', label: 'Ekip', color: '#8197b3' },
+  { key: 'investors', label: 'Yatırımcı', color: '#c9925a' },
+  { key: 'community', label: 'Topluluk', color: '#a08fc9' },
 ] as const
 
-const PANEL_SURFACE = '#0d1320'
+const PANEL_SURFACE = '#131315'
 
 type UnlockRow = { date: string; team: number; investors: number; community: number; total: number }
 
@@ -88,11 +88,11 @@ function UnlockCalendar({ unlocks }: { unlocks: Unlock[] }) {
       <div className="h-64">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={rows} margin={{ top: 6, right: 4, left: 0, bottom: 0 }} barCategoryGap="38%">
-            <CartesianGrid vertical={false} stroke="#1e2a3f" strokeWidth={1} />
-            <XAxis dataKey="date" tick={{ fill: '#9aa9c0', fontSize: 11 }} axisLine={false} tickLine={false} />
+            <CartesianGrid vertical={false} stroke="#26262a" strokeWidth={1} />
+            <XAxis dataKey="date" tick={{ fill: '#a3a3a8', fontSize: 11 }} axisLine={false} tickLine={false} />
             <YAxis
               tickFormatter={(value: number) => compactUsd(value)}
-              tick={{ fill: '#9aa9c0', fontSize: 11 }}
+              tick={{ fill: '#a3a3a8', fontSize: 11 }}
               axisLine={false}
               tickLine={false}
               width={58}
@@ -102,8 +102,8 @@ function UnlockCalendar({ unlocks }: { unlocks: Unlock[] }) {
               iconType="square"
               iconSize={9}
               itemSorter={null}
-              wrapperStyle={{ fontSize: 12, color: '#9aa9c0' }}
-              formatter={(value) => <span style={{ color: '#9aa9c0' }}>{value}</span>}
+              wrapperStyle={{ fontSize: 12, color: '#a3a3a8' }}
+              formatter={(value) => <span style={{ color: '#a3a3a8' }}>{value}</span>}
             />
             {CATEGORIES.map((category) => (
               <Bar
@@ -449,8 +449,8 @@ export function TokenXrayPage() {
             onClick={() => setSelected(token.symbol)}
             className={`num rounded-md border px-3 py-1 text-[13px] transition-colors ${
               token.symbol === symbol
-                ? 'border-info bg-info/10 font-semibold text-ink'
-                : 'border-line text-ink-2 hover:text-ink'
+                ? 'border-ivory bg-ivory text-[#0b0b0c]'
+                : 'border-line text-ink-2 hover:border-ink-3/50 hover:text-ink'
             }`}
           >
             {token.symbol}

@@ -182,8 +182,8 @@ export function DcaPanel({ symbol }: { symbol: string }) {
   const data = result.data
 
   const chip = (active: boolean) =>
-    `num rounded-md border px-2.5 py-1 text-xs ${
-      active ? 'border-info bg-info/10 font-semibold text-ink' : 'border-line text-ink-2 hover:bg-raised'
+    `num rounded-full border px-3 py-1 text-[12px] font-medium transition-colors ${
+      active ? 'border-ivory bg-ivory text-[#0b0b0c]' : 'border-line text-ink-2 hover:border-ink-3/50 hover:text-ink'
     }`
 
   return (
@@ -254,12 +254,12 @@ export function DcaPanel({ symbol }: { symbol: string }) {
             <div className="h-48">
               <ResponsiveContainer width="100%" height="100%">
                 <ComposedChart data={data.points} margin={{ top: 6, right: 4, left: 0, bottom: 0 }}>
-                  <CartesianGrid vertical={false} stroke="#1e2a3f" />
+                  <CartesianGrid vertical={false} stroke="#26262a" />
                   <XAxis
                     dataKey="date"
                     tickFormatter={(value: string) => monthYear(value, true)}
                     minTickGap={40}
-                    tick={{ fill: '#9aa9c0', fontSize: 11 }}
+                    tick={{ fill: '#a3a3a8', fontSize: 11 }}
                     axisLine={false}
                     tickLine={false}
                   />
@@ -267,25 +267,25 @@ export function DcaPanel({ symbol }: { symbol: string }) {
                     tickFormatter={(value: number) =>
                       new Intl.NumberFormat('tr-TR', { notation: 'compact', maximumFractionDigits: 1 }).format(value)
                     }
-                    tick={{ fill: '#9aa9c0', fontSize: 11 }}
+                    tick={{ fill: '#a3a3a8', fontSize: 11 }}
                     axisLine={false}
                     tickLine={false}
                     width={44}
                   />
                   <Tooltip
-                    contentStyle={{ background: '#141c2d', border: '1px solid #1e2a3f', borderRadius: 6, fontSize: 12 }}
-                    labelStyle={{ color: '#e6edf7' }}
-                    itemStyle={{ color: '#9aa9c0' }}
+                    contentStyle={{ background: '#1b1b1e', border: '1px solid #26262a', borderRadius: 6, fontSize: 12 }}
+                    labelStyle={{ color: '#ededec' }}
+                    itemStyle={{ color: '#a3a3a8' }}
                     labelFormatter={(value) => shortDate(String(value))}
                     formatter={(value) => money(Number(value), data.currency, 0)}
                   />
                   <Legend
                     iconSize={9}
                     wrapperStyle={{ fontSize: 12 }}
-                    formatter={(value) => <span style={{ color: '#9aa9c0' }}>{value}</span>}
+                    formatter={(value) => <span style={{ color: '#a3a3a8' }}>{value}</span>}
                   />
-                  <Line dataKey="invested" name="Yatırılan" stroke="#9aa9c0" strokeDasharray="4 3" dot={false} isAnimationActive={false} />
-                  <Line dataKey="value" name="Değeri" stroke="#38b6ff" strokeWidth={2} dot={false} isAnimationActive={false} />
+                  <Line dataKey="invested" name="Yatırılan" stroke="#a3a3a8" strokeDasharray="4 3" dot={false} isAnimationActive={false} />
+                  <Line dataKey="value" name="Değeri" stroke="#cfb27c" strokeWidth={2} dot={false} isAnimationActive={false} />
                 </ComposedChart>
               </ResponsiveContainer>
             </div>

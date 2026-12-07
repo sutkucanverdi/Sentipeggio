@@ -23,6 +23,7 @@ import {
   Hint,
   Loading,
   ModeNotice,
+  PageHeader,
   Panel,
   Stat,
   StatusLabel,
@@ -80,15 +81,22 @@ function StartHere() {
         <Link
           key={title}
           to={to}
-          className="group flex min-w-0 items-start gap-3 rounded-lg border border-line bg-panel p-4 transition-colors hover:border-info hover:bg-raised"
+          className="group flex min-w-0 flex-col gap-4 rounded-2xl border border-line/70 bg-panel p-5 shadow-[inset_0_1px_0_0_rgb(255_255_255/0.03)] transition-colors hover:border-ink-3/40"
         >
-          <Icon size={22} className="mt-0.5 shrink-0 text-info" aria-hidden />
+          <span className="flex size-9 items-center justify-center rounded-full border border-line text-info">
+            <Icon size={16} strokeWidth={1.6} aria-hidden />
+          </span>
           <span className="min-w-0 flex-1">
-            <span className="flex items-center gap-1 text-[14px] font-bold">
+            <span className="flex items-center gap-1.5 text-[15px] font-medium text-ink">
               {title}
-              <ArrowRight size={13} className="text-ink-3 group-hover:text-info" aria-hidden />
+              <ArrowRight
+                size={14}
+                strokeWidth={1.75}
+                className="text-ink-3 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-info"
+                aria-hidden
+              />
             </span>
-            <span className="mt-0.5 block text-xs text-ink-2">{text}</span>
+            <span className="mt-1.5 block text-[13px] leading-relaxed text-ink-3">{text}</span>
           </span>
         </Link>
       ))}
@@ -328,10 +336,7 @@ export function HomePage({
 
   return (
     <>
-      <div className="mb-5">
-        <h1 className="text-xl font-bold tracking-tight">Özet</h1>
-        <p className="mt-1 text-[13px] text-ink-2">Botunuzun durumu ve son kararları, tek bakışta.</p>
-      </div>
+      <PageHeader title="Özet" description="Botunuzun durumu ve son kararları, tek bakışta." />
       <ModeNotice mode={system?.execution_mode} realPrices={system?.real_prices} />
 
       <div className="space-y-4">

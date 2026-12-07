@@ -279,7 +279,7 @@ function RiskForm({
                   setForm(preset.values)
                 }}
                 className={`rounded-md border p-3 text-left transition-colors ${
-                  selected ? 'border-info bg-info/10' : 'border-line hover:bg-raised'
+                  selected ? 'border-info/60 bg-info/[0.06]' : 'border-line hover:border-ink-3/40'
                 }`}
               >
                 <div className="flex items-center gap-1.5 text-[13px] font-semibold">
@@ -530,20 +530,20 @@ function SimulationChart({ result }: { result: Simulation }) {
     <div className="h-56">
       <ResponsiveContainer width="100%" height="100%">
         <ComposedChart data={rows} margin={{ top: 6, right: 4, left: 0, bottom: 0 }}>
-          <CartesianGrid vertical={false} stroke="#1e2a3f" />
-          <XAxis dataKey="trade" minTickGap={28} tick={{ fill: '#9aa9c0', fontSize: 11 }} axisLine={false} tickLine={false} />
+          <CartesianGrid vertical={false} stroke="#26262a" />
+          <XAxis dataKey="trade" minTickGap={28} tick={{ fill: '#a3a3a8', fontSize: 11 }} axisLine={false} tickLine={false} />
           <YAxis
             domain={['auto', 'auto']}
             tickFormatter={(value: number) => compactUsd(value)}
-            tick={{ fill: '#9aa9c0', fontSize: 11 }}
+            tick={{ fill: '#a3a3a8', fontSize: 11 }}
             axisLine={false}
             tickLine={false}
             width={58}
           />
           <Tooltip
-            contentStyle={{ background: '#141c2d', border: '1px solid #1e2a3f', borderRadius: 6, fontSize: 12 }}
-            labelStyle={{ color: '#e6edf7' }}
-            itemStyle={{ color: '#9aa9c0' }}
+            contentStyle={{ background: '#1b1b1e', border: '1px solid #26262a', borderRadius: 6, fontSize: 12 }}
+            labelStyle={{ color: '#ededec' }}
+            itemStyle={{ color: '#a3a3a8' }}
             labelFormatter={(value) => `${value}. işlem`}
             formatter={(value) =>
               Array.isArray(value)
@@ -554,12 +554,12 @@ function SimulationChart({ result }: { result: Simulation }) {
           <Legend
             iconSize={9}
             wrapperStyle={{ fontSize: 12 }}
-            formatter={(value) => <span style={{ color: '#9aa9c0' }}>{value}</span>}
+            formatter={(value) => <span style={{ color: '#a3a3a8' }}>{value}</span>}
           />
           <Area
             dataKey="band"
             name="%5 – %95 aralığı"
-            fill="#2f86e0"
+            fill="#8197b3"
             fillOpacity={0.18}
             stroke="none"
             isAnimationActive={false}
@@ -567,7 +567,7 @@ function SimulationChart({ result }: { result: Simulation }) {
           <Line
             dataKey="median"
             name="Medyan"
-            stroke="#38b6ff"
+            stroke="#cfb27c"
             strokeWidth={2}
             dot={false}
             isAnimationActive={false}

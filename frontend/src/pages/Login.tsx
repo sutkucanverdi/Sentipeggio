@@ -5,6 +5,12 @@ import { useAction } from '../lib/hooks'
 
 const DEMO = { email: 'demo@chainpulse.ai', password: 'demo-password-123' }
 
+const PROMISES: { title: string; text: string }[] = [
+  { title: 'Gerçek haberler', text: 'Yirmiye yakın kaynaktan dakikada bir, Türkçe özetiyle.' },
+  { title: 'Sizin kurallarınız', text: 'Bot ya size sorar ya da koyduğunuz sınırın içinde kalır.' },
+  { title: 'Önce sanal para', text: 'Gerçek hesap, siz iki kilidi de açmadan kullanılmaz.' },
+]
+
 export function LoginPage({
   system,
   onAuthenticated,
@@ -29,61 +35,100 @@ export function LoginPage({
   }
 
   return (
-    <div className="flex min-h-full items-center justify-center p-4">
-      <div className="w-full max-w-sm">
-        <p className="mb-1 text-2xl font-extrabold tracking-tight">
-          Chain<span className="text-up">Pulse</span> <span className="text-ink-3">AI</span>
-        </p>
-        <p className="mb-6 text-[13px] text-ink-2">
-          On-chain olaylar, AI analizi ve risk kontrollü otomatik işlem.
-        </p>
+    <div className="grid min-h-full lg:grid-cols-[1.1fr_1fr]">
+      <section className="relative hidden flex-col justify-between overflow-hidden border-r border-line bg-panel px-14 py-12 lg:flex">
+        <span className="flex items-baseline gap-1.5">
+          <span className="display text-[26px] leading-none text-ivory">ChainPulse</span>
+          <span className="text-[9.5px] font-semibold tracking-[0.22em] text-info">AI</span>
+        </span>
 
-        <form onSubmit={submit} className="space-y-3 rounded-lg border border-line bg-panel p-5">
-          <Field
-            label="E-posta"
-            type="email"
-            autoComplete="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-          <Field
-            label="Parola"
-            type="password"
-            autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-            required
-            minLength={10}
-            hint={mode === 'register' ? 'En az 10 karakter' : undefined}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-          <ErrorNote message={error} />
-          <Button tone="primary" type="submit" busy={busy} className="w-full">
-            {mode === 'login' ? 'Giriş yap' : 'Hesap oluştur'}
-          </Button>
-          <button
-            type="button"
-            onClick={() => setMode(mode === 'login' ? 'register' : 'login')}
-            className="w-full text-center text-xs text-ink-2 hover:text-ink"
-          >
-            {mode === 'login' ? 'Hesabın yok mu? Kayıt ol' : 'Zaten hesabın var mı? Giriş yap'}
-          </button>
-        </form>
+        <div className="max-w-md">
+          <h1 className="display text-[54px] leading-[1.02] text-ink">
+            Piyasayı <em className="text-info">sakin</em> bir gözle izleyin.
+          </h1>
+          <p className="mt-5 text-[15px] leading-relaxed text-ink-2">
+            Kripto haberlerini okuyan, ne anlama geldiğini sade Türkçeyle anlatan ve isterseniz
+            sizin kurallarınızla işlem açan, kendi bilgisayarınızda çalışan bir yardımcı.
+          </p>
+        </div>
 
-        {system?.execution_mode === 'mock' && (
-          <button
-            type="button"
-            onClick={() => {
-              setMode('login')
-              setEmail(DEMO.email)
-              setPassword(DEMO.password)
-            }}
-            className="mt-3 w-full rounded-md border border-dashed border-line px-3 py-2 text-xs text-ink-2 hover:text-ink"
-          >
-            Mock ortamda demo hesabının bilgilerini doldur
-          </button>
-        )}
-      </div>
+        <dl className="grid grid-cols-3 gap-6 border-t border-line pt-6">
+          {PROMISES.map((item) => (
+            <div key={item.title}>
+              <dt className="text-[13px] font-medium text-ink">{item.title}</dt>
+              <dd className="mt-1.5 text-[12.5px] leading-relaxed text-ink-3">{item.text}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+
+      <section className="flex items-center justify-center px-5 py-12">
+        <div className="w-full max-w-[360px]">
+          <span className="mb-10 flex items-baseline gap-1.5 lg:hidden">
+            <span className="display text-[26px] leading-none text-ivory">ChainPulse</span>
+            <span className="text-[9.5px] font-semibold tracking-[0.22em] text-info">AI</span>
+          </span>
+
+          <h2 className="display text-[34px] leading-tight text-ink">
+            {mode === 'login' ? 'Tekrar hoş geldiniz' : 'Hesap oluşturun'}
+          </h2>
+          <p className="mt-2 text-[13.5px] text-ink-2">
+            {mode === 'login'
+              ? 'Devam etmek için giriş yapın.'
+              : 'Hesabınız yalnızca bu kurulumda, kendi bilgisayarınızda tutulur.'}
+          </p>
+
+          <form onSubmit={submit} className="mt-8 space-y-4">
+            <Field
+              label="E-posta"
+              type="email"
+              autoComplete="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+            <Field
+              label="Parola"
+              type="password"
+              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+              required
+              minLength={10}
+              hint={mode === 'register' ? 'En az 10 karakter' : undefined}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+            <ErrorNote message={error} />
+            <Button tone="primary" type="submit" busy={busy} className="w-full py-2.5">
+              {mode === 'login' ? 'Giriş yap' : 'Hesap oluştur'}
+            </Button>
+          </form>
+
+          <p className="mt-6 text-center text-[13px] text-ink-3">
+            {mode === 'login' ? 'Hesabınız yok mu?' : 'Zaten hesabınız var mı?'}{' '}
+            <button
+              type="button"
+              onClick={() => setMode(mode === 'login' ? 'register' : 'login')}
+              className="font-medium text-ink underline decoration-line underline-offset-4 hover:decoration-info"
+            >
+              {mode === 'login' ? 'Kayıt olun' : 'Giriş yapın'}
+            </button>
+          </p>
+
+          {system?.execution_mode === 'mock' && (
+            <button
+              type="button"
+              onClick={() => {
+                setMode('login')
+                setEmail(DEMO.email)
+                setPassword(DEMO.password)
+              }}
+              className="mt-6 w-full rounded-full border border-dashed border-line px-3 py-2 text-xs text-ink-3 hover:text-ink"
+            >
+              Mock ortamda demo hesabının bilgilerini doldur
+            </button>
+          )}
+        </div>
+      </section>
     </div>
   )
 }

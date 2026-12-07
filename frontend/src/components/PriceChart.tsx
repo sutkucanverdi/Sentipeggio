@@ -58,7 +58,7 @@ export function toMarkers(fills: Order[], timeframe: Timeframe, first: number, l
         time: (bar + LOCAL_OFFSET) as UTCTimestamp,
         position: buy ? 'belowBar' : 'aboveBar',
         shape: buy ? 'arrowUp' : 'arrowDown',
-        color: buy ? '#00f5a0' : '#ff4470',
+        color: buy ? '#4fbf8b' : '#e2666d',
         text: `${ROLE_TEXT[order.role]} ${price(order.avg_fill_price)}`,
       } satisfies SeriesMarker<Time>
     })
@@ -94,21 +94,21 @@ export default function PriceChart({
       autoSize: true,
       layout: {
         background: { type: ColorType.Solid, color: 'transparent' },
-        textColor: '#9aa9c0',
-        fontFamily: 'JetBrains Mono Variable, monospace',
+        textColor: '#a3a3a8',
+        fontFamily: 'Geist Variable, sans-serif',
         fontSize: 11,
       },
-      grid: { vertLines: { color: '#141c2d' }, horzLines: { color: '#1e2a3f' } },
+      grid: { vertLines: { color: '#1b1b1e' }, horzLines: { color: '#26262a' } },
       rightPriceScale: { borderVisible: false },
       timeScale: { borderVisible: false, timeVisible: true, secondsVisible: false },
       crosshair: { mode: 0 },
     })
     series.current = instance.addSeries(CandlestickSeries, {
-      upColor: '#00f5a0',
-      downColor: '#ff4470',
+      upColor: '#4fbf8b',
+      downColor: '#e2666d',
       borderVisible: false,
-      wickUpColor: '#00f5a0',
-      wickDownColor: '#ff4470',
+      wickUpColor: '#4fbf8b',
+      wickDownColor: '#e2666d',
     })
     markers.current = createSeriesMarkers(series.current, [])
     chart.current = instance
@@ -186,13 +186,13 @@ export default function PriceChart({
     const target = series.current
     if (!target || !position || position.status !== 'open') return
     const lines = [
-      { price: position.entry_price, color: '#38b6ff', title: 'Giriş', style: LineStyle.Solid },
-      { price: position.stop_price, color: '#ff4470', title: 'Zarar durdur', style: LineStyle.Dashed },
+      { price: position.entry_price, color: '#cfb27c', title: 'Giriş', style: LineStyle.Solid },
+      { price: position.stop_price, color: '#e2666d', title: 'Zarar durdur', style: LineStyle.Dashed },
       ...(position.tp1_price && !position.tp1_filled
-        ? [{ price: position.tp1_price, color: '#00f5a0', title: 'Kâr al 1', style: LineStyle.Dashed }]
+        ? [{ price: position.tp1_price, color: '#4fbf8b', title: 'Kâr al 1', style: LineStyle.Dashed }]
         : []),
       ...(position.tp2_price
-        ? [{ price: position.tp2_price, color: '#00f5a0', title: 'Kâr al 2', style: LineStyle.Dotted }]
+        ? [{ price: position.tp2_price, color: '#4fbf8b', title: 'Kâr al 2', style: LineStyle.Dotted }]
         : []),
     ].map((line) =>
       target.createPriceLine({

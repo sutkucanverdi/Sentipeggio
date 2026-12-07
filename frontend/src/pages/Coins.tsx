@@ -112,7 +112,7 @@ function CoinPicker({
   const shown = all ? list : list.filter((card, index) => index < FIRST_COINS || card.symbol === selected)
   return (
     <div>
-      <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-7" role="radiogroup" aria-label="Coin seçin">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(122px,1fr))] gap-2" role="radiogroup" aria-label="Coin seçin">
         {shown.map((card) => {
           const active = card.symbol === selected
           const tick = live[card.symbol]
@@ -126,12 +126,12 @@ function CoinPicker({
               aria-checked={active}
               onClick={() => onSelect(card.symbol)}
               title={card.name}
-              className={`min-w-0 rounded-lg border px-2.5 py-2 text-left transition-colors ${
-                active ? 'border-info bg-info/10' : 'border-line bg-panel hover:bg-raised'
+              className={`min-w-0 rounded-xl border px-3 py-2.5 text-left transition-colors ${
+                active ? 'border-info/60 bg-info/[0.06]' : 'border-line/70 bg-panel hover:border-ink-3/40'
               }`}
             >
               <span className="flex items-baseline justify-between gap-1">
-                <span className="text-[14px] font-bold">{card.symbol}</span>
+                <span className="text-[13.5px] font-semibold tracking-[0.02em]">{card.symbol}</span>
                 <span
                   className={`num truncate text-[11px] ${
                     change === null ? 'text-ink-3' : change >= 0 ? 'text-up' : 'text-down'
@@ -140,7 +140,7 @@ function CoinPicker({
                   {change === null ? '—' : `${change >= 0 ? '+' : '−'}${percent(Math.abs(change))}`}
                 </span>
               </span>
-              <FlashOnChange value={now} className="num mt-0.5 block truncate text-[12px] text-ink-2">
+              <FlashOnChange value={now} className="num mt-1 block truncate text-[13px] text-ink">
                 {now ? `$${price(now)}` : '—'}
               </FlashOnChange>
             </button>
@@ -456,8 +456,8 @@ export function CoinsPage({ system, risk }: { system: SystemInfo | null; risk: R
             >
               <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
                 <div>
-                  <div className="text-xs text-ink-2">Fiyat</div>
-                  <FlashOnChange value={nowPrice} className="num block text-[26px] font-bold leading-tight">
+                  <div className="eyebrow">Fiyat</div>
+                  <FlashOnChange value={nowPrice} className="display mt-1.5 block text-[52px] leading-none">
                     ${price(nowPrice)}
                   </FlashOnChange>
                 </div>
@@ -469,9 +469,9 @@ export function CoinsPage({ system, risk }: { system: SystemInfo | null; risk: R
                   ] as const
                 ).map(([label, value]) => (
                   <div key={label}>
-                    <div className="text-xs text-ink-2">{label}</div>
+                    <div className="eyebrow">{label}</div>
                     <div
-                      className={`num text-[15px] font-semibold ${
+                      className={`num mt-1.5 text-[17px] font-medium ${
                         value === null ? 'text-ink-3' : value >= 0 ? 'text-up' : 'text-down'
                       }`}
                     >

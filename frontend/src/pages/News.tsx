@@ -6,7 +6,6 @@ import {
   Newspaper,
   Radio,
   RefreshCw,
-  Sparkles,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -67,14 +66,14 @@ function NewsCard({ item, fresh, now }: { item: NewsItem; fresh: boolean; now: n
     : item.coins
   return (
     <article
-      className={`rounded-lg border p-4 transition-colors duration-1000 ${
-        fresh ? 'arrive border-info/50 bg-info/5' : 'border-line bg-panel'
+      className={`rounded-2xl border px-5 py-4 transition-colors duration-1000 ${
+        fresh ? 'arrive border-info/40 bg-info/[0.04]' : 'border-line/70 bg-panel'
       }`}
     >
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-        <span className="min-w-0 truncate text-xs font-semibold text-ink-2">{item.source}</span>
-        <span className="text-xs text-ink-3" title={newsTime(item)}>
-          {relativeTime(newsTime(item), now)}
+        <span className="min-w-0 truncate text-[12px] font-medium text-ink-2">{item.source}</span>
+        <span className="text-[12px] text-ink-3" title={newsTime(item)}>
+          · {relativeTime(newsTime(item), now)}
         </span>
         {fresh && <Chip tone="info">Yeni</Chip>}
         <span className="ml-auto flex flex-wrap items-center gap-1.5">
@@ -83,18 +82,19 @@ function NewsCard({ item, fresh, now }: { item: NewsItem; fresh: boolean; now: n
         </span>
       </div>
 
-      <h3 className="mt-2 text-[15px] font-semibold leading-snug wrap-anywhere">
+      <h3 className="display mt-2.5 text-[22px] leading-[1.22] text-ink wrap-anywhere">
         {link ? (
           <a
             href={link}
             target="_blank"
             rel="noopener noreferrer"
-            className="group inline hover:text-info"
+            className="group inline decoration-info/50 underline-offset-4 transition-colors hover:text-ivory hover:underline"
           >
             {item.title}
             <ExternalLink
               size={13}
-              className="ml-1 inline align-baseline text-ink-3 group-hover:text-info"
+              strokeWidth={1.75}
+              className="ml-1.5 inline align-baseline text-ink-3 group-hover:text-info"
               aria-label="(yeni sekmede açılır)"
             />
           </a>
@@ -104,12 +104,17 @@ function NewsCard({ item, fresh, now }: { item: NewsItem; fresh: boolean; now: n
       </h3>
 
       {item.analyzed && item.summary_tr ? (
-        <p className="mt-2 flex items-start gap-1.5 text-[13px] leading-relaxed text-ink">
-          <Sparkles size={14} className="mt-0.5 shrink-0 text-info" aria-label="Yapay zekâ özeti" />
-          <span className="min-w-0 wrap-anywhere">{item.summary_tr}</span>
+        <p className="mt-2.5 text-[14px] leading-relaxed text-ink-2 wrap-anywhere">
+          <span
+            className="mr-2 align-[1px] text-[10px] font-semibold tracking-[0.14em] text-info"
+            title="Yapay zekâ özeti"
+          >
+            ÖZET
+          </span>
+          {item.summary_tr}
         </p>
       ) : (
-        <p className="mt-2 text-[13px] leading-relaxed text-ink-3">
+        <p className="mt-2.5 text-[13.5px] leading-relaxed text-ink-3">
           {item.summary ? <span className="line-clamp-2 wrap-anywhere">{item.summary}</span> : null}
           <span className="mt-1 inline-flex items-center gap-1 text-xs">
             <LoaderCircle size={12} className="animate-spin" aria-hidden />
@@ -119,12 +124,12 @@ function NewsCard({ item, fresh, now }: { item: NewsItem; fresh: boolean; now: n
       )}
 
       {coins.length > 0 && (
-        <div className="mt-3 flex flex-wrap gap-1.5" aria-label="İlgili coinler">
+        <div className="mt-3.5 flex flex-wrap gap-1.5" aria-label="İlgili coinler">
           {coins.map((coin) => (
             <span
               key={coin}
-              className={`num rounded border px-1.5 py-0.5 text-[11px] ${
-                coin === item.main_coin ? 'border-info/40 font-semibold text-ink' : 'border-line text-ink-2'
+              className={`rounded-full px-2 py-0.5 text-[11px] font-medium tracking-[0.04em] ${
+                coin === item.main_coin ? 'bg-info/10 text-info' : 'bg-white/[0.05] text-ink-3'
               }`}
             >
               {coin}
@@ -138,7 +143,7 @@ function NewsCard({ item, fresh, now }: { item: NewsItem; fresh: boolean; now: n
 
 function NewsSkeleton() {
   return (
-    <div className="rounded-lg border border-line bg-panel p-4">
+    <div className="rounded-2xl border border-line/70 bg-panel px-5 py-4">
       <div className="flex gap-2">
         <Skeleton className="h-3 w-24" />
         <Skeleton className="h-3 w-14" />
@@ -383,8 +388,8 @@ export function NewsPage() {
   const pendingVisible = pending.filter((item) => matchesFilter(item, filter)).length
 
   const chip = (active: boolean) =>
-    `num shrink-0 rounded-md border px-2.5 py-1 text-xs transition-colors ${
-      active ? 'border-info bg-info/10 font-semibold text-ink' : 'border-line text-ink-2 hover:text-ink'
+    `num shrink-0 rounded-full border px-3 py-1 text-[12px] font-medium transition-colors transition-colors ${
+      active ? 'border-ivory bg-ivory text-[#0b0b0c]' : 'border-line text-ink-2 hover:border-ink-3/50 hover:text-ink'
     }`
 
   return (
@@ -403,7 +408,7 @@ export function NewsPage() {
 
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0 space-y-3">
-          <div className="space-y-3 rounded-lg border border-line bg-panel p-3">
+          <div className="space-y-4 rounded-2xl border border-line/70 bg-panel p-4">
             <div className="flex flex-wrap gap-1.5" role="group" aria-label="Coin filtresi">
               <button type="button" aria-pressed={coin === null} onClick={() => setCoin(null)} className={chip(coin === null)}>
                 Tümü

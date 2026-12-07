@@ -260,7 +260,7 @@ function ApprovalPanel({
               aria-checked={selected}
               onClick={() => change({ mode: key })}
               className={`min-w-0 rounded-lg border p-3 text-left transition-colors ${
-                selected ? 'border-info bg-info/10' : 'border-line hover:bg-raised'
+                selected ? 'border-info/60 bg-info/[0.06]' : 'border-line hover:border-ink-3/40'
               }`}
             >
               <span className="flex items-center gap-1.5 text-[13px] font-semibold">

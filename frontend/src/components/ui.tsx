@@ -41,23 +41,25 @@ export function Panel({
   className?: string
 }) {
   return (
-    <section className={`rounded-lg border border-line bg-panel ${className}`}>
+    <section
+      className={`rounded-2xl border border-line/70 bg-panel shadow-[inset_0_1px_0_0_rgb(255_255_255/0.03)] ${className}`}
+    >
       {title && (
-        <header className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
-          <h2 className="text-[13px] font-semibold text-ink">{title}</h2>
+        <header className="flex min-h-11 items-center justify-between gap-3 px-5 pt-4">
+          <h2 className="text-[14px] font-medium text-ink">{title}</h2>
           {aside}
         </header>
       )}
-      <div className="p-4">{children}</div>
+      <div className={title ? 'px-5 pb-5 pt-3' : 'p-5'}>{children}</div>
     </section>
   )
 }
 
 export function PageHeader({ title, description }: { title: string; description: string }) {
   return (
-    <div className="mb-5">
-      <h1 className="text-xl font-bold tracking-tight">{title}</h1>
-      <p className="mt-1 max-w-2xl text-[13px] text-ink-2">{description}</p>
+    <div className="mb-7 mt-1">
+      <h1 className="display text-[34px] leading-[1.05] text-ink md:text-[42px]">{title}</h1>
+      <p className="mt-2.5 max-w-2xl text-[14px] leading-relaxed text-ink-2">{description}</p>
     </div>
   )
 }
@@ -110,30 +112,34 @@ export function ModeNotice({
 
 function Notice({ tone, icon: Icon, text }: { tone: 'warn' | 'down' | 'info'; icon: LucideIcon; text: string }) {
   const style = {
-    warn: 'border-warn/30 bg-warn/5 text-warn',
-    down: 'border-down/40 bg-down/10 text-down',
-    info: 'border-info/30 bg-info/5 text-info',
+    warn: 'border-line text-warn',
+    down: 'border-down/40 bg-down/[0.06] text-down',
+    info: 'border-line text-info',
   }[tone]
   return (
-    <p className={`mb-4 flex items-start gap-2 rounded-md border px-3 py-2 text-[12px] ${style}`}>
-      <Icon size={14} className="mt-0.5 shrink-0" aria-hidden />
+    <p
+      className={`mb-6 flex items-start gap-2.5 rounded-xl border bg-panel/60 px-4 py-3 text-[13px] leading-relaxed ${style}`}
+    >
+      <Icon size={15} strokeWidth={1.75} className="mt-0.5 shrink-0" aria-hidden />
       <span className="text-ink-2">{text}</span>
     </p>
   )
 }
 
 const toneChip: Record<Tone, string> = {
-  up: 'text-up bg-up/10 border-up/30',
-  down: 'text-down bg-down/10 border-down/30',
-  info: 'text-info bg-info/10 border-info/30',
-  warn: 'text-warn bg-warn/10 border-warn/30',
-  muted: 'text-ink-2 bg-raised border-line',
+  up: 'text-up bg-up/10',
+  down: 'text-down bg-down/10',
+  info: 'text-info bg-info/10',
+  warn: 'text-warn bg-warn/10',
+  muted: 'text-ink-2 bg-white/[0.05]',
 }
 
-/** A small rounded label in one of the shared tones. */
+/**
+ * A small rounded label in one of the shared tones. The words carry the meaning, so an
+ * ``icon`` passed by older call sites is accepted but no longer drawn.
+ */
 export function Chip({
   tone = 'muted',
-  icon: Icon,
   children,
   className = '',
 }: {
@@ -144,9 +150,8 @@ export function Chip({
 }) {
   return (
     <span
-      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded border px-1.5 py-0.5 text-[11px] font-semibold ${toneChip[tone]} ${className}`}
+      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11.5px] font-medium ${toneChip[tone]} ${className}`}
     >
-      {Icon && <Icon size={12} aria-hidden />}
       {children}
     </span>
   )
@@ -163,8 +168,8 @@ export function EnvironmentBadge({
   if (!mode) return null
   if (mode === 'mock') {
     return (
-      <span className="num inline-flex items-center gap-1.5 rounded border border-warn/40 bg-warn/10 px-2 py-0.5 text-[11px] font-semibold text-warn">
-        <span className="live-dot size-1.5 rounded-full bg-warn" aria-hidden />
+      <span className="inline-flex items-center gap-2 rounded-full border border-line px-3 py-1 text-[11px] font-medium tracking-[0.06em] text-ink-2">
+        <span className="size-1.5 rounded-full bg-warn" aria-hidden />
         DEMO · SAHTE PARA
       </span>
     )
@@ -175,18 +180,20 @@ export function EnvironmentBadge({
     return (
       <Link
         to="/bot?tab=keys"
-        className="inline-flex items-center gap-1.5 rounded border border-line bg-raised px-2 py-0.5 text-[11px] font-semibold text-ink-2 hover:text-ink"
+        className="inline-flex items-center gap-2 rounded-full border border-line px-3 py-1 text-[12px] font-medium text-ink-2 transition-colors hover:border-ink-3/50 hover:text-ink"
       >
         <span className="size-1.5 rounded-full bg-ink-3" aria-hidden />
         {label}
       </Link>
     )
   }
-  const color = tone === 'down' ? 'border-down/50 bg-down/15 text-down' : 'border-warn/40 bg-warn/10 text-warn'
+  const color = tone === 'down' ? 'border-down/50 text-down' : 'border-line text-ink-2'
   const dot = tone === 'down' ? 'bg-down' : 'bg-warn'
   return (
-    <span className={`num inline-flex items-center gap-1.5 rounded border px-2 py-0.5 text-[11px] font-semibold ${color}`}>
-      <span className={`live-dot size-1.5 rounded-full ${dot}`} aria-hidden />
+    <span
+      className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-medium tracking-[0.06em] ${color}`}
+    >
+      <span className={`size-1.5 rounded-full ${dot}`} aria-hidden />
       {label}
     </span>
   )
@@ -229,18 +236,18 @@ export function Stat({
 }) {
   const color = tone === 'up' ? 'text-up' : tone === 'down' ? 'text-down' : 'text-ink'
   return (
-    <div className="rounded-lg border border-line bg-panel px-4 py-3">
-      <div className="text-xs text-ink-2">{label}</div>
-      <div className={`num mt-1 text-[22px] font-semibold leading-tight wrap-anywhere ${color}`}>{value}</div>
-      {hint && <div className="mt-1 text-xs text-ink-3">{hint}</div>}
+    <div className="rounded-2xl border border-line/70 bg-panel px-5 py-4 shadow-[inset_0_1px_0_0_rgb(255_255_255/0.03)]">
+      <div className="eyebrow">{label}</div>
+      <div className={`display mt-2 text-[32px] leading-none wrap-anywhere ${color}`}>{value}</div>
+      {hint && <div className="mt-2 text-xs text-ink-3">{hint}</div>}
     </div>
   )
 }
 
 const directionStyle: Record<Direction, { label: string; icon: LucideIcon; className: string }> = {
-  long: { label: 'LONG', icon: ArrowUpRight, className: 'text-up bg-up/10 border-up/30' },
-  short: { label: 'SHORT', icon: ArrowDownRight, className: 'text-down bg-down/10 border-down/30' },
-  neutral: { label: 'BİLGİ', icon: Minus, className: 'text-ink-2 bg-raised border-line' },
+  long: { label: 'LONG', icon: ArrowUpRight, className: 'text-up bg-up/10' },
+  short: { label: 'SHORT', icon: ArrowDownRight, className: 'text-down bg-down/10' },
+  neutral: { label: 'BİLGİ', icon: Minus, className: 'text-ink-2 bg-white/[0.05]' },
 }
 
 export function DirectionBadge({ direction }: { direction: Direction }) {
@@ -248,9 +255,9 @@ export function DirectionBadge({ direction }: { direction: Direction }) {
   const Icon = style.icon
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] font-bold ${style.className}`}
+      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold tracking-[0.06em] ${style.className}`}
     >
-      <Icon size={13} aria-hidden />
+      <Icon size={12} strokeWidth={2} aria-hidden />
       {style.label}
     </span>
   )
@@ -280,10 +287,10 @@ export function StatusLabel({ status, direction }: { status: SignalStatus; direc
 }
 
 const riskStyle: Record<RiskLevel, { label: string; className: string; icon: LucideIcon }> = {
-  low: { label: 'Düşük risk', className: 'text-up border-up/30', icon: ShieldCheck },
-  medium: { label: 'Orta risk', className: 'text-info border-info/30', icon: ShieldCheck },
-  high: { label: 'Yüksek risk', className: 'text-warn border-warn/30', icon: ShieldAlert },
-  critical: { label: 'Kritik risk', className: 'text-down border-down/30', icon: ShieldAlert },
+  low: { label: 'Düşük risk', className: 'text-up bg-up/10', icon: ShieldCheck },
+  medium: { label: 'Orta risk', className: 'text-info bg-info/10', icon: ShieldCheck },
+  high: { label: 'Yüksek risk', className: 'text-warn bg-warn/10', icon: ShieldAlert },
+  critical: { label: 'Kritik risk', className: 'text-down bg-down/10', icon: ShieldAlert },
 }
 
 export function RiskBadge({ level }: { level: RiskLevel }) {
@@ -291,26 +298,26 @@ export function RiskBadge({ level }: { level: RiskLevel }) {
   const Icon = style.icon
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] font-semibold ${style.className}`}
+      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11.5px] font-medium ${style.className}`}
     >
-      <Icon size={13} aria-hidden />
+      <Icon size={12} strokeWidth={1.75} aria-hidden />
       {style.label}
     </span>
   )
 }
 
 const severityStyle: Record<Severity, { label: string; className: string }> = {
-  info: { label: 'Bilgi', className: 'text-ink-2 border-line' },
-  low: { label: 'Düşük', className: 'text-info border-info/30' },
-  medium: { label: 'Orta', className: 'text-warn border-warn/30' },
-  high: { label: 'Yüksek', className: 'text-warn border-warn/50 bg-warn/10' },
-  critical: { label: 'Kritik', className: 'text-down border-down/40 bg-down/10' },
+  info: { label: 'Bilgi', className: 'text-ink-2 bg-white/[0.05]' },
+  low: { label: 'Düşük', className: 'text-info bg-info/10' },
+  medium: { label: 'Orta', className: 'text-warn bg-warn/10' },
+  high: { label: 'Yüksek', className: 'text-warn bg-warn/15' },
+  critical: { label: 'Kritik', className: 'text-down bg-down/15' },
 }
 
 export function SeverityBadge({ severity }: { severity: Severity }) {
   const style = severityStyle[severity]
   return (
-    <span className={`rounded border px-1.5 py-0.5 text-[11px] font-semibold ${style.className}`}>
+    <span className={`rounded-full px-2 py-0.5 text-[11.5px] font-medium ${style.className}`}>
       {style.label}
     </span>
   )
@@ -319,9 +326,9 @@ export function SeverityBadge({ severity }: { severity: Severity }) {
 type ButtonTone = 'primary' | 'ghost' | 'danger'
 
 const buttonTone: Record<ButtonTone, string> = {
-  primary: 'bg-info text-base hover:bg-info/85 font-semibold',
-  ghost: 'border border-line text-ink hover:bg-raised',
-  danger: 'bg-down text-white hover:bg-down/85 font-semibold',
+  primary: 'bg-ivory text-[#0b0b0c] hover:bg-white font-medium shadow-[0_1px_2px_rgb(0_0_0/0.4)]',
+  ghost: 'border border-line text-ink hover:border-ink-3/50 hover:bg-white/[0.03]',
+  danger: 'bg-down/90 text-white hover:bg-down font-medium',
 }
 
 export function Button({
@@ -336,7 +343,7 @@ export function Button({
       type="button"
       {...props}
       disabled={busy || props.disabled}
-      className={`inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-[13px] transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${buttonTone[tone]} ${className}`}
+      className={`inline-flex items-center justify-center gap-1.5 rounded-full px-4 py-2 text-[13px] transition-all duration-150 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45 ${buttonTone[tone]} ${className}`}
     >
       {busy && <LoaderCircle size={14} className="animate-spin" aria-hidden />}
       {children}
@@ -345,7 +352,7 @@ export function Button({
 }
 
 export const inputClass =
-  'w-full rounded-md border border-line bg-base px-2.5 py-1.5 text-[13px] text-ink placeholder:text-ink-3 focus:border-info focus:outline-none'
+  'w-full rounded-lg border border-line bg-base/70 px-3 py-2 text-[13px] text-ink placeholder:text-ink-3 transition-colors focus:border-info/60 focus:outline-none focus:ring-2 focus:ring-info/15'
 
 export function Field({
   label,
@@ -354,7 +361,7 @@ export function Field({
 }: InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: string }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-xs text-ink-2">{label}</span>
+      <span className="mb-1.5 block text-xs font-medium text-ink-2">{label}</span>
       <input {...props} className={inputClass} />
       {hint && <span className="mt-1 block text-[11px] text-ink-3">{hint}</span>}
     </label>
@@ -380,10 +387,10 @@ export function Toggle({
       aria-label={label}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-50 ${checked ? 'bg-up' : 'bg-line'}`}
+      className={`relative h-6 w-11 shrink-0 rounded-full transition-colors duration-200 disabled:opacity-50 ${checked ? 'bg-info' : 'bg-line'}`}
     >
       <span
-        className={`absolute top-0.5 size-5 rounded-full bg-white transition-all ${checked ? 'left-[22px]' : 'left-0.5'}`}
+        className={`absolute top-0.5 size-5 rounded-full shadow-sm transition-all duration-200 ${checked ? 'left-[22px] bg-base' : 'left-0.5 bg-ink-2'}`}
       />
     </button>
   )
@@ -394,9 +401,9 @@ export function ErrorNote({ message }: { message: string | null }) {
   return (
     <p
       role="alert"
-      className="flex items-start gap-1.5 rounded-md border border-down/30 bg-down/10 px-3 py-2 text-[13px] text-down"
+      className="flex items-start gap-2 rounded-xl border border-down/25 bg-down/[0.06] px-4 py-3 text-[13px] text-down"
     >
-      <AlertTriangle size={15} className="mt-0.5 shrink-0" aria-hidden />
+      <AlertTriangle size={15} strokeWidth={1.75} className="mt-0.5 shrink-0" aria-hidden />
       {explain(message, message)}
     </p>
   )
@@ -415,7 +422,7 @@ export function Hint({ text, label = 'Açıklama' }: { text: string; label?: str
       </button>
       <span
         role="tooltip"
-        className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-1.5 hidden w-60 -translate-x-1/2 rounded-md border border-line bg-raised px-2.5 py-2 text-[11px] font-normal leading-snug text-ink-2 shadow-lg group-focus-within/hint:block group-hover/hint:block"
+        className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-2 hidden w-64 -translate-x-1/2 rounded-xl border border-line bg-raised px-3 py-2.5 text-[12px] font-normal leading-snug text-ink-2 shadow-2xl shadow-black/50 group-focus-within/hint:block group-hover/hint:block"
       >
         {text}
       </span>
@@ -434,7 +441,7 @@ export function Tabs<T extends string>({
   onChange: (key: T) => void
 }) {
   return (
-    <div role="tablist" className="mb-4 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line">
+    <div role="tablist" className="mb-6 flex gap-5 overflow-x-auto overflow-y-hidden border-b border-line">
       {tabs.map(({ key, label, icon: Icon }) => (
         <button
           key={key}
@@ -442,13 +449,13 @@ export function Tabs<T extends string>({
           role="tab"
           aria-selected={active === key}
           onClick={() => onChange(key)}
-          className={`-mb-px inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2 text-[13px] transition-colors ${
+          className={`-mb-px inline-flex shrink-0 items-center gap-2 border-b px-0.5 pb-3 pt-1 text-[13.5px] transition-colors ${
             active === key
-              ? 'border-info font-semibold text-ink'
-              : 'border-transparent text-ink-2 hover:text-ink'
+              ? 'border-ivory font-medium text-ink'
+              : 'border-transparent text-ink-3 hover:text-ink'
           }`}
         >
-          {Icon && <Icon size={14} aria-hidden />}
+          {Icon && <Icon size={14} strokeWidth={1.75} aria-hidden />}
           {label}
         </button>
       ))}
@@ -458,8 +465,8 @@ export function Tabs<T extends string>({
 
 export function Loading() {
   return (
-    <div className="flex items-center gap-2 py-10 text-[13px] text-ink-2">
-      <LoaderCircle size={16} className="animate-spin" aria-hidden />
+    <div className="flex items-center gap-2 py-10 text-[13px] text-ink-3">
+      <LoaderCircle size={15} strokeWidth={1.75} className="animate-spin" aria-hidden />
       Yükleniyor
     </div>
   )
@@ -487,7 +494,7 @@ export function Meter({
       aria-valuenow={Math.round(clamped)}
       aria-valuemin={0}
       aria-valuemax={100}
-      className="h-1.5 w-full overflow-hidden rounded-full bg-raised"
+      className="h-1 w-full overflow-hidden rounded-full bg-white/[0.06]"
     >
       <div className={`h-full rounded-full ${fill}`} style={{ width: `${clamped}%` }} />
     </div>

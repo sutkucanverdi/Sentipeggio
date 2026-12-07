@@ -80,12 +80,12 @@ function NavItems({ items }: { items: NavItem[] }) {
           to={to}
           end={to === '/'}
           className={({ isActive }) =>
-            `flex shrink-0 items-center gap-2.5 rounded-md px-3 py-2 text-[13px] transition-colors ${
-              isActive ? 'bg-raised font-semibold text-ink' : 'text-ink-2 hover:text-ink'
+            `group flex shrink-0 items-center gap-3 rounded-lg px-3 py-2 text-[13.5px] transition-colors ${
+              isActive ? 'bg-white/[0.06] font-medium text-ink' : 'text-ink-2 hover:bg-white/[0.03] hover:text-ink'
             }`
           }
         >
-          <Icon size={16} aria-hidden />
+          <Icon size={16} strokeWidth={1.6} className="text-ink-3 group-aria-[current=page]:text-info" aria-hidden />
           {label}
         </NavLink>
       ))}
@@ -159,23 +159,21 @@ export default function App() {
   return (
     <SessionContext.Provider value={{ system, environment }}>
     <div className="flex min-h-full flex-col md:flex-row">
-      <aside className="border-b border-line bg-panel md:sticky md:top-0 md:flex md:h-screen md:w-56 md:shrink-0 md:flex-col md:border-b-0 md:border-r">
-        <div className="flex items-center justify-between gap-2 px-4 py-4">
-          <span className="text-[15px] font-extrabold tracking-tight">
-            Chain<span className="text-up">Pulse</span>
-            <span className="ml-1 text-ink-3">AI</span>
+      <aside className="border-b border-line bg-base md:sticky md:top-0 md:flex md:h-screen md:w-60 md:shrink-0 md:flex-col md:border-b-0 md:border-r">
+        <div className="flex items-center justify-between gap-2 px-5 pb-5 pt-6">
+          <span className="flex items-baseline gap-1.5">
+            <span className="display text-[24px] leading-none text-ivory">ChainPulse</span>
+            <span className="text-[9.5px] font-semibold tracking-[0.22em] text-info">AI</span>
           </span>
           <span className="md:hidden">{badge}</span>
         </div>
         <nav aria-label="Ana menü" className="flex gap-1 overflow-x-auto px-2 pb-2 [scrollbar-width:none] md:flex-1 md:flex-col md:overflow-visible [&::-webkit-scrollbar]:hidden">
           <NavItems items={NAV_MAIN} />
           <span aria-hidden className="mx-1 my-2 w-px shrink-0 bg-line md:hidden" />
-          <span className="hidden px-3 pb-1 pt-4 text-[10px] font-semibold uppercase tracking-wider text-ink-3 md:block">
-            Gelişmiş
-          </span>
+          <span className="eyebrow hidden px-3 pb-1.5 pt-6 md:block">Gelişmiş</span>
           <NavItems items={NAV_ADVANCED} />
         </nav>
-        <div className="hidden border-t border-line p-3 md:block">
+        <div className="hidden border-t border-line px-5 py-4 md:block">
           <div className="mb-2 truncate text-xs text-ink-3" title={email}>
             {email}
           </div>
@@ -191,8 +189,8 @@ export default function App() {
       </aside>
 
       <div className="min-w-0 flex-1">
-        <div className="hidden items-center justify-end gap-3 px-6 pt-4 md:flex">
-          <span className="text-xs text-ink-3">AI: {system?.llm_provider ?? '—'}</span>
+        <div className="hidden items-center justify-end gap-4 px-10 pt-5 md:flex">
+          <span className="text-[12px] text-ink-3">Yapay zekâ: {system?.llm_provider ?? '—'}</span>
           {badge}
         </div>
         {risk?.kill_switch_active && (
@@ -204,7 +202,7 @@ export default function App() {
             Acil durum anahtarı aktif: yeni pozisyon açılmıyor.
           </div>
         )}
-        <main className="p-4 md:p-6 md:pt-2">
+        <main className="mx-auto max-w-[1240px] p-4 md:px-10 md:pb-12 md:pt-2">
           <Suspense fallback={<Loading />}>
             <Routes>
               <Route path="/" element={<HomePage system={system} risk={risk} onRiskChange={setRisk} />} />

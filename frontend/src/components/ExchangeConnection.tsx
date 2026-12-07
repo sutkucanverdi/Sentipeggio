@@ -281,8 +281,8 @@ function Choice({
         disabled
           ? 'cursor-not-allowed border-line opacity-60'
           : selected
-            ? 'border-info bg-info/10'
-            : 'border-line hover:bg-raised'
+            ? 'border-info/60 bg-info/[0.06]'
+            : 'border-line hover:border-ink-3/40'
       }`}
     >
       <span className="flex flex-wrap items-center gap-1.5 text-[13px] font-semibold">

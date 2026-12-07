@@ -100,7 +100,7 @@ export function ManualTrade({
                   setRequestId(null)
                 }}
                 className={`rounded-md border px-3 py-2 text-left transition-colors ${
-                  selected ? tone : 'border-line text-ink-2 hover:bg-raised'
+                  selected ? tone : 'border-line text-ink-2 hover:border-ink-3/50 hover:text-ink'
                 }`}
               >
                 <span className="flex items-center gap-1.5 text-[13px] font-bold">
@@ -130,8 +130,8 @@ export function ManualTrade({
                   setLeverage(value)
                   setRequestId(null)
                 }}
-                className={`num rounded-md border px-3 py-1 text-xs ${
-                  leverage === value ? 'border-info bg-info/10 font-semibold text-ink' : 'border-line text-ink-2'
+                className={`num rounded-full border px-3.5 py-1 text-[12px] font-medium transition-colors ${
+                  leverage === value ? 'border-ivory bg-ivory text-[#0b0b0c]' : 'border-line text-ink-2'
                 }`}
               >
                 {value}x
@@ -252,10 +252,10 @@ export function TradePage({ system, risk }: { system: SystemInfo | null; risk: R
                   type="button"
                   aria-pressed={symbol === token.symbol}
                   onClick={() => choose(token.symbol)}
-                  className={`num inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs ${
+                  className={`num inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[12px] font-medium transition-colors ${
                     symbol === token.symbol
-                      ? 'border-info bg-info/10 font-semibold text-ink'
-                      : 'border-line text-ink-2 hover:text-ink'
+                      ? 'border-ivory bg-ivory text-[#0b0b0c]'
+                      : 'border-line text-ink-2 hover:border-ink-3/50 hover:text-ink'
                   }`}
                 >
                   {token.symbol}
