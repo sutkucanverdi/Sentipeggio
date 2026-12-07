@@ -4,7 +4,7 @@
 
 **Kripto dünyasındaki haberleri anlık okuyan, Türkçe özetleyen ve isterseniz Binance vadeli hesabınızda sizin kurallarınızla işlem açan, kendi bilgisayarınızda çalışan açık kaynak bir yardımcı.**
 
-![Canlı Haberler sayfası](docs/images/canli-haberler.png)
+![ChainPulse giriş ekranı](docs/images/giris.png)
 
 > [!WARNING]
 > **Bu bir yatırım tavsiyesi aracı değildir ve kazanç garantisi vermez.** Kaldıraçlı vadeli işlem, yatırdığınız paranın hızla kaybedilmesine yol açabilir. ChainPulse varsayılan olarak **sanal parayla** (Binance test hesabı) çalışır. Gerçek para iki ayrı kilidin ikisi de açılmadan kullanılamaz. Uygulamanın kendi ölçümü, haberlere ve fiyata dayalı yön tahmininin şimdiye kadar şanstan belirgin şekilde iyi olmadığını gösteriyor; bunu ekranda da açıkça yazar.
@@ -25,6 +25,10 @@
 - **Verilerinizi bir sunucuya göndermez.** Her şey kendi bilgisayarınızda çalışır. Dışarıya giden yalnızca şunlardır: haber başlıkları ve özetleri (Gemini'ye, yorumlansın diye), fiyat istekleri (Binance'in herkese açık servisine) ve emirleriniz (borsanıza).
 
 ## Ekranlar
+
+| Özet | Canlı Haberler |
+|---|---|
+| ![Özet: selam, canlı fiyatlar ve ilk adımlar](docs/images/ozet.png) | ![Canlı Haberler: Türkçe özet, etki puanı ve yön](docs/images/canli-haberler.png) |
 
 | Coin İncele | Otomatik Pilot |
 |---|---|

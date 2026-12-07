@@ -42,7 +42,7 @@ export function MarketStrip({ enabled }: { enabled: boolean }) {
                   {symbol}
                 </span>
                 <span className={`num text-[11.5px] ${tone}`}>
-                  {change === null ? '—' : `${change >= 0 ? '+' : ''}${percent(change, 2)}`}
+                  {change === null ? '—' : `${change >= 0 ? '+' : '−'}${percent(Math.abs(change), 2)}`}
                 </span>
               </div>
               {tick ? (
