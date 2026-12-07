@@ -1,15 +1,13 @@
+import { ArrowLeft, CircleAlert, Eye, EyeOff, LoaderCircle } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
-import { Button, ErrorNote, Field } from '../components/ui'
+import { Landscape } from '../components/Landscape'
 import { api, setToken, type SystemInfo } from '../lib/api'
 import { useAction } from '../lib/hooks'
 
 const DEMO = { email: 'demo@chainpulse.ai', password: 'demo-password-123' }
+const MIN_PASSWORD = 10
 
-const PROMISES: { title: string; text: string }[] = [
-  { title: 'Gerçek haberler', text: 'Yirmiye yakın kaynaktan dakikada bir, Türkçe özetiyle.' },
-  { title: 'Sizin kurallarınız', text: 'Bot ya size sorar ya da koyduğunuz sınırın içinde kalır.' },
-  { title: 'Önce sanal para', text: 'Gerçek hesap, siz iki kilidi de açmadan kullanılmaz.' },
-]
+type Mode = 'login' | 'register'
 
 export function LoginPage({
   system,
@@ -18,117 +16,185 @@ export function LoginPage({
   system: SystemInfo | null
   onAuthenticated: () => void
 }) {
-  const [mode, setMode] = useState<'login' | 'register'>('login')
+  const [mode, setMode] = useState<Mode>('login')
+  const [step, setStep] = useState<'email' | 'password'>('email')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [reveal, setReveal] = useState(false)
   const { busy, error, run } = useAction()
+  const login = mode === 'login'
+
+  const choose = (next: Mode) => {
+    setMode(next)
+    setStep('email')
+    setPassword('')
+    setReveal(false)
+  }
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
-    const result = await run(() =>
-      mode === 'login' ? api.login(email, password) : api.register(email, password),
-    )
+    if (step === 'email') {
+      setStep('password')
+      return
+    }
+    const result = await run(() => (login ? api.login(email, password) : api.register(email, password)))
     if (result) {
       setToken(result.access_token)
       onAuthenticated()
     }
   }
 
+  const ready = step === 'email' ? email.length > 0 : password.length >= (login ? 1 : MIN_PASSWORD)
+
   return (
-    <div className="grid min-h-full lg:grid-cols-[1.1fr_1fr]">
-      <section className="relative hidden flex-col justify-between overflow-hidden border-r border-line bg-panel px-14 py-12 lg:flex">
-        <span className="flex items-baseline gap-1.5">
-          <span className="display text-[26px] leading-none text-ivory">ChainPulse</span>
-          <span className="text-[9.5px] font-semibold tracking-[0.22em] text-info">AI</span>
-        </span>
+    <div className="relative min-h-full">
+      <Landscape />
 
-        <div className="max-w-md">
-          <h1 className="display text-[54px] leading-[1.02] text-ink">
-            Piyasayı <em className="text-info">sakin</em> bir gözle izleyin.
-          </h1>
-          <p className="mt-5 text-[15px] leading-relaxed text-ink-2">
-            Kripto haberlerini okuyan, ne anlama geldiğini sade Türkçeyle anlatan ve isterseniz
-            sizin kurallarınızla işlem açan, kendi bilgisayarınızda çalışan bir yardımcı.
-          </p>
-        </div>
-
-        <dl className="grid grid-cols-3 gap-6 border-t border-line pt-6">
-          {PROMISES.map((item) => (
-            <div key={item.title}>
-              <dt className="text-[13px] font-medium text-ink">{item.title}</dt>
-              <dd className="mt-1.5 text-[12.5px] leading-relaxed text-ink-3">{item.text}</dd>
-            </div>
-          ))}
-        </dl>
-      </section>
-
-      <section className="flex items-center justify-center px-5 py-12">
-        <div className="w-full max-w-[360px]">
-          <span className="mb-10 flex items-baseline gap-1.5 lg:hidden">
-            <span className="display text-[26px] leading-none text-ivory">ChainPulse</span>
+      <div className="relative flex min-h-screen flex-col">
+        <header className="flex items-center justify-between gap-4 px-5 py-5 md:px-9">
+          <span className="flex items-baseline gap-1.5">
+            <span className="display text-[24px] leading-none text-ivory">ChainPulse</span>
             <span className="text-[9.5px] font-semibold tracking-[0.22em] text-info">AI</span>
           </span>
-
-          <h2 className="display text-[34px] leading-tight text-ink">
-            {mode === 'login' ? 'Tekrar hoş geldiniz' : 'Hesap oluşturun'}
-          </h2>
-          <p className="mt-2 text-[13.5px] text-ink-2">
-            {mode === 'login'
-              ? 'Devam etmek için giriş yapın.'
-              : 'Hesabınız yalnızca bu kurulumda, kendi bilgisayarınızda tutulur.'}
-          </p>
-
-          <form onSubmit={submit} className="mt-8 space-y-4">
-            <Field
-              label="E-posta"
-              type="email"
-              autoComplete="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-            <Field
-              label="Parola"
-              type="password"
-              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-              required
-              minLength={10}
-              hint={mode === 'register' ? 'En az 10 karakter' : undefined}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-            <ErrorNote message={error} />
-            <Button tone="primary" type="submit" busy={busy} className="w-full py-2.5">
-              {mode === 'login' ? 'Giriş yap' : 'Hesap oluştur'}
-            </Button>
-          </form>
-
-          <p className="mt-6 text-center text-[13px] text-ink-3">
-            {mode === 'login' ? 'Hesabınız yok mu?' : 'Zaten hesabınız var mı?'}{' '}
+          <nav className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setMode(mode === 'login' ? 'register' : 'login')}
-              className="font-medium text-ink underline decoration-line underline-offset-4 hover:decoration-info"
+              onClick={() => choose('login')}
+              aria-pressed={login}
+              className={`rounded-full px-4 py-2 text-[13px] backdrop-blur-md ${
+                login ? 'bg-white/[0.1] text-ink ring-1 ring-white/15' : 'text-ink-2 hover:text-ink'
+              }`}
             >
-              {mode === 'login' ? 'Kayıt olun' : 'Giriş yapın'}
+              Giriş yap
             </button>
-          </p>
-
-          {system?.execution_mode === 'mock' && (
             <button
               type="button"
-              onClick={() => {
-                setMode('login')
-                setEmail(DEMO.email)
-                setPassword(DEMO.password)
-              }}
-              className="mt-6 w-full rounded-full border border-dashed border-line px-3 py-2 text-xs text-ink-3 hover:text-ink"
+              onClick={() => choose('register')}
+              aria-pressed={!login}
+              className={`rounded-full px-4 py-2 text-[13px] font-medium ${
+                login ? 'bg-ivory text-[#0b0b0c] hover:bg-white' : 'bg-white/[0.1] text-ink ring-1 ring-white/15 backdrop-blur-md'
+              }`}
             >
-              Mock ortamda demo hesabının bilgilerini doldur
+              Hesap oluştur
             </button>
-          )}
-        </div>
-      </section>
+          </nav>
+        </header>
+
+        <main className="flex flex-1 flex-col items-center px-5 pt-[11vh] text-center">
+          <div className="page-enter flex w-full max-w-[640px] flex-col items-center">
+            <h1 className="display text-[46px] leading-[1.02] text-ivory [text-shadow:0_2px_30px_rgb(0_0_0/0.45)] md:text-[76px]">
+              Piyasayı sakin bir gözle izleyin
+            </h1>
+            <p className="mt-5 max-w-[520px] text-[15px] leading-relaxed text-ink/80 md:text-[17px]">
+              Kripto haberlerini okuyan, sade Türkçeyle anlatan ve isterseniz sizin kurallarınızla işlem
+              açan, kendi bilgisayarınızda çalışan bir yardımcı.
+            </p>
+
+            <form onSubmit={submit} className="mt-10 w-full max-w-[460px]">
+              <div className="mb-3 flex h-5 items-center justify-center text-[12.5px] text-ink/80">
+                {step === 'password' ? (
+                  <button
+                    type="button"
+                    onClick={() => setStep('email')}
+                    className="inline-flex items-center gap-1.5 hover:text-ink"
+                  >
+                    <ArrowLeft size={13} aria-hidden />
+                    {email}
+                  </button>
+                ) : login ? (
+                  'Hesabınıza giriş yapın'
+                ) : (
+                  'Yeni bir hesap oluşturun'
+                )}
+              </div>
+
+              <div className="flex items-center gap-1 rounded-full bg-black/30 p-1.5 pl-5 shadow-[0_20px_50px_-20px_rgb(0_0_0/0.6)] ring-1 ring-white/[0.14] backdrop-blur-xl transition-shadow focus-within:ring-info/40">
+                {step === 'email' ? (
+                  <input
+                    key="email"
+                    type="email"
+                    autoComplete="email"
+                    required
+                    autoFocus
+                    placeholder="E-posta adresiniz"
+                    aria-label="E-posta"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className="capsule-field min-w-0 flex-1 bg-transparent py-2 text-[14.5px] text-ink placeholder:text-ink/55 focus:outline-none"
+                  />
+                ) : (
+                  <>
+                    {/* Lets password managers pair the password with the address. */}
+                    <input type="email" autoComplete="username" value={email} readOnly hidden />
+                    <input
+                      key="password"
+                      type={reveal ? 'text' : 'password'}
+                      autoComplete={login ? 'current-password' : 'new-password'}
+                      required
+                      minLength={login ? undefined : MIN_PASSWORD}
+                      autoFocus
+                      placeholder={login ? 'Parolanız' : `Parola (en az ${MIN_PASSWORD} karakter)`}
+                      aria-label="Parola"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      className="capsule-field min-w-0 flex-1 bg-transparent py-2 text-[14.5px] text-ink placeholder:text-ink/55 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setReveal(!reveal)}
+                      aria-label={reveal ? 'Parolayı gizle' : 'Parolayı göster'}
+                      aria-pressed={reveal}
+                      className="flex size-9 shrink-0 items-center justify-center rounded-full text-ink-2 hover:text-ink"
+                    >
+                      {reveal ? <EyeOff size={16} aria-hidden /> : <Eye size={16} aria-hidden />}
+                    </button>
+                  </>
+                )}
+                <button
+                  type="submit"
+                  disabled={!ready || busy}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-ivory px-5 py-2.5 text-[13.5px] font-medium text-[#0b0b0c] hover:bg-white disabled:opacity-50"
+                >
+                  {busy && <LoaderCircle size={14} className="animate-spin" aria-hidden />}
+                  {step === 'email' ? 'Devam et' : login ? 'Giriş yap' : 'Hesap oluştur'}
+                </button>
+              </div>
+
+              {error && (
+                <p
+                  role="alert"
+                  className="mx-auto mt-4 flex w-fit max-w-full items-center gap-2 rounded-full bg-black/45 px-4 py-2 text-[13px] text-[#f2a7ab] ring-1 ring-down/25 backdrop-blur-xl"
+                >
+                  <CircleAlert size={14} className="shrink-0" aria-hidden />
+                  {error}
+                </p>
+              )}
+
+              {system?.execution_mode === 'mock' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    choose('login')
+                    setEmail(DEMO.email)
+                    setPassword(DEMO.password)
+                    setStep('password')
+                  }}
+                  className="mt-4 rounded-full px-4 py-1.5 text-[12.5px] text-ink-2 hover:bg-white/[0.06] hover:text-ink"
+                >
+                  Demo hesabıyla doldur
+                </button>
+              )}
+            </form>
+          </div>
+        </main>
+
+        <footer className="flex justify-center px-4 pb-6 pt-10">
+          <p className="max-w-[760px] rounded-2xl bg-black/35 px-5 py-3 text-center text-[12px] leading-relaxed text-ink/85 ring-1 ring-white/[0.06] backdrop-blur-xl">
+            ChainPulse bir yatırım danışmanı değildir. Bot önce sanal parayla çalışır; gerçek hesap,
+            siz iki kilidi de açmadan kullanılmaz.
+          </p>
+        </footer>
+      </div>
     </div>
   )
 }

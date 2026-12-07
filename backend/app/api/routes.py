@@ -191,7 +191,9 @@ async def register(body: Credentials, session: SessionDep) -> TokenResponse:
         await session.flush()
     except IntegrityError as exc:
         await session.rollback()
-        raise HTTPException(status.HTTP_409_CONFLICT, "email is already registered") from exc
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Bu e-posta adresiyle zaten bir hesap var."
+        ) from exc
     # Auto trading starts switched off; it is always an explicit user decision.
     session.add(RiskProfile(user_id=user.id, auto_trade_enabled=False))
     await session.commit()
@@ -205,7 +207,7 @@ async def login(body: Credentials, session: SessionDep) -> TokenResponse:
         body.password.get_secret_value(), user.password_hash if user else DUMMY_PASSWORD_HASH
     )
     if user is None or not valid or not user.is_active:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid email or password")
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "E-posta ya da parola hatalı.")
     return TokenResponse(access_token=create_token(user.id))
 
 

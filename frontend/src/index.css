@@ -68,6 +68,11 @@ body {
   outline-offset: 2px;
 }
 
+/* A field inside a capsule shows focus on the capsule itself. */
+.capsule-field:focus-visible {
+  outline: none;
+}
+
 h1,
 h2,
 h3 {
@@ -176,6 +181,26 @@ textarea,
 .page-enter > *:nth-child(5) { animation-delay: 160ms; }
 .page-enter > *:nth-child(n + 6) { animation-delay: 200ms; }
 
+/* Sign-in scenery: mist drifts slowly and the front ridge draws itself once. */
+@keyframes mist-drift {
+  0%, 100% { transform: translateX(-40px); }
+  50% { transform: translateX(40px); }
+}
+
+.mist-drift {
+  animation: mist-drift 26s ease-in-out infinite;
+}
+
+@keyframes ridge-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+
+.ridge-draw {
+  stroke-dasharray: 1;
+  animation: ridge-draw 2.4s cubic-bezier(0.4, 0, 0.2, 1) 0.2s both;
+}
+
 @keyframes pulse-dot {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.35; }
@@ -203,6 +228,11 @@ textarea,
   .arrive,
   .shimmer,
   .page-enter > * {
+    animation: none;
+  }
+
+  .mist-drift,
+  .ridge-draw {
     animation: none;
   }
 
