@@ -42,7 +42,7 @@ export function Panel({
 }) {
   return (
     <section
-      className={`rounded-2xl border border-line/70 bg-panel shadow-[inset_0_1px_0_0_rgb(255_255_255/0.03)] ${className}`}
+      className={`surface ${className}`}
     >
       {title && (
         <header className="flex min-h-11 items-center justify-between gap-3 px-5 pt-4">
@@ -112,13 +112,13 @@ export function ModeNotice({
 
 function Notice({ tone, icon: Icon, text }: { tone: 'warn' | 'down' | 'info'; icon: LucideIcon; text: string }) {
   const style = {
-    warn: 'border-line text-warn',
-    down: 'border-down/40 bg-down/[0.06] text-down',
-    info: 'border-line text-info',
+    warn: 'border-white/[0.05] bg-white/[0.02] text-warn',
+    down: 'border-down/30 bg-down/[0.06] text-down',
+    info: 'border-white/[0.05] bg-white/[0.02] text-info',
   }[tone]
   return (
     <p
-      className={`mb-6 flex items-start gap-2.5 rounded-xl border bg-panel/60 px-4 py-3 text-[13px] leading-relaxed ${style}`}
+      className={`mb-6 flex items-start gap-2.5 rounded-2xl border px-4 py-3 text-[13px] leading-relaxed ${style}`}
     >
       <Icon size={15} strokeWidth={1.75} className="mt-0.5 shrink-0" aria-hidden />
       <span className="text-ink-2">{text}</span>
@@ -220,7 +220,7 @@ export function NewsDirectionBadge({ direction }: { direction: NewsDirection | '
 
 /** A grey placeholder block that keeps the layout steady while data loads. */
 export function Skeleton({ className = '' }: { className?: string }) {
-  return <div aria-hidden className={`animate-pulse rounded-md bg-raised ${className}`} />
+  return <div aria-hidden className={`shimmer rounded-lg ${className}`} />
 }
 
 export function Stat({
@@ -236,7 +236,7 @@ export function Stat({
 }) {
   const color = tone === 'up' ? 'text-up' : tone === 'down' ? 'text-down' : 'text-ink'
   return (
-    <div className="rounded-2xl border border-line/70 bg-panel px-5 py-4 shadow-[inset_0_1px_0_0_rgb(255_255_255/0.03)]">
+    <div className="surface px-5 py-4">
       <div className="eyebrow">{label}</div>
       <div className={`display mt-2 text-[32px] leading-none wrap-anywhere ${color}`}>{value}</div>
       {hint && <div className="mt-2 text-xs text-ink-3">{hint}</div>}
@@ -327,7 +327,7 @@ type ButtonTone = 'primary' | 'ghost' | 'danger'
 
 const buttonTone: Record<ButtonTone, string> = {
   primary: 'bg-ivory text-[#0b0b0c] hover:bg-white font-medium shadow-[0_1px_2px_rgb(0_0_0/0.4)]',
-  ghost: 'border border-line text-ink hover:border-ink-3/50 hover:bg-white/[0.03]',
+  ghost: 'border border-white/[0.09] text-ink hover:border-white/[0.16] hover:bg-white/[0.04]',
   danger: 'bg-down/90 text-white hover:bg-down font-medium',
 }
 
@@ -352,7 +352,7 @@ export function Button({
 }
 
 export const inputClass =
-  'w-full rounded-lg border border-line bg-base/70 px-3 py-2 text-[13px] text-ink placeholder:text-ink-3 transition-colors focus:border-info/60 focus:outline-none focus:ring-2 focus:ring-info/15'
+  'w-full rounded-xl border border-white/[0.07] bg-white/[0.03] px-3.5 py-2.5 text-[13px] text-ink placeholder:text-ink-3 focus:border-info/50 focus:bg-white/[0.045] focus:outline-none focus:ring-4 focus:ring-info/10'
 
 export function Field({
   label,
@@ -401,7 +401,7 @@ export function ErrorNote({ message }: { message: string | null }) {
   return (
     <p
       role="alert"
-      className="flex items-start gap-2 rounded-xl border border-down/25 bg-down/[0.06] px-4 py-3 text-[13px] text-down"
+      className="flex items-start gap-2 rounded-2xl border border-down/25 bg-down/[0.06] px-4 py-3 text-[13px] text-down"
     >
       <AlertTriangle size={15} strokeWidth={1.75} className="mt-0.5 shrink-0" aria-hidden />
       {explain(message, message)}

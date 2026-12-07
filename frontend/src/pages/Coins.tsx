@@ -126,8 +126,10 @@ function CoinPicker({
               aria-checked={active}
               onClick={() => onSelect(card.symbol)}
               title={card.name}
-              className={`min-w-0 rounded-xl border px-3 py-2.5 text-left transition-colors ${
-                active ? 'border-info/60 bg-info/[0.06]' : 'border-line/70 bg-panel hover:border-ink-3/40'
+              className={`min-w-0 rounded-2xl border px-3.5 py-3 text-left ${
+                active
+                  ? 'border-info/45 bg-info/[0.07] shadow-[0_10px_30px_-18px_rgb(207_178_124/0.45)]'
+                  : 'border-white/[0.05] bg-white/[0.025] hover:border-white/[0.1] hover:bg-white/[0.045]'
               }`}
             >
               <span className="flex items-baseline justify-between gap-1">

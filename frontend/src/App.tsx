@@ -13,7 +13,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
-import { Navigate, NavLink, Route, Routes } from 'react-router-dom'
+import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import {
   api,
   ApiError,
@@ -94,6 +94,8 @@ function NavItems({ items }: { items: NavItem[] }) {
 }
 
 export default function App() {
+  // Keys the page wrapper, so each page settles in when the route changes.
+  const location = useLocation()
   const [authenticated, setAuthenticated] = useState(() => Boolean(getToken()))
   const [system, setSystem] = useState<SystemInfo | null>(null)
   const [email, setEmail] = useState('')
@@ -159,7 +161,7 @@ export default function App() {
   return (
     <SessionContext.Provider value={{ system, environment }}>
     <div className="flex min-h-full flex-col md:flex-row">
-      <aside className="border-b border-line bg-base md:sticky md:top-0 md:flex md:h-screen md:w-60 md:shrink-0 md:flex-col md:border-b-0 md:border-r">
+      <aside className="sticky top-0 z-30 border-b border-white/[0.05] bg-base/75 backdrop-blur-xl md:flex md:h-screen md:w-60 md:shrink-0 md:flex-col md:border-b-0 md:border-r md:border-white/[0.04] md:bg-transparent md:backdrop-blur-none">
         <div className="flex items-center justify-between gap-2 px-5 pb-5 pt-6">
           <span className="flex items-baseline gap-1.5">
             <span className="display text-[24px] leading-none text-ivory">ChainPulse</span>
@@ -173,7 +175,7 @@ export default function App() {
           <span className="eyebrow hidden px-3 pb-1.5 pt-6 md:block">Gelişmiş</span>
           <NavItems items={NAV_ADVANCED} />
         </nav>
-        <div className="hidden border-t border-line px-5 py-4 md:block">
+        <div className="hidden border-t border-white/[0.04] px-5 py-4 md:block">
           <div className="mb-2 truncate text-xs text-ink-3" title={email}>
             {email}
           </div>
@@ -189,7 +191,7 @@ export default function App() {
       </aside>
 
       <div className="min-w-0 flex-1">
-        <div className="hidden items-center justify-end gap-4 px-10 pt-5 md:flex">
+        <div className="sticky top-0 z-20 hidden items-center justify-end gap-4 bg-gradient-to-b from-base/85 via-base/60 to-transparent px-10 pb-4 pt-5 backdrop-blur-md md:flex">
           <span className="text-[12px] text-ink-3">Yapay zekâ: {system?.llm_provider ?? '—'}</span>
           {badge}
         </div>
@@ -204,6 +206,7 @@ export default function App() {
         )}
         <main className="mx-auto max-w-[1240px] p-4 md:px-10 md:pb-12 md:pt-2">
           <Suspense fallback={<Loading />}>
+            <div key={location.pathname} className="page-enter">
             <Routes>
               <Route path="/" element={<HomePage system={system} risk={risk} onRiskChange={setRisk} />} />
               <Route path="/news" element={<NewsPage />} />
@@ -216,6 +219,7 @@ export default function App() {
               <Route path="/history" element={<HistoryPage />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
+            </div>
           </Suspense>
         </main>
       </div>

@@ -66,9 +66,7 @@ function NewsCard({ item, fresh, now }: { item: NewsItem; fresh: boolean; now: n
     : item.coins
   return (
     <article
-      className={`rounded-2xl border px-5 py-4 transition-colors duration-1000 ${
-        fresh ? 'arrive border-info/40 bg-info/[0.04]' : 'border-line/70 bg-panel'
-      }`}
+      className={`surface surface-interactive px-5 py-4 ${fresh ? 'arrive ring-1 ring-info/30' : ''}`}
     >
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <span className="min-w-0 truncate text-[12px] font-medium text-ink-2">{item.source}</span>
@@ -143,7 +141,7 @@ function NewsCard({ item, fresh, now }: { item: NewsItem; fresh: boolean; now: n
 
 function NewsSkeleton() {
   return (
-    <div className="rounded-2xl border border-line/70 bg-panel px-5 py-4">
+    <div className="surface px-5 py-4">
       <div className="flex gap-2">
         <Skeleton className="h-3 w-24" />
         <Skeleton className="h-3 w-14" />
@@ -408,7 +406,7 @@ export function NewsPage() {
 
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0 space-y-3">
-          <div className="space-y-4 rounded-2xl border border-line/70 bg-panel p-4">
+          <div className="surface space-y-4 p-4">
             <div className="flex flex-wrap gap-1.5" role="group" aria-label="Coin filtresi">
               <button type="button" aria-pressed={coin === null} onClick={() => setCoin(null)} className={chip(coin === null)}>
                 Tümü

@@ -81,9 +81,9 @@ function StartHere() {
         <Link
           key={title}
           to={to}
-          className="group flex min-w-0 flex-col gap-4 rounded-2xl border border-line/70 bg-panel p-5 shadow-[inset_0_1px_0_0_rgb(255_255_255/0.03)] transition-colors hover:border-ink-3/40"
+          className="surface surface-interactive group flex min-w-0 flex-col gap-4 p-5"
         >
-          <span className="flex size-9 items-center justify-center rounded-full border border-line text-info">
+          <span className="flex size-9 items-center justify-center rounded-full bg-info/[0.08] text-info ring-1 ring-info/15">
             <Icon size={16} strokeWidth={1.6} aria-hidden />
           </span>
           <span className="min-w-0 flex-1">
