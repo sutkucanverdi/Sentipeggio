@@ -28,7 +28,8 @@ import { ENVIRONMENT_BADGE, WIZARD_STEPS, wizardIssues, type WizardState, type W
 import { dateTime, explain, price, signedUsd, usd } from '../lib/format'
 import { useAction, useResource } from '../lib/hooks'
 import { announceKeysChanged, useSession } from '../lib/session'
-import { Button, Chip, Empty, ErrorNote, Field, Panel, inputClass } from './ui'
+import { Button, Chip, Empty, ErrorNote, Field, Panel } from './ui'
+import { Select } from './Select'
 
 const TESTNET_URL = 'https://testnet.binancefuture.com'
 const LIVE_API_URL = 'https://www.binance.com/en/my/settings/api-management'
@@ -658,15 +659,16 @@ function OtherExchangeForm({ onCreated }: { onCreated: () => void }) {
     <form onSubmit={submit} className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2" autoComplete="off">
       <label className="block">
         <span className="mb-1 block text-xs text-ink-2">Borsa</span>
-        <select
-          className={inputClass}
+        <Select
+          label="Borsa"
           value={exchange}
-          onChange={(event) => setExchange(event.target.value as Exclude<ExchangeId, 'binance'>)}
-        >
-          <option value="bybit">Bybit (testnet)</option>
-          <option value="okx">OKX (demo)</option>
-          <option value="gate">Gate.io (testnet)</option>
-        </select>
+          onChange={setExchange}
+          options={[
+            { value: 'bybit', label: 'Bybit (testnet)' },
+            { value: 'okx', label: 'OKX (demo)' },
+            { value: 'gate', label: 'Gate.io (testnet)' },
+          ]}
+        />
       </label>
       <Field label="Etiket" value={label} placeholder="default" onChange={(event) => setLabel(event.target.value)} />
       <Field label="API Key" type="password" required minLength={4} value={apiKey} autoComplete="off" onChange={(event) => setApiKey(event.target.value)} />

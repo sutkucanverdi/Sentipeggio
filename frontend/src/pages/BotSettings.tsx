@@ -35,7 +35,6 @@ import {
   Panel,
   Tabs,
   Toggle,
-  inputClass,
 } from '../components/ui'
 import {
   api,
@@ -46,6 +45,7 @@ import {
 import { CHAINS, compactUsd, percent, usd } from '../lib/format'
 import { useAction, useResource } from '../lib/hooks'
 import { PALETTE } from '../lib/theme'
+import { Select } from '../components/Select'
 
 function KillSwitch({
   profile,
@@ -397,13 +397,12 @@ function DexWallets() {
       <form onSubmit={submit} className="grid grid-cols-2 gap-3" autoComplete="off">
         <label className="block">
           <span className="mb-1 block text-xs text-ink-2">Ağ</span>
-          <select className={inputClass} value={chain} onChange={(e) => setChain(Number(e.target.value))}>
-            {Object.entries(CHAINS).map(([id, name]) => (
-              <option key={id} value={id}>
-                {name}
-              </option>
-            ))}
-          </select>
+          <Select
+            label="Ağ"
+            value={String(chain)}
+            onChange={(id) => setChain(Number(id))}
+            options={Object.entries(CHAINS).map(([id, name]) => ({ value: id, label: name }))}
+          />
         </label>
         <Field label="Router adresi" required minLength={42} maxLength={42} placeholder="0x…" value={router} onChange={(e) => setRouter(e.target.value)} />
         <Field label="Kayma toleransı (%)" type="number" step="any" min={0.01} max={5} required value={slippage} onChange={(e) => setSlippage(e.target.value)} />
@@ -479,14 +478,15 @@ function Alerts() {
       <form onSubmit={submit} className="space-y-3">
         <label className="block">
           <span className="mb-1 block text-xs text-ink-2">Kanal</span>
-          <select
-            className={inputClass}
+          <Select
+            label="Kanal"
             value={kind}
-            onChange={(e) => setKind(e.target.value as 'webhook' | 'telegram')}
-          >
-            <option value="webhook">Webhook</option>
-            <option value="telegram">Telegram</option>
-          </select>
+            onChange={setKind}
+            options={[
+              { value: 'webhook', label: 'Webhook' },
+              { value: 'telegram', label: 'Telegram' },
+            ]}
+          />
         </label>
         <Field
           label={kind === 'webhook' ? 'Webhook URL (https)' : 'Telegram sohbet kimliği'}

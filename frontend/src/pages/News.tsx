@@ -18,7 +18,6 @@ import {
   Panel,
   Skeleton,
   Toggle,
-  inputClass,
 } from '../components/ui'
 import { api, type NewsItem, type NewsSource } from '../lib/api'
 import { relativeTime } from '../lib/format'
@@ -35,6 +34,7 @@ import {
   type NewsFilter,
 } from '../lib/news'
 import { openEventStream, type StreamStatus } from '../lib/sse'
+import { Select } from '../components/Select'
 
 const PAGE = 50
 const FRESH_MS = 8000
@@ -436,18 +436,14 @@ export function NewsPage() {
               </label>
               <label className="flex min-w-0 items-center gap-2 text-[13px]">
                 <span className="shrink-0 text-ink-2">Kaynak</span>
-                <select
-                  className={`${inputClass} w-auto min-w-0 max-w-[12rem]`}
-                  value={source ?? ''}
-                  onChange={(event) => setSource(event.target.value || null)}
-                >
-                  <option value="">Tümü</option>
-                  {sourceNames.map((name) => (
-                    <option key={name} value={name}>
-                      {name}
-                    </option>
-                  ))}
-                </select>
+                <span className="w-48 min-w-0">
+                  <Select
+                    label="Haber kaynağı"
+                    value={source ?? ''}
+                    onChange={(name) => setSource(name || null)}
+                    options={[{ value: '', label: 'Tümü' }, ...sourceNames.map((name) => ({ value: name, label: name }))]}
+                  />
+                </span>
               </label>
               <span className="ml-auto">
                 <StreamBadge status={status} />

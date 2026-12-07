@@ -62,6 +62,7 @@ import { dateTime, explain, percent, relativeTime, usd } from '../lib/format'
 import { safeUrl } from '../lib/news'
 import { useAction, useNow, useResource } from '../lib/hooks'
 import { useSession } from '../lib/session'
+import { Select } from '../components/Select'
 
 const POLL_MS = 15000
 const MAX_LEVERAGE_CEILING = 5
@@ -288,17 +289,15 @@ function ApprovalPanel({
           </label>
           <label className="block min-w-0">
             <span className="mb-1 block text-xs text-ink-2">Kaldıraç bundan yüksekse sor (x)</span>
-            <select
-              className={inputClass}
-              value={draft.leverage}
-              onChange={(event) => change({ leverage: event.target.value })}
-            >
-              {Array.from({ length: MAX_LEVERAGE_CEILING }, (_, index) => index + 1).map((value) => (
-                <option key={value} value={value}>
-                  {value}x
-                </option>
-              ))}
-            </select>
+            <Select
+              label="Kaldıraç sınırı"
+              value={String(draft.leverage)}
+              onChange={(leverage) => change({ leverage })}
+              options={Array.from({ length: MAX_LEVERAGE_CEILING }, (_, index) => ({
+                value: String(index + 1),
+                label: `${index + 1}x`,
+              }))}
+            />
             <span className="mt-1 block text-[11px] text-ink-3">Kaldıraç kârı da zararı da katlar.</span>
           </label>
           <p className="text-xs text-ink-2 sm:col-span-2">

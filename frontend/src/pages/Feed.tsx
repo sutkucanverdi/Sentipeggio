@@ -13,11 +13,11 @@ import {
   RiskBadge,
   Stat,
   StatusLabel,
-  inputClass,
 } from '../components/ui'
 import { api, streamSignals, type Signal, type SignalStatus, type SystemInfo } from '../lib/api'
 import { GLOSSARY, eventLabel, explain, percent, plainSummary, price, relativeTime } from '../lib/format'
 import { useAction, useResource } from '../lib/hooks'
+import { Select } from '../components/Select'
 
 const FILTERS: { key: SignalStatus | 'all'; label: string }[] = [
   { key: 'all', label: 'Tümü' },
@@ -228,11 +228,12 @@ function DemoPanel({ onCreated }: { onCreated: (signal: Signal) => void }) {
       </p>
       <label className="mb-3 block">
         <span className="mb-1 block text-xs text-ink-2">Token</span>
-        <select className={inputClass} value={symbol} onChange={(e) => setSymbol(e.target.value)}>
-          {(tokens.data ?? [{ symbol: 'ARB' }]).map((token) => (
-            <option key={token.symbol}>{token.symbol}</option>
-          ))}
-        </select>
+        <Select
+          label="Token"
+          value={symbol}
+          onChange={setSymbol}
+          options={(tokens.data ?? [{ symbol: 'ARB' }]).map((token) => ({ value: token.symbol, label: token.symbol }))}
+        />
       </label>
       <div className="space-y-2">
         {scenarios.map((scenario) => (
