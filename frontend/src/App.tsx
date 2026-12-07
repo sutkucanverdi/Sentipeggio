@@ -2,6 +2,8 @@ import {
   Activity,
   Bot,
   CandlestickChart,
+  ChevronLeft,
+  ChevronRight,
   Compass,
   House,
   LineChart,
@@ -86,7 +88,30 @@ const NAV_ADVANCED: NavItem[] = [
   { to: '/token', label: 'Token Röntgeni', icon: Radar },
 ]
 
-function NavItems({ items }: { items: NavItem[] }) {
+// The desktop menu can fold down to a rail of icons; the choice is remembered.
+const SIDEBAR_KEY = 'chainpulse.sidebar'
+
+function storedCollapsed(): boolean {
+  try {
+    return localStorage.getItem(SIDEBAR_KEY) === 'collapsed'
+  } catch {
+    return false
+  }
+}
+
+/** The name beside a rail icon, shown on hover or keyboard focus while the menu is folded. */
+function RailTip({ children }: { children: string }) {
+  return (
+    <span
+      aria-hidden
+      className="pointer-events-none absolute left-full top-1/2 z-40 ml-3 hidden -translate-x-1 -translate-y-1/2 whitespace-nowrap rounded-lg bg-raised/95 px-2.5 py-1.5 text-[12px] font-normal text-ink opacity-0 shadow-[0_10px_30px_-12px_rgb(0_0_0/0.8)] ring-1 ring-white/10 backdrop-blur-md transition-all duration-200 group-hover:translate-x-0 group-hover:opacity-100 group-focus-visible:translate-x-0 group-focus-visible:opacity-100 md:block"
+    >
+      {children}
+    </span>
+  )
+}
+
+function NavItems({ items, collapsed }: { items: NavItem[]; collapsed: boolean }) {
   return (
     <>
       {items.map(({ to, label, icon: Icon }) => (
@@ -94,16 +119,20 @@ function NavItems({ items }: { items: NavItem[] }) {
           key={to}
           to={to}
           end={to === '/'}
+          aria-label={collapsed ? label : undefined}
           className={({ isActive }) =>
-            `group flex shrink-0 items-center gap-3 rounded-xl px-3 py-2 text-[13.5px] ${
+            `group relative flex shrink-0 items-center gap-3 whitespace-nowrap rounded-xl px-3 py-2 text-[13.5px] ${
+              collapsed ? 'md:justify-center md:px-0' : ''
+            } ${
               isActive
                 ? 'bg-gradient-to-r from-info/[0.17] via-info/[0.06] to-transparent font-medium text-ivory shadow-[inset_0_0_0_1px_rgb(207_178_124/0.16)]'
                 : 'text-ink-2 hover:bg-white/[0.04] hover:text-ink'
             }`
           }
         >
-          <Icon size={16} strokeWidth={1.6} className="text-ink-3 group-aria-[current=page]:text-info" aria-hidden />
-          {label}
+          <Icon size={16} strokeWidth={1.6} className="shrink-0 text-ink-3 group-aria-[current=page]:text-info" aria-hidden />
+          <span className={collapsed ? 'md:hidden' : 'rail-label'}>{label}</span>
+          {collapsed && <RailTip>{label}</RailTip>}
         </NavLink>
       ))}
     </>
@@ -119,6 +148,17 @@ export default function App() {
   const [risk, setRisk] = useState<RiskProfile | null>(null)
   const [environment, setEnvironment] = useState<AccountEnvironment | null>(null)
   const [minimum, setMinimum] = useState(splashMinimum)
+  const [collapsed, setCollapsed] = useState(storedCollapsed)
+  const toggleSidebar = () => {
+    setCollapsed((current) => {
+      try {
+        localStorage.setItem(SIDEBAR_KEY, current ? 'open' : 'collapsed')
+      } catch {
+        // Without storage the menu simply opens expanded next time.
+      }
+      return !current
+    })
+  }
   const ready = system !== null && risk !== null && environment !== null && email !== ''
   const splash = useSplash(authenticated, ready, minimum, 6000)
 
@@ -202,40 +242,81 @@ export default function App() {
     <Landscape ambient />
     {splash !== 'done' && <Splash phase={splash} />}
     <div className="relative flex min-h-full flex-col md:flex-row">
-      <aside className="sticky top-0 z-30 border-b border-white/[0.05] bg-base/70 backdrop-blur-xl md:top-3 md:m-3 md:mr-0 md:flex md:h-[calc(100vh-1.5rem)] md:w-60 md:shrink-0 md:flex-col md:rounded-[22px] md:border-b-0 md:bg-panel/50 md:shadow-[inset_0_1px_0_rgb(255_255_255/0.06),0_0_0_1px_rgb(255_255_255/0.05),0_24px_56px_-30px_rgb(0_0_0/0.85)]">
-        <div className="flex items-center justify-between gap-2 px-5 pb-5 pt-6">
-          <span className="flex items-baseline gap-1.5">
+      <aside
+        className={`sticky top-0 z-30 border-b border-white/[0.05] bg-base/70 backdrop-blur-xl transition-[width] duration-300 ease-[cubic-bezier(0.2,0.7,0.2,1)] md:top-3 md:m-3 md:mr-0 md:flex md:h-[calc(100vh-1.5rem)] md:shrink-0 md:flex-col md:rounded-[22px] md:border-b-0 md:bg-panel/50 md:shadow-[inset_0_1px_0_rgb(255_255_255/0.06),0_0_0_1px_rgb(255_255_255/0.05),0_24px_56px_-30px_rgb(0_0_0/0.85)] ${
+          collapsed ? 'md:w-[76px]' : 'md:w-60'
+        }`}
+      >
+        <button
+          type="button"
+          onClick={toggleSidebar}
+          aria-label={collapsed ? 'Menüyü aç' : 'Menüyü daralt'}
+          aria-expanded={!collapsed}
+          title={collapsed ? 'Menüyü aç' : 'Menüyü daralt'}
+          className="absolute -right-3 top-[30px] z-40 hidden size-6 items-center justify-center rounded-full bg-raised text-ink-2 shadow-[0_6px_16px_-6px_rgb(0_0_0/0.8)] ring-1 ring-white/10 hover:text-ivory hover:ring-info/40 md:flex"
+        >
+          {collapsed ? <ChevronRight size={13} aria-hidden /> : <ChevronLeft size={13} aria-hidden />}
+        </button>
+
+        <div className={`flex items-center justify-between gap-2 px-5 pb-5 pt-6 ${collapsed ? 'md:justify-center md:px-0' : ''}`}>
+          <span className={`items-baseline gap-1.5 ${collapsed ? 'flex md:hidden' : 'rail-label flex'}`}>
             <span className="display text-[24px] leading-none text-ivory">ChainPulse</span>
             <span className="text-[9.5px] font-semibold tracking-[0.22em] text-info">AI</span>
           </span>
+          {collapsed && (
+            <span aria-hidden className="display hidden text-[26px] leading-none text-ivory md:block">
+              C<span className="text-info">.</span>
+            </span>
+          )}
           <span className="md:hidden">{badge}</span>
         </div>
-        <nav aria-label="Ana menü" className="flex gap-1 overflow-x-auto px-2 pb-2 [scrollbar-width:none] md:flex-1 md:flex-col md:overflow-visible [&::-webkit-scrollbar]:hidden">
-          <NavItems items={NAV_MAIN} />
+        <nav aria-label="Ana menü" className={`flex gap-1 overflow-x-auto px-2 pb-2 [scrollbar-width:none] md:flex-1 md:flex-col md:overflow-visible [&::-webkit-scrollbar]:hidden ${collapsed ? 'md:px-3' : ''}`}>
+          <NavItems items={NAV_MAIN} collapsed={collapsed} />
           <span aria-hidden className="mx-1 my-2 w-px shrink-0 bg-line md:hidden" />
-          <span className="eyebrow hidden px-3 pb-1.5 pt-6 md:block">Gelişmiş</span>
-          <NavItems items={NAV_ADVANCED} />
+          {collapsed ? (
+            <span aria-hidden className="mx-auto my-4 hidden h-px w-6 bg-white/10 md:block" />
+          ) : (
+            <span className="eyebrow rail-label hidden whitespace-nowrap px-3 pb-1.5 pt-6 md:block">Gelişmiş</span>
+          )}
+          <NavItems items={NAV_ADVANCED} collapsed={collapsed} />
         </nav>
-        <div className="mx-3 mb-3 hidden items-center gap-3 rounded-2xl bg-white/[0.03] p-3 md:flex">
+        <div
+          className={`mx-3 mb-3 hidden items-center gap-3 rounded-2xl bg-white/[0.03] md:flex ${
+            collapsed ? 'flex-col p-2' : 'p-3'
+          }`}
+        >
           <span
+            title={collapsed ? email : undefined}
             aria-hidden
             className="flex size-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-ivory to-info text-[13px] font-semibold uppercase text-[#0b0b0c] shadow-[0_6px_18px_-8px_rgb(207_178_124/0.7)]"
           >
             {email.charAt(0) || '·'}
           </span>
-          <div className="min-w-0 flex-1">
-            <div className="truncate text-[12px] text-ink" title={email}>
-              {email}
-            </div>
+          {collapsed ? (
             <button
               type="button"
               onClick={signOut}
-              className="mt-0.5 inline-flex items-center gap-1 text-[11.5px] text-ink-3 hover:text-ink"
+              aria-label="Çıkış yap"
+              className="group relative flex size-8 items-center justify-center rounded-full text-ink-3 hover:bg-white/[0.05] hover:text-ink"
             >
-              <LogOut size={12} aria-hidden />
-              Çıkış yap
+              <LogOut size={14} aria-hidden />
+              <RailTip>Çıkış yap</RailTip>
             </button>
-          </div>
+          ) : (
+            <div className="rail-label min-w-0 flex-1">
+              <div className="truncate text-[12px] text-ink" title={email}>
+                {email}
+              </div>
+              <button
+                type="button"
+                onClick={signOut}
+                className="mt-0.5 inline-flex items-center gap-1 text-[11.5px] text-ink-3 hover:text-ink"
+              >
+                <LogOut size={12} aria-hidden />
+                Çıkış yap
+              </button>
+            </div>
+          )}
         </div>
       </aside>
 
