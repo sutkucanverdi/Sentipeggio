@@ -12,6 +12,7 @@ import {
 import { api, type Order, type PnlSummary } from '../lib/api'
 import { amount, dateTime, percent, price, signedUsd, usd } from '../lib/format'
 import { useResource } from '../lib/hooks'
+import { PALETTE } from '../lib/theme'
 
 function PnlChart({ curve }: { curve: PnlSummary['curve'] }) {
   const container = useRef<HTMLDivElement>(null)
@@ -23,20 +24,20 @@ function PnlChart({ curve }: { curve: PnlSummary['curve'] }) {
       autoSize: true,
       layout: {
         background: { type: ColorType.Solid, color: 'transparent' },
-        textColor: '#a3a3a8',
+        textColor: PALETTE.ink2,
         fontFamily: 'Geist Variable, sans-serif',
         fontSize: 11,
       },
-      grid: { vertLines: { visible: false }, horzLines: { color: '#26262a' } },
+      grid: { vertLines: { visible: false }, horzLines: { color: PALETTE.line } },
       rightPriceScale: { borderVisible: false },
       timeScale: { borderVisible: false, timeVisible: true, secondsVisible: false },
     })
     const series = chart.addSeries(BaselineSeries, {
       baseValue: { type: 'price', price: 0 },
-      topLineColor: '#4fbf8b',
+      topLineColor: PALETTE.up,
       topFillColor1: 'rgba(0,245,160,0.22)',
       topFillColor2: 'rgba(0,245,160,0.02)',
-      bottomLineColor: '#e2666d',
+      bottomLineColor: PALETTE.down,
       bottomFillColor1: 'rgba(255,68,112,0.02)',
       bottomFillColor2: 'rgba(255,68,112,0.22)',
       lineWidth: 2,

@@ -26,15 +26,16 @@ import {
 import { api, type AskAnswer, type DueDiligence, type SearchHit, type Unlock } from '../lib/api'
 import { compactUsd, percent, relativeTime, shortDate, usd } from '../lib/format'
 import { useAction, useResource } from '../lib/hooks'
+import { PALETTE } from '../lib/theme'
 
 // Validated for colour-blind separation against the panel surface.
 const CATEGORIES = [
-  { key: 'team', label: 'Ekip', color: '#8197b3' },
-  { key: 'investors', label: 'Yatırımcı', color: '#c9925a' },
-  { key: 'community', label: 'Topluluk', color: '#a08fc9' },
+  { key: 'team', label: 'Ekip', color: PALETTE.slate },
+  { key: 'investors', label: 'Yatırımcı', color: PALETTE.copper },
+  { key: 'community', label: 'Topluluk', color: PALETTE.violet },
 ] as const
 
-const PANEL_SURFACE = '#131315'
+const PANEL_SURFACE = PALETTE.panel
 
 type UnlockRow = { date: string; team: number; investors: number; community: number; total: number }
 
@@ -88,11 +89,11 @@ function UnlockCalendar({ unlocks }: { unlocks: Unlock[] }) {
       <div className="h-64">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={rows} margin={{ top: 6, right: 4, left: 0, bottom: 0 }} barCategoryGap="38%">
-            <CartesianGrid vertical={false} stroke="#26262a" strokeWidth={1} />
-            <XAxis dataKey="date" tick={{ fill: '#a3a3a8', fontSize: 11 }} axisLine={false} tickLine={false} />
+            <CartesianGrid vertical={false} stroke={PALETTE.line} strokeWidth={1} />
+            <XAxis dataKey="date" tick={{ fill: PALETTE.ink2, fontSize: 11 }} axisLine={false} tickLine={false} />
             <YAxis
               tickFormatter={(value: number) => compactUsd(value)}
-              tick={{ fill: '#a3a3a8', fontSize: 11 }}
+              tick={{ fill: PALETTE.ink2, fontSize: 11 }}
               axisLine={false}
               tickLine={false}
               width={58}
@@ -102,8 +103,8 @@ function UnlockCalendar({ unlocks }: { unlocks: Unlock[] }) {
               iconType="square"
               iconSize={9}
               itemSorter={null}
-              wrapperStyle={{ fontSize: 12, color: '#a3a3a8' }}
-              formatter={(value) => <span style={{ color: '#a3a3a8' }}>{value}</span>}
+              wrapperStyle={{ fontSize: 12, color: PALETTE.ink2 }}
+              formatter={(value) => <span style={{ color: PALETTE.ink2 }}>{value}</span>}
             />
             {CATEGORIES.map((category) => (
               <Bar

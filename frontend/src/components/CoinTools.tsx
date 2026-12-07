@@ -21,6 +21,7 @@ import {
 } from '../lib/api'
 import { money, monthYear, percent, price, relativeTime, shortDate } from '../lib/format'
 import { useAction, useResource } from '../lib/hooks'
+import { PALETTE } from '../lib/theme'
 
 /** Parses "55.000", "55000", "0,0551" the way a Turkish user types a price. */
 export function parsePrice(text: string): number | null {
@@ -254,12 +255,12 @@ export function DcaPanel({ symbol }: { symbol: string }) {
             <div className="h-48">
               <ResponsiveContainer width="100%" height="100%">
                 <ComposedChart data={data.points} margin={{ top: 6, right: 4, left: 0, bottom: 0 }}>
-                  <CartesianGrid vertical={false} stroke="#26262a" />
+                  <CartesianGrid vertical={false} stroke={PALETTE.line} />
                   <XAxis
                     dataKey="date"
                     tickFormatter={(value: string) => monthYear(value, true)}
                     minTickGap={40}
-                    tick={{ fill: '#a3a3a8', fontSize: 11 }}
+                    tick={{ fill: PALETTE.ink2, fontSize: 11 }}
                     axisLine={false}
                     tickLine={false}
                   />
@@ -267,25 +268,25 @@ export function DcaPanel({ symbol }: { symbol: string }) {
                     tickFormatter={(value: number) =>
                       new Intl.NumberFormat('tr-TR', { notation: 'compact', maximumFractionDigits: 1 }).format(value)
                     }
-                    tick={{ fill: '#a3a3a8', fontSize: 11 }}
+                    tick={{ fill: PALETTE.ink2, fontSize: 11 }}
                     axisLine={false}
                     tickLine={false}
                     width={44}
                   />
                   <Tooltip
-                    contentStyle={{ background: '#1b1b1e', border: '1px solid #26262a', borderRadius: 6, fontSize: 12 }}
-                    labelStyle={{ color: '#ededec' }}
-                    itemStyle={{ color: '#a3a3a8' }}
+                    contentStyle={{ background: PALETTE.raised, border: `1px solid ${PALETTE.line}`, borderRadius: 6, fontSize: 12 }}
+                    labelStyle={{ color: PALETTE.ink }}
+                    itemStyle={{ color: PALETTE.ink2 }}
                     labelFormatter={(value) => shortDate(String(value))}
                     formatter={(value) => money(Number(value), data.currency, 0)}
                   />
                   <Legend
                     iconSize={9}
                     wrapperStyle={{ fontSize: 12 }}
-                    formatter={(value) => <span style={{ color: '#a3a3a8' }}>{value}</span>}
+                    formatter={(value) => <span style={{ color: PALETTE.ink2 }}>{value}</span>}
                   />
-                  <Line dataKey="invested" name="Yatırılan" stroke="#a3a3a8" strokeDasharray="4 3" dot={false} isAnimationActive={false} />
-                  <Line dataKey="value" name="Değeri" stroke="#cfb27c" strokeWidth={2} dot={false} isAnimationActive={false} />
+                  <Line dataKey="invested" name="Yatırılan" stroke={PALETTE.ink2} strokeDasharray="4 3" dot={false} isAnimationActive={false} />
+                  <Line dataKey="value" name="Değeri" stroke={PALETTE.accent} strokeWidth={2} dot={false} isAnimationActive={false} />
                 </ComposedChart>
               </ResponsiveContainer>
             </div>

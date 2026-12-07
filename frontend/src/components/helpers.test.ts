@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Order, Position } from '../lib/api'
+import { PALETTE } from '../lib/theme'
 import { closedMessage } from './ClosePosition'
 import { toMarkers } from './PriceChart'
 
@@ -50,12 +51,12 @@ describe('toMarkers', () => {
 
   it('draws a buy as a green arrow up below the candle', () => {
     const [marker] = toMarkers([order({ side: 'buy' })], '1h', FIRST, LAST)
-    expect(marker).toMatchObject({ position: 'belowBar', shape: 'arrowUp', color: '#00f5a0' })
+    expect(marker).toMatchObject({ position: 'belowBar', shape: 'arrowUp', color: PALETTE.up })
   })
 
   it('draws a sell as a red arrow down above the candle', () => {
     const [marker] = toMarkers([order({ side: 'sell' })], '1h', FIRST, LAST)
-    expect(marker).toMatchObject({ position: 'aboveBar', shape: 'arrowDown', color: '#ff4470' })
+    expect(marker).toMatchObject({ position: 'aboveBar', shape: 'arrowDown', color: PALETTE.down })
   })
 
   it('labels each marker with its role and fill price', () => {

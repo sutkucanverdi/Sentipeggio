@@ -17,6 +17,7 @@ import { api, type CandleSet, type Order, type Position, type Timeframe } from '
 import { price } from '../lib/format'
 import { mergeLive, type Bar, type LiveTick } from '../lib/livePrices'
 import { ErrorNote, Loading } from './ui'
+import { PALETTE } from '../lib/theme'
 
 const TIMEFRAMES: { key: Timeframe; label: string }[] = [
   { key: '15m', label: '15 dk' },
@@ -58,7 +59,7 @@ export function toMarkers(fills: Order[], timeframe: Timeframe, first: number, l
         time: (bar + LOCAL_OFFSET) as UTCTimestamp,
         position: buy ? 'belowBar' : 'aboveBar',
         shape: buy ? 'arrowUp' : 'arrowDown',
-        color: buy ? '#4fbf8b' : '#e2666d',
+        color: buy ? PALETTE.up : PALETTE.down,
         text: `${ROLE_TEXT[order.role]} ${price(order.avg_fill_price)}`,
       } satisfies SeriesMarker<Time>
     })
@@ -94,21 +95,21 @@ export default function PriceChart({
       autoSize: true,
       layout: {
         background: { type: ColorType.Solid, color: 'transparent' },
-        textColor: '#a3a3a8',
+        textColor: PALETTE.ink2,
         fontFamily: 'Geist Variable, sans-serif',
         fontSize: 11,
       },
-      grid: { vertLines: { color: '#1b1b1e' }, horzLines: { color: '#26262a' } },
+      grid: { vertLines: { color: PALETTE.raised }, horzLines: { color: PALETTE.line } },
       rightPriceScale: { borderVisible: false },
       timeScale: { borderVisible: false, timeVisible: true, secondsVisible: false },
       crosshair: { mode: 0 },
     })
     series.current = instance.addSeries(CandlestickSeries, {
-      upColor: '#4fbf8b',
-      downColor: '#e2666d',
+      upColor: PALETTE.up,
+      downColor: PALETTE.down,
       borderVisible: false,
-      wickUpColor: '#4fbf8b',
-      wickDownColor: '#e2666d',
+      wickUpColor: PALETTE.up,
+      wickDownColor: PALETTE.down,
     })
     markers.current = createSeriesMarkers(series.current, [])
     chart.current = instance
@@ -186,13 +187,13 @@ export default function PriceChart({
     const target = series.current
     if (!target || !position || position.status !== 'open') return
     const lines = [
-      { price: position.entry_price, color: '#cfb27c', title: 'Giriş', style: LineStyle.Solid },
-      { price: position.stop_price, color: '#e2666d', title: 'Zarar durdur', style: LineStyle.Dashed },
+      { price: position.entry_price, color: PALETTE.accent, title: 'Giriş', style: LineStyle.Solid },
+      { price: position.stop_price, color: PALETTE.down, title: 'Zarar durdur', style: LineStyle.Dashed },
       ...(position.tp1_price && !position.tp1_filled
-        ? [{ price: position.tp1_price, color: '#4fbf8b', title: 'Kâr al 1', style: LineStyle.Dashed }]
+        ? [{ price: position.tp1_price, color: PALETTE.up, title: 'Kâr al 1', style: LineStyle.Dashed }]
         : []),
       ...(position.tp2_price
-        ? [{ price: position.tp2_price, color: '#4fbf8b', title: 'Kâr al 2', style: LineStyle.Dotted }]
+        ? [{ price: position.tp2_price, color: PALETTE.up, title: 'Kâr al 2', style: LineStyle.Dotted }]
         : []),
     ].map((line) =>
       target.createPriceLine({
