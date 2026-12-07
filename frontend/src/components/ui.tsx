@@ -15,7 +15,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import type {
   AccountEnvironment,
   Direction,
@@ -28,6 +28,7 @@ import { ENVIRONMENT_BADGE, type Tone } from '../lib/bot'
 import { explain } from '../lib/format'
 import { impactLabel, newsDirectionLabel, type ImpactLevel } from '../lib/news'
 import { useSession } from '../lib/session'
+import { Emblem } from './Emblem'
 
 export function Panel({
   title,
@@ -55,11 +56,45 @@ export function Panel({
   )
 }
 
-export function PageHeader({ title, description }: { title: string; description: string }) {
+// The small label above each page title says which part of the app it belongs to.
+const SECTION_OF: Record<string, string> = {
+  '/news': 'Piyasa · canlı akış',
+  '/coins': 'Piyasa',
+  '/autopilot': 'Bot',
+  '/history': 'Hesabınız',
+  '/bot': 'Ayarlar',
+  '/trade': 'Gelişmiş araçlar',
+  '/signals': 'Gelişmiş araçlar',
+  '/token': 'Gelişmiş araçlar',
+}
+
+export function PageHeader({
+  title,
+  description,
+  eyebrow,
+  children,
+}: {
+  title: ReactNode
+  description: ReactNode
+  eyebrow?: ReactNode
+  children?: ReactNode
+}) {
+  const { pathname } = useLocation()
+  const section = eyebrow ?? SECTION_OF[pathname]
   return (
-    <div className="mb-7 mt-1">
-      <h1 className="display text-[34px] leading-[1.05] text-ink md:text-[42px]">{title}</h1>
-      <p className="mt-2.5 max-w-2xl text-[14px] leading-relaxed text-ink-2">{description}</p>
+    <div className="mb-8 mt-2">
+      {section && (
+        <div className="eyebrow mb-3 flex items-center gap-2 text-info/90">
+          <span aria-hidden className="h-px w-6 bg-gradient-to-r from-transparent to-info/70" />
+          {section}
+        </div>
+      )}
+      <h1 className="display text-[38px] leading-[1.02] text-ivory [text-shadow:0_2px_24px_rgb(0_0_0/0.35)] md:text-[54px]">
+        {title}
+      </h1>
+      <p className="mt-3 max-w-2xl text-[14.5px] leading-relaxed text-ink-2">{description}</p>
+      {children}
+      <span aria-hidden className="mt-7 block h-px w-full bg-gradient-to-r from-info/45 via-white/[0.08] to-transparent" />
     </div>
   )
 }
@@ -465,8 +500,8 @@ export function Tabs<T extends string>({
 
 export function Loading() {
   return (
-    <div className="flex items-center gap-2 py-10 text-[13px] text-ink-3">
-      <LoaderCircle size={15} strokeWidth={1.75} className="animate-spin" aria-hidden />
+    <div role="status" className="flex items-center gap-3 py-10 text-[13px] text-ink-3">
+      <Emblem size={34} pulse={false} />
       Yükleniyor
     </div>
   )

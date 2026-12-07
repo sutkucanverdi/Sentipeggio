@@ -16,6 +16,7 @@ import {
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ClosePositionButton, closedMessage, LivePnl } from '../components/ClosePosition'
+import { greeting, MarketStrip } from '../components/MarketStrip'
 import {
   DirectionBadge,
   Empty,
@@ -336,7 +337,13 @@ export function HomePage({
 
   return (
     <>
-      <PageHeader title="Özet" description="Botunuzun durumu ve son kararları, tek bakışta." />
+      <PageHeader
+        eyebrow={new Date().toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' })}
+        title={greeting(new Date().getHours())}
+        description="Botunuzun durumu, piyasanın nabzı ve son kararlar, tek bakışta."
+      >
+        <MarketStrip enabled={system?.real_prices !== false} />
+      </PageHeader>
       <ModeNotice mode={system?.execution_mode} realPrices={system?.real_prices} />
 
       <div className="space-y-4">

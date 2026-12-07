@@ -26,6 +26,8 @@ import {
 } from './lib/api'
 import { environmentOf } from './lib/bot'
 import { KEYS_CHANGED, SessionContext } from './lib/session'
+import { Landscape } from './components/Landscape'
+import { Splash, useSplash } from './components/Splash'
 import { EnvironmentBadge, Loading } from './components/ui'
 import { FeedPage } from './pages/Feed'
 import { HomePage } from './pages/Home'
@@ -54,6 +56,19 @@ const AutopilotPage = lazy(() =>
 
 type NavItem = { to: string; label: string; icon: LucideIcon }
 
+// The loading screen plays in full once per browser tab; a reload only flashes it.
+const SPLASH_SEEN = 'chainpulse.splash-seen'
+const SPLASH_FIRST_MS = 2200
+const SPLASH_AGAIN_MS = 900
+
+function splashMinimum(): number {
+  try {
+    return sessionStorage.getItem(SPLASH_SEEN) ? SPLASH_AGAIN_MS : SPLASH_FIRST_MS
+  } catch {
+    return SPLASH_FIRST_MS
+  }
+}
+
 // What most people need, in the order they meet it.
 const NAV_MAIN: NavItem[] = [
   { to: '/', label: 'Özet', icon: House },
@@ -80,8 +95,10 @@ function NavItems({ items }: { items: NavItem[] }) {
           to={to}
           end={to === '/'}
           className={({ isActive }) =>
-            `group flex shrink-0 items-center gap-3 rounded-lg px-3 py-2 text-[13.5px] transition-colors ${
-              isActive ? 'bg-white/[0.06] font-medium text-ink' : 'text-ink-2 hover:bg-white/[0.03] hover:text-ink'
+            `group flex shrink-0 items-center gap-3 rounded-xl px-3 py-2 text-[13.5px] ${
+              isActive
+                ? 'bg-gradient-to-r from-info/[0.17] via-info/[0.06] to-transparent font-medium text-ivory shadow-[inset_0_0_0_1px_rgb(207_178_124/0.16)]'
+                : 'text-ink-2 hover:bg-white/[0.04] hover:text-ink'
             }`
           }
         >
@@ -101,6 +118,18 @@ export default function App() {
   const [email, setEmail] = useState('')
   const [risk, setRisk] = useState<RiskProfile | null>(null)
   const [environment, setEnvironment] = useState<AccountEnvironment | null>(null)
+  const [minimum, setMinimum] = useState(splashMinimum)
+  const ready = system !== null && risk !== null && environment !== null && email !== ''
+  const splash = useSplash(authenticated, ready, minimum, 6000)
+
+  useEffect(() => {
+    if (splash !== 'done' || !authenticated) return
+    try {
+      sessionStorage.setItem(SPLASH_SEEN, '1')
+    } catch {
+      // Private windows may refuse storage; the screen then plays in full each time.
+    }
+  }, [splash, authenticated])
 
   // The bot settings carry the server's view of the active key; the key list is the fallback.
   const refreshEnvironment = useCallback(() => {
@@ -147,21 +176,33 @@ export default function App() {
   }, [authenticated, refreshRisk, refreshEnvironment])
 
   if (!authenticated) {
-    return <LoginPage system={system} onAuthenticated={() => setAuthenticated(true)} />
+    return (
+      <LoginPage
+        system={system}
+        onAuthenticated={() => {
+          setMinimum(SPLASH_FIRST_MS)
+          setAuthenticated(true)
+        }}
+      />
+    )
   }
 
   const signOut = () => {
     setToken(null)
     setAuthenticated(false)
     setEnvironment(null)
+    setRisk(null)
+    setEmail('')
   }
 
   const badge = <EnvironmentBadge mode={system?.execution_mode} environment={environment} />
 
   return (
     <SessionContext.Provider value={{ system, environment }}>
-    <div className="flex min-h-full flex-col md:flex-row">
-      <aside className="sticky top-0 z-30 border-b border-white/[0.05] bg-base/75 backdrop-blur-xl md:flex md:h-screen md:w-60 md:shrink-0 md:flex-col md:border-b-0 md:border-r md:border-white/[0.04] md:bg-transparent md:backdrop-blur-none">
+    <Landscape ambient />
+    {splash !== 'done' && <Splash phase={splash} />}
+    <div className="relative flex min-h-full flex-col md:flex-row">
+      <aside className="sticky top-0 z-30 border-b border-white/[0.05] bg-base/70 backdrop-blur-xl md:top-3 md:m-3 md:mr-0 md:flex md:h-[calc(100vh-1.5rem)] md:w-60 md:shrink-0 md:flex-col md:rounded-[22px] md:border-b-0 md:bg-panel/50 md:shadow-[inset_0_1px_0_rgb(255_255_255/0.06),0_0_0_1px_rgb(255_255_255/0.05),0_24px_56px_-30px_rgb(0_0_0/0.85)]">
         <div className="flex items-center justify-between gap-2 px-5 pb-5 pt-6">
           <span className="flex items-baseline gap-1.5">
             <span className="display text-[24px] leading-none text-ivory">ChainPulse</span>
@@ -175,18 +216,26 @@ export default function App() {
           <span className="eyebrow hidden px-3 pb-1.5 pt-6 md:block">Gelişmiş</span>
           <NavItems items={NAV_ADVANCED} />
         </nav>
-        <div className="hidden border-t border-white/[0.04] px-5 py-4 md:block">
-          <div className="mb-2 truncate text-xs text-ink-3" title={email}>
-            {email}
-          </div>
-          <button
-            type="button"
-            onClick={signOut}
-            className="inline-flex items-center gap-1.5 text-xs text-ink-2 hover:text-ink"
+        <div className="mx-3 mb-3 hidden items-center gap-3 rounded-2xl bg-white/[0.03] p-3 md:flex">
+          <span
+            aria-hidden
+            className="flex size-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-ivory to-info text-[13px] font-semibold uppercase text-[#0b0b0c] shadow-[0_6px_18px_-8px_rgb(207_178_124/0.7)]"
           >
-            <LogOut size={13} aria-hidden />
-            Çıkış yap
-          </button>
+            {email.charAt(0) || '·'}
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-[12px] text-ink" title={email}>
+              {email}
+            </div>
+            <button
+              type="button"
+              onClick={signOut}
+              className="mt-0.5 inline-flex items-center gap-1 text-[11.5px] text-ink-3 hover:text-ink"
+            >
+              <LogOut size={12} aria-hidden />
+              Çıkış yap
+            </button>
+          </div>
         </div>
       </aside>
 

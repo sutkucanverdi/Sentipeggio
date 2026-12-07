@@ -44,7 +44,11 @@ const RIDGES = [
   { seed: 83, base: 850, swing: 52, step: 40, fill: '#0e0e10' },
 ]
 
-export function Landscape() {
+/**
+ * ``ambient`` is the still, dimmed version that sits behind the app: no drifting mist
+ * and the content area kept dark, with the scenery showing near the bottom.
+ */
+export function Landscape({ ambient = false }: { ambient?: boolean }) {
   const ridges = useMemo(() => RIDGES.map((ridge) => ({ ...ridge, ...ridgeLine(ridge.seed, ridge.base, ridge.swing, ridge.step) })), [])
   const front = ridges.at(-1)
 
@@ -95,7 +99,7 @@ export function Landscape() {
             <path d={ridge.area} fill={ridge.fill} />
             {index < ridges.length - 1 && (
               <ellipse
-                className="mist-drift"
+                className={ambient ? undefined : 'mist-drift'}
                 style={{ animationDelay: `${index * -9}s` }}
                 cx={WIDTH * (0.3 + index * 0.2)}
                 cy={ridge.base + 24}
@@ -110,7 +114,7 @@ export function Landscape() {
         ))}
 
         <path
-          className="ridge-draw"
+          className={ambient ? undefined : 'ridge-draw'}
           d={front?.line}
           fill="none"
           stroke="url(#ridgeGlow)"
@@ -120,6 +124,12 @@ export function Landscape() {
         <rect y={HEIGHT * 0.55} width={WIDTH} height={HEIGHT * 0.45} fill="url(#ground)" />
       </svg>
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_45%,rgb(0_0_0/0.55)_100%)]" />
+      {ambient && (
+        <>
+          <div className="absolute inset-0 bg-gradient-to-b from-base via-base/[0.88] to-base/25" />
+          <div className="absolute -right-40 -top-60 size-[760px] rounded-full bg-[radial-gradient(closest-side,rgb(232_196_143/0.13),transparent)]" />
+        </>
+      )}
     </div>
   )
 }
