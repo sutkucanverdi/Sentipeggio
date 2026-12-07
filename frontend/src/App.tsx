@@ -2,8 +2,6 @@ import {
   Activity,
   Bot,
   CandlestickChart,
-  ChevronLeft,
-  ChevronRight,
   Compass,
   House,
   LineChart,
@@ -13,8 +11,10 @@ import {
   Settings,
   ShieldAlert,
   type LucideIcon,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react'
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import {
   api,
@@ -29,6 +29,7 @@ import {
 import { environmentOf } from './lib/bot'
 import { KEYS_CHANGED, SessionContext } from './lib/session'
 import { Landscape } from './components/Landscape'
+import { Logo, LogoMark } from './components/Logo'
 import { Splash, useSplash } from './components/Splash'
 import { EnvironmentBadge, Loading } from './components/ui'
 import { FeedPage } from './pages/Feed'
@@ -99,8 +100,29 @@ function storedCollapsed(): boolean {
   }
 }
 
+const SHORTCUT = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘B' : 'Ctrl B'
+
+/** Ctrl+B (⌘B on a Mac) folds the menu, except while typing. */
+function isSidebarShortcut(event: KeyboardEvent): boolean {
+  if (event.key.toLowerCase() !== 'b' || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return false
+  const target = event.target as HTMLElement | null
+  return !target?.closest('input, textarea, select, [contenteditable="true"]')
+}
+
+/** The label of the fold button, with its shortcut. */
+function ToggleTip({ children }: { children: string }) {
+  return (
+    <RailTip>
+      <span className="flex items-center gap-2">
+        {children}
+        <kbd className="rounded-md bg-white/[0.07] px-1.5 py-px font-sans text-[10.5px] text-ink-3 ring-1 ring-white/10">{SHORTCUT}</kbd>
+      </span>
+    </RailTip>
+  )
+}
+
 /** The name beside a rail icon, shown on hover or keyboard focus while the menu is folded. */
-function RailTip({ children }: { children: string }) {
+function RailTip({ children }: { children: ReactNode }) {
   return (
     <span
       aria-hidden
@@ -149,7 +171,7 @@ export default function App() {
   const [environment, setEnvironment] = useState<AccountEnvironment | null>(null)
   const [minimum, setMinimum] = useState(splashMinimum)
   const [collapsed, setCollapsed] = useState(storedCollapsed)
-  const toggleSidebar = () => {
+  const toggleSidebar = useCallback(() => {
     setCollapsed((current) => {
       try {
         localStorage.setItem(SIDEBAR_KEY, current ? 'open' : 'collapsed')
@@ -158,7 +180,18 @@ export default function App() {
       }
       return !current
     })
-  }
+  }, [])
+  useEffect(() => {
+    if (!authenticated) return
+    const onKey = (event: KeyboardEvent) => {
+      if (!isSidebarShortcut(event)) return
+      event.preventDefault()
+      toggleSidebar()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [authenticated, toggleSidebar])
+
   const ready = system !== null && risk !== null && environment !== null && email !== ''
   const splash = useSplash(authenticated, ready, minimum, 6000)
 
@@ -247,25 +280,38 @@ export default function App() {
           collapsed ? 'md:w-[76px]' : 'md:w-60'
         }`}
       >
-        <button
-          type="button"
-          onClick={toggleSidebar}
-          aria-label={collapsed ? 'Menüyü aç' : 'Menüyü daralt'}
-          aria-expanded={!collapsed}
-          title={collapsed ? 'Menüyü aç' : 'Menüyü daralt'}
-          className="absolute -right-3 top-[30px] z-40 hidden size-6 items-center justify-center rounded-full bg-raised text-ink-2 shadow-[0_6px_16px_-6px_rgb(0_0_0/0.8)] ring-1 ring-white/10 hover:text-ivory hover:ring-info/40 md:flex"
-        >
-          {collapsed ? <ChevronRight size={13} aria-hidden /> : <ChevronLeft size={13} aria-hidden />}
-        </button>
-
-        <div className={`flex items-center justify-between gap-2 px-5 pb-5 pt-6 ${collapsed ? 'md:justify-center md:px-0' : ''}`}>
-          <span className={`items-baseline gap-1.5 ${collapsed ? 'flex md:hidden' : 'rail-label flex'}`}>
-            <span className="display text-[24px] leading-none text-ivory">Sentipeggio</span>
+        <div className={`flex items-center justify-between gap-2 px-5 pb-5 pt-6 ${collapsed ? 'md:justify-center md:px-0' : 'md:pl-5 md:pr-3'}`}>
+          <span className={collapsed ? 'flex md:hidden' : 'rail-label flex'}>
+            <Logo size={24} />
           </span>
-          {collapsed && (
-            <span aria-hidden className="display hidden text-[26px] leading-none text-ivory md:block">
-              S<span className="text-info">.</span>
-            </span>
+          {collapsed ? (
+            <button
+              type="button"
+              onClick={toggleSidebar}
+              aria-label="Menüyü aç"
+              aria-expanded={false}
+              className="group relative hidden size-11 items-center justify-center rounded-xl hover:bg-white/[0.05] md:flex"
+            >
+              <LogoMark size={30} decorative className="transition duration-200 group-hover:scale-75 group-hover:opacity-0 group-focus-visible:scale-75 group-focus-visible:opacity-0" />
+              <PanelLeftOpen
+                size={18}
+                strokeWidth={1.6}
+                aria-hidden
+                className="absolute scale-75 text-ivory opacity-0 transition duration-200 group-hover:scale-100 group-hover:opacity-100 group-focus-visible:scale-100 group-focus-visible:opacity-100"
+              />
+              <ToggleTip>Menüyü aç</ToggleTip>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={toggleSidebar}
+              aria-label="Menüyü daralt"
+              aria-expanded
+              className="rail-label group relative hidden size-8 items-center justify-center rounded-lg text-ink-3 hover:bg-white/[0.05] hover:text-ivory md:flex"
+            >
+              <PanelLeftClose size={17} strokeWidth={1.6} aria-hidden />
+              <ToggleTip>Menüyü daralt</ToggleTip>
+            </button>
           )}
           <span className="md:hidden">{badge}</span>
         </div>

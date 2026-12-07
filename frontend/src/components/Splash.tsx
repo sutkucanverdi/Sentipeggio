@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Emblem } from './Emblem'
 import { Landscape } from './Landscape'
+import { Logo } from './Logo'
 
 const STEPS = [
   'Piyasaya bağlanılıyor',
@@ -77,9 +78,7 @@ export function Splash({ phase }: { phase: SplashPhase }) {
 
       <div className="relative flex flex-col items-center">
         <Emblem />
-        <span className="mt-9 flex items-baseline gap-1.5">
-          <span className="display text-[34px] leading-none text-ivory">Sentipeggio</span>
-        </span>
+        <Logo size={34} className="mt-9" />
         <span key={message} className="splash-message mt-4 h-5 text-[13px] tracking-[0.02em] text-ink/75">
           {message}
         </span>

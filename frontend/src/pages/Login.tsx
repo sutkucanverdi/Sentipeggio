@@ -1,6 +1,7 @@
 import { ArrowLeft, CircleAlert, Eye, EyeOff, LoaderCircle } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Landscape } from '../components/Landscape'
+import { Logo } from '../components/Logo'
 import { api, setToken, type SystemInfo } from '../lib/api'
 import { useAction } from '../lib/hooks'
 
@@ -52,9 +53,7 @@ export function LoginPage({
 
       <div className="relative flex min-h-screen flex-col">
         <header className="flex items-center justify-between gap-4 px-5 py-5 md:px-9">
-          <span className="flex items-baseline gap-1.5">
-            <span className="display text-[24px] leading-none text-ivory">Sentipeggio</span>
-          </span>
+          <Logo size={24} />
           <nav className="flex items-center gap-2">
             <button
               type="button"

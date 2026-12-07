@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-label="Sentipeggio">
+  <defs>
+    <linearGradient id="sp-stroke" x1="6" y1="54" x2="58" y2="12" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#a3a3a8" />
+      <stop offset="48%" stop-color="#ece6da" />
+      <stop offset="100%" stop-color="#cfb27c" />
+    </linearGradient>
+    <linearGradient id="sp-candle" x1="16" y1="50" x2="56" y2="8" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ece6da" />
+      <stop offset="100%" stop-color="#cfb27c" />
+    </linearGradient>
+  </defs>
+
+  <!-- Treble-clef S curve -->
+  <path
+    d="M31 16 C30 10.5 25.5 8 19.5 8 C12 8 7.5 13 7.5 19.5 C7.5 28 31.5 34 31.5 44.5 C31.5 51.5 26 56 19 56 C12.5 56 8 52 8 46.5"
+    stroke="url(#sp-stroke)"
+    stroke-width="4.5"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+
+  <!-- Single ascending arpeggio wave -->
+  <path
+    d="M29 31 C33 36 35 39 40 39 C46 39 51 31 58 24"
+    stroke="url(#sp-stroke)"
+    stroke-width="3.4"
+    stroke-linecap="round"
+  />
+
+  <!-- Candlesticks: clef spine + two ascending beats along the wave -->
+  <path d="M19.5 13 V16.5 M19.5 36.5 V49.5" stroke="url(#sp-candle)" stroke-width="2.4" stroke-linecap="round" />
+  <rect x="16.75" y="16.5" width="5.5" height="10.5" rx="1.4" fill="url(#sp-candle)" />
+
+  <path d="M41 15 V33.5" stroke="url(#sp-candle)" stroke-width="2.4" stroke-linecap="round" />
+  <rect x="38.25" y="19" width="5.5" height="11" rx="1.4" fill="url(#sp-candle)" />
+
+  <path d="M53 7 V24" stroke="url(#sp-candle)" stroke-width="2.4" stroke-linecap="round" />
+  <rect x="50.25" y="10" width="5.5" height="11" rx="1.4" fill="url(#sp-candle)" />
+</svg>

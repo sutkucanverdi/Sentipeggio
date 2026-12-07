@@ -1,5 +1,7 @@
 # Sentipeggio
 
+![Sentipeggio](docs/images/logo.svg)
+
 [![CI](https://github.com/sutkucanverdi/ChainPulse-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/sutkucanverdi/ChainPulse-ai/actions/workflows/ci.yml)
 
 **Kripto dünyasındaki haberleri anlık okuyan, Türkçe özetleyen ve isterseniz Binance vadeli hesabınızda sizin kurallarınızla işlem açan, kendi bilgisayarınızda çalışan açık kaynak bir yardımcı.**
