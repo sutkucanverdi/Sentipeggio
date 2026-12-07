@@ -31,7 +31,7 @@ logger = logging.getLogger(__name__)
 
 SourceKind = Literal["rss", "binance", "cryptopanic"]
 
-USER_AGENT = "chainpulse-news/1.0"
+USER_AGENT = "sentipeggio-news/1.0"
 TIMEOUT_SECONDS = 15
 TITLE_LIMIT = 280
 SUMMARY_LIMIT = 600

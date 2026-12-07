@@ -25,7 +25,7 @@ from app.services.jobs import inline_worker
 from app.services.outlook import ensure_major_coins
 from app.trading.risk import RiskViolation
 
-logger = logging.getLogger("chainpulse")
+logger = logging.getLogger("sentipeggio")
 
 
 @asynccontextmanager

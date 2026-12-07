@@ -1,12 +1,12 @@
-# ChainPulse AI — Yol Haritası ve Rakip Karşılaştırması
+# Sentipeggio — Yol Haritası ve Rakip Karşılaştırması
 
 Hedef: açık kaynak, fintech + yapay zekâ uygulaması; kriptoyu yeni öğrenen de, her gün
-işlem yapan da kullanabilsin. Bu belge benzer projeleri karşılaştırır, ChainPulse'ta
+işlem yapan da kullanabilsin. Bu belge benzer projeleri karşılaştırır, Sentipeggio'da
 eksik olanları listeler ve öncelik sırası önerir. Tarih: Kasım 2026.
 
 ## 1. Kimin işine yarayacak?
 
-| Kullanıcı | Ne istiyor | ChainPulse'ta bugün |
+| Kullanıcı | Ne istiyor | Sentipeggio'da bugün |
 |---|---|---|
 | **Yeni başlayan** | "BTC alsam mı, ne olur?", korkmadan denemek | Coin İncele, demo para, sade Türkçe ✔ |
 | **Biriktiren (HODL / düzenli alım)** | Ayda bir alım planı, portföyünü görmek, fiyat alarmı | Yok |
@@ -19,7 +19,7 @@ burada.
 
 ## 2. Benzer açık kaynak projeler
 
-| Proje | Güçlü yanı | Zayıf yanı | ChainPulse için ders |
+| Proje | Güçlü yanı | Zayıf yanı | Sentipeggio için ders |
 |---|---|---|---|
 | **Freqtrade** (+FreqAI) | En olgun bot; 30+ borsa, güçlü backtest, makine öğrenmesi modülü | Python bilmeyen kullanamaz | Backtest olmadan ciddiye alınmıyor |
 | **Hummingbot** | Piyasa yapıcılık ve arbitraj, CEX + DEX | Yeni başlayana uygun değil | Hedef kitlemiz değil |
@@ -32,9 +32,9 @@ burada.
 | **Revoke.cash** | Cüzdandaki token izinlerini gösterip iptal ettiriyor | Yalnızca izin konusu | Güvenlik özelliği tek başına çok kullanıcı çekiyor |
 | **GoPlus / honeypot.is** | Token sözleşmesi taraması (honeypot, mint yetkisi, vergi) | API kapalı kaynak; tek kaynak bazı tuzakları kaçırıyor | İki kaynak birlikte kullanılmalı |
 
-### ChainPulse'u farklı kılan
+### Sentipeggio'yu farklı kılan
 
-1. **Olay güdümlü:** Rakiplerin çoğu yalnızca fiyat göstergelerine bakıyor. ChainPulse DAO
+1. **Olay güdümlü:** Rakiplerin çoğu yalnızca fiyat göstergelerine bakıyor. Sentipeggio DAO
    oylamaları, kilit açılımları, audit bulguları ve haberlerle çalışıyor.
 2. **LLM karar vermiyor, denetleniyor:** Yönü kurallar belirliyor, LLM yalnızca onaylıyor;
    belgede olmayan atıf cezalandırılıyor. TradingAgents gibi projelerde LLM doğrudan karar
@@ -68,7 +68,7 @@ burada.
 | 7 | **Portföy takibi (salt-okunur):** cüzdan adresi ve borsa hesabı bağlayıp toplam değer, dağılım ve kâr/zararı görmek | Biriktiren | Rotki ve Ghostfolio'nun bütün varlık sebebi | L | **Karar gerekli:** gerçek bakiye okumak "canlı bakiye aranmaz" kuralıyla çelişiyor |
 | 8 | **Cüzdan izin kontrolü:** adres yapıştırınca sınırsız ve riskli token izinlerini listelemek; iptal için Revoke.cash'e yönlendirmek | DeFi kullanıcısı | Revoke.cash'in tek başına binlerce kullanıcısı var | M | **Karar gerekli:** ana ağdaki gerçek adresi okumak gerekiyor |
 | 9 | **Hazır strateji şablonları:** DCA, grid, trend takibi; kod yazmadan seçilip demo parayla çalıştırılır | Aktif trader, yeni başlayan | OctoBot'u kolay yapan şey bu | L | Uygun |
-| 10 | **Çok ajanlı analiz:** teknik, haber ve zincir üstü analist ajanlarının görüşleri ve bunları tartan bir "risk yöneticisi"; her ajanın geçmiş isabeti ekranda | Aktif trader | TradingAgents'ın fikri, ChainPulse'un dürüstlük yaklaşımıyla | M–L | Uygun |
+| 10 | **Çok ajanlı analiz:** teknik, haber ve zincir üstü analist ajanlarının görüşleri ve bunları tartan bir "risk yöneticisi"; her ajanın geçmiş isabeti ekranda | Aktif trader | TradingAgents'ın fikri, Sentipeggio'nun dürüstlük yaklaşımıyla | M–L | Uygun |
 | 11 | **Türkçe haber kaynakları** ve kaynak ekleme ekranı | Herkes | Bugün haberler yalnızca İngilizce kaynaklardan | S–M | Uygun |
 | 12 | **İşlem dökümü (CSV) ve vergi hazırlığı** | Herkes | Türkiye'de kripto vergisi tartışılıyor; döküm hazır olmalı | S | Uygun |
 | 13 | **Telefona kurulabilir uygulama (PWA)** ve anlık bildirim | Herkes | Kripto kullanıcısının çoğu telefondan bakıyor | M | Uygun |
@@ -80,7 +80,7 @@ burada.
 | # | Özellik | Neden | Efor |
 |---|---|---|---|
 | 16 | **Yerel LLM desteği (Ollama)** | Gizlilik; API anahtarı olmadan tam yapay zekâ. OctoBot da sunuyor | S–M |
-| 17 | **MCP sunucusu / açık API** | ChainPulse'un sinyal ve risk verisini Claude gibi asistanlara açmak; açık kaynakta güçlü fark | M |
+| 17 | **MCP sunucusu / açık API** | Sentipeggio'nun sinyal ve risk verisini Claude gibi asistanlara açmak; açık kaynakta güçlü fark | M |
 | 18 | **Eklenti sistemi** (yeni veri kaynağı ve dedektör) | Topluluk katkısını kolaylaştırır; ElizaOS'un büyüme yolu | L |
 | 19 | **Veritabanı göçleri, rol ve yetki, izleme** | Çok kullanıcılı yayın için şart (REVIEW.md) | M |
 | 20 | **Canlı işlem** | En son ve ayrı karar; barındırılan sürüm için SPK izni gerekebilir | L |

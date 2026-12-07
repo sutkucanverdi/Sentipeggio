@@ -1,13 +1,15 @@
-# ChainPulse AI
+# Sentipeggio
 
 [![CI](https://github.com/sutkucanverdi/ChainPulse-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/sutkucanverdi/ChainPulse-ai/actions/workflows/ci.yml)
 
 **Kripto dünyasındaki haberleri anlık okuyan, Türkçe özetleyen ve isterseniz Binance vadeli hesabınızda sizin kurallarınızla işlem açan, kendi bilgisayarınızda çalışan açık kaynak bir yardımcı.**
 
-![ChainPulse giriş ekranı](docs/images/giris.png)
+Adı *sentiment* (piyasa duyarlılığı) ile *arpeggio*'nun birleşimi: haberler bir arpej gibi, nota nota okunur.
+
+![Sentipeggio giriş ekranı](docs/images/giris.png)
 
 > [!WARNING]
-> **Bu bir yatırım tavsiyesi aracı değildir ve kazanç garantisi vermez.** Kaldıraçlı vadeli işlem, yatırdığınız paranın hızla kaybedilmesine yol açabilir. ChainPulse varsayılan olarak **sanal parayla** (Binance test hesabı) çalışır. Gerçek para iki ayrı kilidin ikisi de açılmadan kullanılamaz. Uygulamanın kendi ölçümü, haberlere ve fiyata dayalı yön tahmininin şimdiye kadar şanstan belirgin şekilde iyi olmadığını gösteriyor; bunu ekranda da açıkça yazar.
+> **Bu bir yatırım tavsiyesi aracı değildir ve kazanç garantisi vermez.** Kaldıraçlı vadeli işlem, yatırdığınız paranın hızla kaybedilmesine yol açabilir. Sentipeggio varsayılan olarak **sanal parayla** (Binance test hesabı) çalışır. Gerçek para iki ayrı kilidin ikisi de açılmadan kullanılamaz. Uygulamanın kendi ölçümü, haberlere ve fiyata dayalı yön tahmininin şimdiye kadar şanstan belirgin şekilde iyi olmadığını gösteriyor; bunu ekranda da açıkça yazar.
 
 ## Ne yapar?
 
@@ -101,7 +103,7 @@ Telegram'dan bildirim almak için: **Bot Ayarları → Bildirimler**.
 
 ## Durum
 
-ChainPulse genç bir proje. Bilinmesi gerekenler:
+Sentipeggio genç bir proje. Bilinmesi gerekenler:
 
 - Binance test hesabında uçtan uca gerçek emir henüz doğrulanmadı ([#6](https://github.com/sutkucanverdi/ChainPulse-ai/issues/6)). Borsa katmanı daha önce OKX demo hesabında uçtan uca denendi.
 - Botun haberle işlem yapmasının kazandırıp kazandırmadığı henüz bilinmiyor; isabet kaydı bunu ölçmek için var.
@@ -118,7 +120,7 @@ Panelin "Gelişmiş" bölümündeki araçlar (grafik ve elle işlem, olay sinyal
 
 ## Lisans
 
-ChainPulse AI, [GNU Affero Genel Kamu Lisansı v3.0](LICENSE) (AGPL-3.0) ile lisanslanmıştır. Kısaca:
+Sentipeggio, [GNU Affero Genel Kamu Lisansı v3.0](LICENSE) (AGPL-3.0) ile lisanslanmıştır. Kısaca:
 
 - Uygulamayı ücretsiz kullanabilir, inceleyebilir ve değiştirebilirsiniz.
 - Değiştirdiğiniz bir sürümü başkalarına dağıtırsanız **ya da başkalarına internet üzerinden hizmet olarak sunarsanız**, değiştirdiğiniz kaynak kodu da aynı lisansla paylaşmanız gerekir.

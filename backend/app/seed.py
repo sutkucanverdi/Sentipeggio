@@ -49,7 +49,7 @@ from app.services.outlook import ensure_major_coins
 from app.services.runtime import get_embedder
 from app.trading.cex_executor import ExchangeCredentials
 
-DEMO_EMAIL = "demo@chainpulse.ai"
+DEMO_EMAIL = "demo@example.com"
 DEMO_PASSWORD = "demo-password-123"  # noqa: S105  (mock-mode demo account only)
 
 TOKENS = [

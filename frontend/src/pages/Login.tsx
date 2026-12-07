@@ -4,7 +4,7 @@ import { Landscape } from '../components/Landscape'
 import { api, setToken, type SystemInfo } from '../lib/api'
 import { useAction } from '../lib/hooks'
 
-const DEMO = { email: 'demo@chainpulse.ai', password: 'demo-password-123' }
+const DEMO = { email: 'demo@example.com', password: 'demo-password-123' }
 const MIN_PASSWORD = 10
 
 type Mode = 'login' | 'register'
@@ -53,8 +53,7 @@ export function LoginPage({
       <div className="relative flex min-h-screen flex-col">
         <header className="flex items-center justify-between gap-4 px-5 py-5 md:px-9">
           <span className="flex items-baseline gap-1.5">
-            <span className="display text-[24px] leading-none text-ivory">ChainPulse</span>
-            <span className="text-[9.5px] font-semibold tracking-[0.22em] text-info">AI</span>
+            <span className="display text-[24px] leading-none text-ivory">Sentipeggio</span>
           </span>
           <nav className="flex items-center gap-2">
             <button
@@ -190,7 +189,7 @@ export function LoginPage({
 
         <footer className="flex justify-center px-4 pb-6 pt-10">
           <p className="max-w-[760px] rounded-2xl bg-black/35 px-5 py-3 text-center text-[12px] leading-relaxed text-ink/85 ring-1 ring-white/[0.06] backdrop-blur-xl">
-            ChainPulse bir yatırım danışmanı değildir. Bot önce sanal parayla çalışır; gerçek hesap,
+            Sentipeggio bir yatırım danışmanı değildir. Bot önce sanal parayla çalışır; gerçek hesap,
             siz iki kilidi de açmadan kullanılmaz.
           </p>
         </footer>

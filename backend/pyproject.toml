@@ -1,5 +1,5 @@
 [project]
-name = "chainpulse-ai"
+name = "sentipeggio"
 version = "0.1.0"
 description = "Crypto due-diligence intelligence and risk-gated execution engine"
 requires-python = ">=3.11"

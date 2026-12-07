@@ -523,7 +523,7 @@ export interface CoinOutlook {
   tradable: boolean
 }
 
-const TOKEN_KEY = 'chainpulse.session'
+const TOKEN_KEY = 'sentipeggio.session'
 
 // sessionStorage can throw in locked-down browsers; the app then keeps the token in memory.
 let memoryToken: string | null = null
@@ -557,7 +557,7 @@ export class ApiError extends Error {
   }
 }
 
-export const SESSION_EXPIRED = 'chainpulse:session-expired'
+export const SESSION_EXPIRED = 'sentipeggio:session-expired'
 
 function detailMessage(detail: unknown): { message: string; code?: string } {
   if (typeof detail === 'string') return { message: detail }

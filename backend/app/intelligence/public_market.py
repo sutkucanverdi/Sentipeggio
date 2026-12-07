@@ -109,7 +109,7 @@ class PublicMarketData:
         # A client per call: the inline worker and request handlers may run on
         # different event loops in tests and under Celery.
         return httpx.AsyncClient(
-            timeout=10, transport=self._transport, headers={"user-agent": "chainpulse"}
+            timeout=10, transport=self._transport, headers={"user-agent": "sentipeggio"}
         )
 
     async def _binance(self, pair: str, timeframe: str, limit: int) -> list[Candle]:

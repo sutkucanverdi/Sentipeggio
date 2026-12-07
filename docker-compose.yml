@@ -1,4 +1,4 @@
-name: chainpulse
+name: sentipeggio
 
 # Start everything with the start script (start.ps1 on Windows, ./start.sh elsewhere),
 # or by hand: docker compose up -d --build. The panel is then at http://localhost:8080.
@@ -11,7 +11,7 @@ x-backend: &backend
   build: ./backend
   env_file: ./backend/.env
   environment:
-    DATABASE_URL: postgresql+asyncpg://chainpulse:chainpulse@postgres:5432/chainpulse
+    DATABASE_URL: postgresql+asyncpg://sentipeggio:sentipeggio@postgres:5432/sentipeggio
     REDIS_URL: redis://redis:6379/0
   restart: unless-stopped
   depends_on:
@@ -22,16 +22,16 @@ services:
   postgres:
     image: pgvector/pgvector:pg16
     environment:
-      POSTGRES_USER: chainpulse
-      POSTGRES_PASSWORD: chainpulse
-      POSTGRES_DB: chainpulse
+      POSTGRES_USER: sentipeggio
+      POSTGRES_PASSWORD: sentipeggio
+      POSTGRES_DB: sentipeggio
     ports:
       - "127.0.0.1:${POSTGRES_HOST_PORT:-5433}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U chainpulse"]
+      test: ["CMD-SHELL", "pg_isready -U sentipeggio"]
       interval: 3s
       timeout: 3s
       retries: 20
@@ -39,7 +39,7 @@ services:
   api:
     <<: *backend
     environment:
-      DATABASE_URL: postgresql+asyncpg://chainpulse:chainpulse@postgres:5432/chainpulse
+      DATABASE_URL: postgresql+asyncpg://sentipeggio:sentipeggio@postgres:5432/sentipeggio
       REDIS_URL: redis://redis:6379/0
       # One process runs the jobs, so the per-user trading lock holds (see docs).
       RUN_INLINE_WORKER: ${RUN_INLINE_WORKER:-true}

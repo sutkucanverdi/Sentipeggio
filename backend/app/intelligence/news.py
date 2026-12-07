@@ -149,7 +149,7 @@ class NewsFeed:
             timeout=10,
             transport=self._transport,
             follow_redirects=True,
-            headers={"user-agent": "chainpulse"},
+            headers={"user-agent": "sentipeggio"},
         ) as client:
             for url in self._feeds:
                 source = urlparse(url).netloc.removeprefix("www.")

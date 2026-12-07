@@ -873,7 +873,7 @@ class TestNotifications:
 
         def handler(request):
             seen["body"], seen["signature"] = request.content, request.headers[
-                "x-chainpulse-signature"
+                "x-sentipeggio-signature"
             ]
             return httpx.Response(200)
 
@@ -987,7 +987,7 @@ class TestStreamAndJobs:
     def test_celery_app_registers_tasks(self):
         from app.worker import celery_app
 
-        assert {"chainpulse.tick", "chainpulse.poll_sources"} <= set(celery_app.tasks)
+        assert {"sentipeggio.tick", "sentipeggio.poll_sources"} <= set(celery_app.tasks)
 
 
 class TestPnl:

@@ -15,7 +15,7 @@ from app.models import RiskProfile, User
 
 @pytest.fixture
 async def file_engine(tmp_path):
-    engine = build_engine(f"sqlite+aiosqlite:///{tmp_path / 'chainpulse.db'}")
+    engine = build_engine(f"sqlite+aiosqlite:///{tmp_path / 'sentipeggio.db'}")
     yield engine
     await engine.dispose()
 

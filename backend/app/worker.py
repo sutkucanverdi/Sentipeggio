@@ -22,32 +22,32 @@ from app.services.jobs import (
 
 settings = get_settings()
 
-celery_app = Celery("chainpulse", broker=settings.redis_url, backend=settings.redis_url)
+celery_app = Celery("sentipeggio", broker=settings.redis_url, backend=settings.redis_url)
 celery_app.conf.update(
     task_acks_late=True,
     task_reject_on_worker_lost=True,
     worker_prefetch_multiplier=1,
     timezone="UTC",
     beat_schedule={
-        "tick": {"task": "chainpulse.tick", "schedule": settings.worker_interval_seconds},
+        "tick": {"task": "sentipeggio.tick", "schedule": settings.worker_interval_seconds},
         "poll-sources": {
-            "task": "chainpulse.poll_sources",
+            "task": "sentipeggio.poll_sources",
             "schedule": float(settings.source_poll_interval_seconds),
         },
         # The same jobs the API's inline worker runs, so this profile is complete.
         "news-and-bot": {
-            "task": "chainpulse.news_and_bot",
+            "task": "sentipeggio.news_and_bot",
             "schedule": float(max(settings.news_poll_interval_seconds, BOT_INTERVAL_SECONDS // 2)),
         },
         "news-outcomes": {
-            "task": "chainpulse.news_outcomes",
+            "task": "sentipeggio.news_outcomes",
             "schedule": float(OUTCOME_CHECK_SECONDS),
         },
         "daily-reports": {
-            "task": "chainpulse.daily_reports",
+            "task": "sentipeggio.daily_reports",
             "schedule": float(REPORT_CHECK_SECONDS),
         },
-        "forecasts": {"task": "chainpulse.forecasts", "schedule": float(FORECAST_CHECK_SECONDS)},
+        "forecasts": {"task": "sentipeggio.forecasts", "schedule": float(FORECAST_CHECK_SECONDS)},
     },
 )
 
@@ -70,7 +70,7 @@ def _is_mock() -> bool:
     return get_settings().execution_mode is ExecutionMode.MOCK
 
 
-@celery_app.task(name="chainpulse.tick")
+@celery_app.task(name="sentipeggio.tick")
 def tick() -> dict:
     if _is_mock():
         return {"skipped": "mock mode runs inside the API process"}
@@ -78,14 +78,14 @@ def tick() -> dict:
     return {"confirmed": result.confirmed, "managed": result.managed}
 
 
-@celery_app.task(name="chainpulse.poll_sources")
+@celery_app.task(name="sentipeggio.poll_sources")
 def poll() -> int:
     if _is_mock():
         return 0
     return _run(lambda factory: poll_sources(factory, get_settings()))
 
 
-@celery_app.task(name="chainpulse.news_and_bot")
+@celery_app.task(name="sentipeggio.news_and_bot")
 def news() -> str:
     if _is_mock():
         return "skipped: mock mode runs inside the API process"
@@ -93,16 +93,16 @@ def news() -> str:
     return "ok"
 
 
-@celery_app.task(name="chainpulse.news_outcomes")
+@celery_app.task(name="sentipeggio.news_outcomes")
 def outcomes() -> int:
     return 0 if _is_mock() else _run(update_news_outcomes)
 
 
-@celery_app.task(name="chainpulse.daily_reports")
+@celery_app.task(name="sentipeggio.daily_reports")
 def reports() -> int:
     return 0 if _is_mock() else _run(daily_reports)
 
 
-@celery_app.task(name="chainpulse.forecasts")
+@celery_app.task(name="sentipeggio.forecasts")
 def forecasts() -> int:
     return 0 if _is_mock() else _run(daily_forecasts)

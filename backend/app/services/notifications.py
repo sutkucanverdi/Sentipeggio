@@ -180,7 +180,7 @@ class Notifier:
                 channel.signing_secret_enc,
                 channel_context(channel.user_id, "webhook-secret"),
             )
-            headers["x-chainpulse-signature"] = sign_payload(secret, body)
+            headers["x-sentipeggio-signature"] = sign_payload(secret, body)
         response = await self._client.post(
             target.url, content=body, headers=headers, extensions=target.extensions
         )

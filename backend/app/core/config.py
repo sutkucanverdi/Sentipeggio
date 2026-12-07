@@ -36,12 +36,12 @@ class ConfirmationMode(StrEnum):
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=BACKEND_ROOT / ".env", extra="ignore")
 
-    app_name: str = "ChainPulse AI"
+    app_name: str = "Sentipeggio"
     environment: str = "development"
     log_level: str = "INFO"
 
-    # A fresh file for real data; the old demo database (chainpulse.db) is left untouched.
-    database_url: str = "sqlite+aiosqlite:///./chainpulse_live.db"
+    # A fresh file for real data; older database files are left untouched.
+    database_url: str = "sqlite+aiosqlite:///./sentipeggio.db"
     redis_url: str = "redis://localhost:6379/0"
 
     # base64 of 32 random bytes. No default on purpose: the app must not start with a

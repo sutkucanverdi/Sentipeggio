@@ -59,7 +59,7 @@ const AutopilotPage = lazy(() =>
 type NavItem = { to: string; label: string; icon: LucideIcon }
 
 // The loading screen plays in full once per browser tab; a reload only flashes it.
-const SPLASH_SEEN = 'chainpulse.splash-seen'
+const SPLASH_SEEN = 'sentipeggio.splash-seen'
 const SPLASH_FIRST_MS = 2200
 const SPLASH_AGAIN_MS = 900
 
@@ -89,7 +89,7 @@ const NAV_ADVANCED: NavItem[] = [
 ]
 
 // The desktop menu can fold down to a rail of icons; the choice is remembered.
-const SIDEBAR_KEY = 'chainpulse.sidebar'
+const SIDEBAR_KEY = 'sentipeggio.sidebar'
 
 function storedCollapsed(): boolean {
   try {
@@ -260,12 +260,11 @@ export default function App() {
 
         <div className={`flex items-center justify-between gap-2 px-5 pb-5 pt-6 ${collapsed ? 'md:justify-center md:px-0' : ''}`}>
           <span className={`items-baseline gap-1.5 ${collapsed ? 'flex md:hidden' : 'rail-label flex'}`}>
-            <span className="display text-[24px] leading-none text-ivory">ChainPulse</span>
-            <span className="text-[9.5px] font-semibold tracking-[0.22em] text-info">AI</span>
+            <span className="display text-[24px] leading-none text-ivory">Sentipeggio</span>
           </span>
           {collapsed && (
             <span aria-hidden className="display hidden text-[26px] leading-none text-ivory md:block">
-              C<span className="text-info">.</span>
+              S<span className="text-info">.</span>
             </span>
           )}
           <span className="md:hidden">{badge}</span>

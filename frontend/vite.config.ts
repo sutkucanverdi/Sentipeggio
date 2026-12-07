@@ -8,8 +8,8 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [react(), tailwindcss()],
     server: {
-      port: Number(env.CHAINPULSE_WEB_PORT ?? 5173),
-      proxy: { '/api': env.CHAINPULSE_API ?? 'http://127.0.0.1:8000' },
+      port: Number(env.SENTIPEGGIO_WEB_PORT ?? 5173),
+      proxy: { '/api': env.SENTIPEGGIO_API ?? 'http://127.0.0.1:8000' },
     },
   }
 })

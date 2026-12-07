@@ -1,4 +1,4 @@
-# ChainPulse AI: one-command start on Windows (PowerShell 5.1 or newer).
+# Sentipeggio: one-command start on Windows (PowerShell 5.1 or newer).
 #
 #   powershell -ExecutionPolicy Bypass -File .\start.ps1
 #
@@ -46,7 +46,7 @@ function Save-Lines([string]$Path, [string[]]$Lines) {
 }
 
 Write-Host ''
-Write-Host 'ChainPulse AI' -ForegroundColor Cyan
+Write-Host 'Sentipeggio' -ForegroundColor Cyan
 Write-Host '-------------'
 
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {

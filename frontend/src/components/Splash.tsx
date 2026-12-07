@@ -78,8 +78,7 @@ export function Splash({ phase }: { phase: SplashPhase }) {
       <div className="relative flex flex-col items-center">
         <Emblem />
         <span className="mt-9 flex items-baseline gap-1.5">
-          <span className="display text-[34px] leading-none text-ivory">ChainPulse</span>
-          <span className="text-[10px] font-semibold tracking-[0.24em] text-info">AI</span>
+          <span className="display text-[34px] leading-none text-ivory">Sentipeggio</span>
         </span>
         <span key={message} className="splash-message mt-4 h-5 text-[13px] tracking-[0.02em] text-ink/75">
           {message}

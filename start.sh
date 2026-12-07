@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ChainPulse AI: one-command start on macOS and Linux.
+# Sentipeggio: one-command start on macOS and Linux.
 #
 #   ./start.sh
 #
@@ -33,7 +33,7 @@ set_env() {
 }
 
 echo
-echo "ChainPulse AI"
+echo "Sentipeggio"
 echo "-------------"
 
 if ! command -v docker >/dev/null 2>&1; then

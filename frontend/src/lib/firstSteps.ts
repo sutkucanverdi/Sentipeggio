@@ -1,8 +1,8 @@
 // Small per-browser memory for the "first steps" card. Storage can be blocked (private
 // windows, strict settings), so every access is guarded and the card still works without it.
 
-const VISITED = 'chainpulse.first.coins'
-const DISMISSED = 'chainpulse.first.dismissed'
+const VISITED = 'sentipeggio.first.coins'
+const DISMISSED = 'sentipeggio.first.dismissed'
 
 function read(key: string): boolean {
   try {

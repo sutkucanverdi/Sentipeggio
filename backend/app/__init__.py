@@ -1,3 +1,3 @@
-"""ChainPulse AI backend."""
+"""Sentipeggio backend."""
 
 __version__ = "0.1.0"

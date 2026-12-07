@@ -75,7 +75,7 @@ npm install
 npm run dev
 ```
 
-<http://localhost:5173> adresini açıp giriş ekranındaki demo düğmesini kullanın (`demo@chainpulse.ai` / `demo-password-123`). Demo verisi kurgusaldır.
+<http://localhost:5173> adresini açıp giriş ekranındaki demo düğmesini kullanın (`demo@example.com` / `demo-password-123`). Demo verisi kurgusaldır.
 
 Sinyal akışındaki simülatörle bir olay tetikleyip piyasayı kart üzerinden hareket ettirebilirsiniz. Mock modda anahtarında `withdraw` geçen API anahtarları para çekme yetkili kabul edilir, reddedilme akışını böyle görebilirsiniz.
 
@@ -128,7 +128,7 @@ Anahtarlar `backend/.env` içinde `OKX_DEMO_API_KEY`, `OKX_DEMO_SECRET_KEY`, `OK
 
 ```bash
 cd backend
-.venv/Scripts/python -m app.run_testnet     # API: 127.0.0.1:8001, veritabanı: chainpulse_testnet.db
+.venv/Scripts/python -m app.run_testnet     # API: 127.0.0.1:8001, veritabanı: sentipeggio_testnet.db
 ```
 
 ```bash
@@ -150,7 +150,7 @@ cd backend
 Testler bellek içi SQLite ve mock borsa ile çalışır; anahtar veya servis gerekmez. Gerçek pgvector testi için:
 
 ```bash
-TEST_POSTGRES_URL=postgresql+asyncpg://chainpulse:chainpulse@127.0.0.1:5433/chainpulse_test .venv/Scripts/python -m pytest -m postgres
+TEST_POSTGRES_URL=postgresql+asyncpg://sentipeggio:sentipeggio@127.0.0.1:5433/sentipeggio_test .venv/Scripts/python -m pytest -m postgres
 ```
 
 Arayüz için: `cd frontend && npx tsc --noEmit && npm run build`. Aynı adımlar her pull request'te [CI](../.github/workflows/ci.yml) tarafından çalıştırılır.

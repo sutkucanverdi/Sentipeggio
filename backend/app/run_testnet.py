@@ -7,7 +7,7 @@ import asyncio
 import os
 
 os.environ.setdefault("EXECUTION_MODE", "testnet")
-os.environ.setdefault("DATABASE_URL", "sqlite+aiosqlite:///./chainpulse_testnet.db")
+os.environ.setdefault("DATABASE_URL", "sqlite+aiosqlite:///./sentipeggio_testnet.db")
 os.environ.setdefault("RUN_INLINE_WORKER", "true")
 
 import uvicorn  # noqa: E402

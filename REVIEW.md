@@ -1,4 +1,4 @@
-# ChainPulse AI — İnceleme Raporu
+# Sentipeggio — İnceleme Raporu
 
 Tarih: 12 Kasım 2026 · Kapsam: `ui-friendly-dashboard` dalı (PR #1), commit `2fda744`
 
@@ -142,7 +142,7 @@ bir değerlendirme seti bunu kapatır.
 
 ## Benzer projelerle karşılaştırma
 
-| Proje | Odak | Lisans | ChainPulse'a göre |
+| Proje | Odak | Lisans | Sentipeggio'ya göre |
 |---|---|---|---|
 | Freqtrade | Teknik gösterge stratejileri, backtest, hiperopt | GPL-3.0 | Backtest ve topluluk olarak çok önde; olay/temel analiz yok |
 | Hummingbot | Piyasa yapıcılık, arbitraj, çok sayıda bağlayıcı | Apache-2.0 | Bağlayıcı sayısı ve strateji çeşidinde önde; hedef kitle profesyonel |
@@ -154,9 +154,9 @@ bir değerlendirme seti bunu kapatır.
 Yıldız sayıları kaynaklara göre değişiyor; Ekim 2026 tarihli bir derlemeye göre
 Freqtrade yaklaşık 55 bin, Hummingbot 20 bin, Jesse 8,6 bin, OctoBot 6,7 bin.
 
-**ChainPulse'ın farkı:**
+**Sentipeggio'nun farkı:**
 1. **Olay güdümlü.** Rakiplerin neredeyse tamamı fiyat göstergeleriyle çalışıyor.
-   ChainPulse kilit açılımı, DAO oylaması, balina transferi ve audit bulgusundan yola
+   Sentipeggio kilit açılımı, DAO oylaması, balina transferi ve audit bulgusundan yola
    çıkıyor. Bu boşluk gerçek.
 2. **LLM + kural + piyasa teyidi üçlüsü.** AI ajan projeleri LLM'e fazla güveniyor;
    klasik botlar hiç kullanmıyor. Ortadaki bu denge ayırt edici.
