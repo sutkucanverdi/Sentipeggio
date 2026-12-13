@@ -584,7 +584,15 @@ class CexExecutor:
 
         order, timed_out = await self._await_terminal(order, request.symbol)
         filled = Decimal(str(order.get("filled") or 0))
-        average = _dec(order.get("average")) or price
+        average = _positive(order.get("average")) or price
+        if filled > _ZERO and average is None:
+            # Filled but the venue never said at what price. Leaving it unbracketed would
+            # strand a live position, so size the bracket from the book's mid price.
+            logger.warning(
+                "entry %s on %s filled without an average price; using the mid price",
+                order.get("id"), request.symbol,
+            )
+            average = reference
         result.orders.append(
             PlacedOrder(
                 role=OrderRole.ENTRY,
@@ -691,7 +699,13 @@ class CexExecutor:
         entry still working after the polls is cancelled, so that nothing can fill once
         the bracket has been sized.
         """
-        if order.get("status") in ("closed", "canceled", "rejected") and order.get("filled"):
+        # Binance Demo answers a market order with the fill but no average price, so
+        # only a reply that carries both can skip the re-read.
+        if (
+            order.get("status") in ("closed", "canceled", "rejected")
+            and order.get("filled")
+            and _positive(order.get("average"))
+        ):
             return order, False
         params = {"acknowledged": True} if self.exchange is Exchange.BYBIT else {}
         current = order

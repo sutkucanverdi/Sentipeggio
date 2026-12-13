@@ -234,6 +234,47 @@ class TestOpenPosition:
         assert D(str(client.created[1]["amount"])) == D(250)
         assert result.status is ExecutionStatus.FILLED
 
+    async def test_fill_without_average_is_re_read_and_bracketed(self):
+        client, executor = _executor()
+        create = client.create_order
+
+        async def ack_without_average(*args, **kwargs):
+            reply = dict(await create(*args, **kwargs))
+            reply["average"] = None
+            return reply
+
+        client.create_order = ack_without_average
+        result = await executor.open_position(_request(Dir.SHORT))
+        assert result.status is ExecutionStatus.FILLED
+        assert result.average_price is not None
+        assert [o.role for o in result.orders][1] is OrderRole.STOP_LOSS
+
+    async def test_fill_that_never_reports_a_price_still_gets_its_bracket(self):
+        client, executor = _executor()
+        create, fetch = client.create_order, client.fetch_order
+
+        async def ack_without_average(*args, **kwargs):
+            reply = dict(await create(*args, **kwargs))
+            reply["average"] = None
+            return reply
+
+        async def read_without_average(*args, **kwargs):
+            reply = dict(await fetch(*args, **kwargs))
+            reply["average"] = None
+            return reply
+
+        client.create_order = ack_without_average
+        client.fetch_order = read_without_average
+        result = await executor.open_position(_request())
+        assert result.status is ExecutionStatus.FILLED
+        assert abs(result.average_price - D(1)) <= D("0.001")
+        assert [o.role for o in result.orders] == [
+            OrderRole.ENTRY,
+            OrderRole.STOP_LOSS,
+            OrderRole.TAKE_PROFIT,
+            OrderRole.TAKE_PROFIT,
+        ]
+
     async def test_no_depth_means_no_order(self):
         client, executor = _executor()
         client.books[SYMBOL] = {"bids": [[0.9999, 1]], "asks": [[1.0001, 1]]}
