@@ -394,6 +394,8 @@ class ExecutionStatus(StrEnum):
     FLATTENED = "flattened"
     # Bracket failed and closing failed too: an open, unprotected position.
     MANUAL_INTERVENTION = "manual_intervention"
+    # A limit entry resting on the book; its bracket goes on when it fills.
+    PENDING = "pending"
 
 
 @dataclass(frozen=True, slots=True)
@@ -618,6 +620,170 @@ class CexExecutor:
             return result
 
         result.filled_base = filled * contract_size
+        result.average_price = average
+        return await self._attach_bracket(request, result, filled, average, tick, step)
+
+    async def place_limit_entry(
+        self, request: EntryRequest, limit_price: Decimal
+    ) -> ExecutionResult:
+        """Rest a GTC limit entry on the book.
+
+        Nothing is protected yet because nothing is filled yet. ``resume_limit_entry``
+        attaches the stop and take-profits once it fills. Size and bracket are checked
+        here against the limit price, so a trade that could not be bracketed is never
+        placed.
+        """
+        limits = request.limits
+        side = "buy" if request.direction is SignalDirection.LONG else "sell"
+        result = ExecutionResult(status=ExecutionStatus.REJECTED)
+        symbol = request.symbol
+        try:
+            await with_retry(self.client.load_markets)
+            tick, step, contract_size = self._tick_and_step(symbol)
+            result.equity = await self.fetch_equity(request.quote_currency)
+            price = Decimal(self.client.price_to_precision(symbol, limit_price))
+            book = await with_retry(lambda: self.client.fetch_order_book(symbol, 5))
+            mid = (Decimal(str(book["bids"][0][0])) + Decimal(str(book["asks"][0][0]))) / 2
+            # A limit far through the market would sweep the book like an unchecked
+            # market order; the slippage cap bounds how far through it may sit.
+            through = (price - mid) / mid if side == "buy" else (mid - price) / mid
+            if through > Decimal(limits.max_slippage_bps) / Decimal(10_000):
+                result.reason = "limit_through_market"
+                return result
+            size = size_position(
+                result.equity, price, request.leverage, limits, step * contract_size
+            )
+            contracts = Decimal(
+                self.client.amount_to_precision(symbol, size.amount / contract_size)
+            )
+            result.size = size
+            if self._below_min_order(symbol, contracts, contract_size, price):
+                result.reason = "size_too_small"
+                return result
+            build_bracket(request.direction, price, contracts, limits, tick, step)
+        except RiskViolation as exc:
+            result.reason = exc.code
+            return result
+        except (IndexError, KeyError):
+            result.reason = "order_book_empty"
+            return result
+
+        if self.exchange is Exchange.BINANCE:
+            refusal = await self._prepare_binance(symbol)
+            if refusal:
+                result.reason = refusal
+                return result
+        try:
+            await self.client.set_leverage(request.leverage, symbol)
+        except BaseError as exc:
+            message = str(exc).lower()
+            if "not modified" not in message and "110043" not in message:
+                result.reason = f"leverage_failed: {type(exc).__name__}"
+                return result
+
+        entry_id = client_order_id(request.idempotency_key, OrderRole.ENTRY.value)
+        params = {"clientOrderId": entry_id, "timeInForce": "GTC"}
+        try:
+            order = await self.client.create_order(
+                symbol, "limit", side, float(contracts), float(price), params
+            )
+        except _TRANSIENT:
+            order = await self._find_by_client_id(symbol, entry_id)
+        except BaseError as exc:
+            result.reason = f"entry_failed: {type(exc).__name__}"
+            return result
+        if order is None:
+            result.reason = "entry_state_unknown"
+            return result
+        result.orders.append(
+            PlacedOrder(
+                role=OrderRole.ENTRY,
+                side=side,
+                order_type="limit",
+                amount=contracts,
+                client_order_id=entry_id,
+                external_id=order.get("id"),
+                price=price,
+                status=str(order.get("status") or "open"),
+                filled=Decimal(str(order.get("filled") or 0)),
+                average=_positive(order.get("average")),
+            )
+        )
+        result.status = ExecutionStatus.PENDING
+        result.reason = "waiting_for_fill"
+        return result
+
+    async def resume_limit_entry(
+        self,
+        request: EntryRequest,
+        external_id: str,
+        limit_price: Decimal,
+        cancel: bool = False,
+    ) -> ExecutionResult | None:
+        """Settle a resting limit entry, or None while it is still waiting untouched.
+
+        As soon as any of it fills, the rest is cancelled and the filled part gets its
+        full bracket, so a fill never waits unprotected for more of the order. With
+        ``cancel`` the entry is withdrawn; whatever filled before that is bracketed too.
+        """
+        symbol = request.symbol
+        side = "buy" if request.direction is SignalDirection.LONG else "sell"
+        await with_retry(self.client.load_markets)
+        tick, step, contract_size = self._tick_and_step(symbol)
+
+        async def read() -> dict:
+            try:
+                return await with_retry(lambda: self.client.fetch_order(external_id, symbol))
+            except OrderNotFound:
+                return {"status": "canceled", "filled": 0}
+
+        order = await read()
+        filled = Decimal(str(order.get("filled") or 0))
+        if order.get("status") not in _TERMINAL:
+            if filled <= _ZERO and not cancel:
+                return None
+            try:
+                await self.client.cancel_order(external_id, symbol)
+            except BaseError as exc:
+                # Also raised when it filled in the meantime; the re-read decides.
+                logger.warning("could not cancel limit entry %s: %s", external_id, exc)
+            order = await read()
+            filled = Decimal(str(order.get("filled") or 0))
+            if order.get("status") not in _TERMINAL:
+                # Still live: bracketing now could leave a later fill uncovered.
+                return None
+
+        average = _positive(order.get("average")) or limit_price
+        result = ExecutionResult(
+            status=ExecutionStatus.NO_FILL, reason="entry cancelled before it filled"
+        )
+        result.orders.append(
+            PlacedOrder(
+                role=OrderRole.ENTRY,
+                side=side,
+                order_type="limit",
+                amount=Decimal(str(order.get("amount") or filled)),
+                client_order_id=client_order_id(request.idempotency_key, OrderRole.ENTRY.value),
+                external_id=external_id,
+                price=limit_price,
+                status=str(order.get("status")),
+                filled=filled,
+                average=average if filled > _ZERO else None,
+            )
+        )
+        if filled <= _ZERO:
+            return result
+
+        base = filled * contract_size
+        notional = base * average
+        result.size = PositionSize(
+            margin=notional / request.leverage,
+            notional=notional,
+            amount=base,
+            leverage=request.leverage,
+            loss_at_stop=notional * request.limits.stop_loss_pct,
+        )
+        result.filled_base = base
         result.average_price = average
         return await self._attach_bracket(request, result, filled, average, tick, step)
 

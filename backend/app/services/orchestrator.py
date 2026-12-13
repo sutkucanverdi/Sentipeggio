@@ -4,7 +4,7 @@ import asyncio
 import logging
 import weakref
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, fields, replace
 from datetime import UTC, datetime
 from decimal import ROUND_DOWN, Decimal
 from typing import Any
@@ -141,6 +141,39 @@ class ManualLevels:
     stop_loss_pct: Decimal | None = None
     tp1_pct: Decimal | None = None
     tp2_pct: Decimal | None = None
+    # Rest a limit entry at this price instead of entering at the market.
+    limit_price: Decimal | None = None
+
+
+_INT_LIMITS = frozenset({"max_leverage", "max_slippage_bps", "max_open_positions"})
+
+
+def limits_to_meta(limits: RiskLimits) -> dict[str, str | None]:
+    """RiskLimits as JSON, kept with a resting entry so its fill is bracketed as chosen."""
+    return {
+        item.name: None if getattr(limits, item.name) is None else str(getattr(limits, item.name))
+        for item in fields(limits)
+    }
+
+
+def limits_from_meta(data: dict[str, Any]) -> RiskLimits:
+    values: dict[str, Any] = {}
+    for item in fields(RiskLimits):
+        if item.name not in data:
+            continue
+        raw = data[item.name]
+        values[item.name] = (
+            None if raw is None else int(raw) if item.name in _INT_LIMITS else Decimal(raw)
+        )
+    return RiskLimits(**values)
+
+
+def is_pending_entry(order: TradeOrder) -> bool:
+    return (
+        order.role is OrderRole.ENTRY
+        and order.status is OrderStatus.OPEN
+        and bool((order.meta or {}).get("pending_entry"))
+    )
 
 
 def apply_manual_levels(limits: RiskLimits, levels: ManualLevels, equity: Decimal) -> RiskLimits:
@@ -285,6 +318,12 @@ class ExecutionOrchestrator:
                 Position.symbol == symbol,
             )
         )
+        # A resting limit entry will become a position; it counts as one already.
+        pending = [
+            order.symbol for order in await self._pending_entries(user_id)
+        ]
+        open_count = (open_count or 0) + len(pending)
+        same_symbol = (same_symbol or 0) + pending.count(symbol)
         start_of_day = utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
         closed_today = await self.session.execute(
             select(Position.realized_pnl_usd).where(
@@ -296,11 +335,22 @@ class ExecutionOrchestrator:
         return PortfolioState(
             equity=equity,
             realized_pnl_today=sum(closed_today.scalars().all(), Decimal(0)),
-            open_positions=open_count or 0,
+            open_positions=open_count,
             has_position_on_symbol=bool(same_symbol),
             kill_switch_active=profile.kill_switch_active,
             auto_trade_enabled=profile.auto_trade_enabled,
         )
+
+    async def _pending_entries(self, user_id: str | None = None) -> list[TradeOrder]:
+        statement = select(TradeOrder).where(
+            TradeOrder.role == OrderRole.ENTRY,
+            TradeOrder.status == OrderStatus.OPEN,
+            TradeOrder.position_id.is_(None),
+        )
+        if user_id is not None:
+            statement = statement.where(TradeOrder.user_id == user_id)
+        rows = await self.session.execute(statement.order_by(TradeOrder.created_at))
+        return [order for order in rows.scalars().all() if is_pending_entry(order)]
 
     async def _already_processed(self, client_id: str) -> bool:
         return (
@@ -400,7 +450,9 @@ class ExecutionOrchestrator:
         symbol: str,
         result: ExecutionResult,
         limits: RiskLimits,
+        entry_row: TradeOrder | None = None,
     ) -> DispatchOutcome:
+        """Store the outcome. ``entry_row`` is a resting entry recorded earlier."""
         user_id = profile.user_id
         position: Position | None = None
         if result.status is ExecutionStatus.FILLED and result.bracket and result.size:
@@ -431,6 +483,15 @@ class ExecutionOrchestrator:
 
         parent_id: str | None = None
         for placed in result.orders:
+            if entry_row is not None and placed.role is OrderRole.ENTRY:
+                entry_row.status = _order_status(placed.status)
+                entry_row.filled_amount = placed.filled
+                entry_row.avg_fill_price = placed.average
+                entry_row.position_id = position.id if position else None
+                entry_row.error = None if position else result.reason[:500]
+                entry_row.meta = {**(entry_row.meta or {}), "pending_entry": False}
+                parent_id = entry_row.id
+                continue
             order = TradeOrder(
                 client_order_id=placed.client_order_id,
                 user_id=user_id,
@@ -890,18 +951,115 @@ class ExecutionOrchestrator:
                 self._audit(user_id, "manual_trade_blocked", {"symbol": symbol, "code": exc.code})
                 await self.session.commit()
                 return DispatchOutcome(user_id, "blocked", exc.code)
-            result = await executor.open_position(
-                EntryRequest(
-                    symbol=symbol,
-                    direction=direction,
-                    leverage=max(1, min(leverage, limits.max_leverage)),
-                    limits=limits,
-                    idempotency_key=idempotency,
-                )
+            request = EntryRequest(
+                symbol=symbol,
+                direction=direction,
+                leverage=max(1, min(leverage, limits.max_leverage)),
+                limits=limits,
+                idempotency_key=idempotency,
+            )
+            if levels.limit_price is not None:
+                result = await executor.place_limit_entry(request, levels.limit_price)
+            else:
+                result = await executor.open_position(request)
+        finally:
+            await executor.close()
+        if result.status is not ExecutionStatus.PENDING:
+            return await self._record_cex(None, direction, profile, key, symbol, result, limits)
+
+        placed = result.orders[0]
+        entry = TradeOrder(
+            client_order_id=placed.client_order_id,
+            user_id=user_id,
+            venue_type=VenueType.CEX,
+            venue=key.exchange.value,
+            execution_mode=self.mode_label(key),
+            symbol=symbol,
+            side=OrderSide(placed.side),
+            role=OrderRole.ENTRY,
+            order_type=OrderType.LIMIT,
+            status=OrderStatus.OPEN,
+            amount=placed.amount,
+            price=placed.price,
+            filled_amount=placed.filled,
+            external_order_id=placed.external_id,
+            meta={
+                "pending_entry": True,
+                "key_id": key.id,
+                "direction": direction.value,
+                "leverage": request.leverage,
+                "idempotency": idempotency,
+                "limits": limits_to_meta(limits),
+            },
+        )
+        self.session.add(entry)
+        self._audit(user_id, "limit_entry_placed", {"symbol": symbol, "price": str(placed.price)})
+        await self.session.commit()
+        # A limit at or through the market fills at once; bracket it now, not next tick.
+        settled = await self._settle_pending(entry)
+        if settled is not None:
+            return settled
+        return DispatchOutcome(user_id, "pending", "waiting_for_fill")
+
+    async def settle_pending_entries(self) -> int:
+        """Worker tick: bracket resting limit entries that filled. Returns how many settled."""
+        settled = 0
+        for order_id, user_id in [(o.id, o.user_id) for o in await self._pending_entries()]:
+            async with user_lock(user_id):
+                try:
+                    order = await self.session.get(TradeOrder, order_id, populate_existing=True)
+                    if order is None or not is_pending_entry(order):
+                        continue
+                    if await self._settle_pending(order) is not None:
+                        settled += 1
+                except Exception:
+                    logger.exception("could not settle limit entry %s", order_id)
+                    await self.session.rollback()
+        return settled
+
+    async def cancel_pending_entry(self, user_id: str, order_id: str) -> DispatchOutcome:
+        """Withdraw a resting limit entry. Anything that filled first is bracketed."""
+        async with user_lock(user_id):
+            order = await self.session.get(TradeOrder, order_id, populate_existing=True)
+            if order is None or order.user_id != user_id:
+                raise RiskViolation("order_not_found", "no such order")
+            if not is_pending_entry(order):
+                raise RiskViolation("not_pending", "this order is no longer waiting")
+            outcome = await self._settle_pending(order, cancel=True)
+            if outcome is None:
+                raise RiskViolation("cancel_unconfirmed", "the exchange did not confirm the cancel")
+            return outcome
+
+    async def _settle_pending(
+        self, order: TradeOrder, cancel: bool = False
+    ) -> DispatchOutcome | None:
+        """None while the entry still waits; otherwise it is recorded as filled or not."""
+        meta = order.meta or {}
+        key = await self.session.get(UserExchangeKey, meta.get("key_id"))
+        profile = await self.session.get(RiskProfile, order.user_id)
+        if key is None or profile is None:
+            raise RiskViolation("no_exchange_key", "the key of this order is gone")
+        direction = SignalDirection(meta["direction"])
+        limits = limits_from_meta(meta["limits"])
+        request = EntryRequest(
+            symbol=order.symbol,
+            direction=direction,
+            leverage=int(meta["leverage"]),
+            limits=limits,
+            idempotency_key=meta["idempotency"],
+        )
+        executor = self._executor(key)
+        try:
+            result = await executor.resume_limit_entry(
+                request, order.external_order_id, order.price, cancel=cancel
             )
         finally:
             await executor.close()
-        return await self._record_cex(None, direction, profile, key, symbol, result, limits)
+        if result is None:
+            return None
+        return await self._record_cex(
+            None, direction, profile, key, order.symbol, result, limits, entry_row=order
+        )
 
     async def close_position(self, user_id: str, position_id: str) -> Position:
         """Close one position now: cancel its stop and take-profits, exit the rest."""
@@ -1225,6 +1383,16 @@ class ExecutionOrchestrator:
 
         closed: list[str] = []
         failed: list[str] = []
+        # Withdraw resting entries first, so none can fill after everything is closed.
+        # A part that filled already is bracketed and then closed below with the rest.
+        for order in await self._pending_entries(user_id):
+            try:
+                if await self._settle_pending(order, cancel=True) is None:
+                    failed.append(order.symbol)
+            except Exception:
+                logger.exception("kill switch could not cancel limit entry %s", order.id)
+                await self.session.rollback()
+                failed.append(order.symbol)
         keys = await self.session.execute(
             select(UserExchangeKey).where(
                 UserExchangeKey.user_id == user_id, UserExchangeKey.is_active.is_(True)

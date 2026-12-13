@@ -367,6 +367,15 @@ class MockExchange:
         for order in list(self.orders.values()):
             if order["status"] != "open" or order["symbol"] != symbol:
                 continue
+            if order["role"] == "entry" and order["type"] == "limit":
+                limit = float(order["price"])
+                if price <= limit if order["side"] == "buy" else price >= limit:
+                    rest = _dec(order["amount"]) - _dec(order["filled"])
+                    order["status"] = "closed"
+                    order["filled"] = order["amount"]
+                    order["average"] = limit
+                    self._apply_fill(symbol, order["side"], rest, _dec(limit))
+                continue
             if not order["triggerPrice"]:
                 continue
             trigger = float(order["triggerPrice"])

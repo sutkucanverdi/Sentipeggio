@@ -41,6 +41,7 @@ from app.api.schemas import (
     ManualTradeIn,
     ManualTradeOut,
     OrderOut,
+    PendingEntryOut,
     PnlPoint,
     PnlSummary,
     PositionMark,
@@ -105,6 +106,8 @@ from app.models.enums import (
     DocumentSourceType,
     FindingSeverity,
     NotificationKind,
+    OrderRole,
+    OrderStatus,
     PositionStatus,
     ProposalState,
     SignalDirection,
@@ -117,7 +120,12 @@ from app.services.notifications import (
     seal_channel_target,
     validate_public_url,
 )
-from app.services.orchestrator import LIVE_DISABLED_MESSAGE, ManualLevels, seal_credentials
+from app.services.orchestrator import (
+    LIVE_DISABLED_MESSAGE,
+    ManualLevels,
+    is_pending_entry,
+    seal_credentials,
+)
 from app.services.price_sync import sync_real_prices
 from app.services.runtime import (
     build_orchestrator,
@@ -857,9 +865,66 @@ async def manual_trade(
                 stop_loss_pct=body.stop_loss_pct,
                 tp1_pct=body.tp1_pct,
                 tp2_pct=body.tp2_pct,
+                limit_price=body.limit_price,
             ),
         )
     except RiskViolation as exc:
+        raise _risk_error(exc) from exc
+    position = await session.get(Position, outcome.position_id) if outcome.position_id else None
+    return ManualTradeOut(
+        status=outcome.status,
+        reason=outcome.reason,
+        position=PositionOut.model_validate(position) if position else None,
+    )
+
+
+@router.get("/trades/orders/pending", response_model=list[PendingEntryOut])
+async def pending_entries(session: SessionDep, user: CurrentUser) -> list[PendingEntryOut]:
+    """Limit entries resting on the exchange; each gets its bracket when it fills."""
+    rows = await session.execute(
+        select(TradeOrder)
+        .where(
+            TradeOrder.user_id == user.id,
+            TradeOrder.role == OrderRole.ENTRY,
+            TradeOrder.status == OrderStatus.OPEN,
+            TradeOrder.position_id.is_(None),
+        )
+        .order_by(TradeOrder.created_at.desc())
+    )
+    out: list[PendingEntryOut] = []
+    for order in rows.scalars().all():
+        if not is_pending_entry(order):
+            continue
+        meta = order.meta
+        limits = meta.get("limits") or {}
+        out.append(
+            PendingEntryOut(
+                id=order.id,
+                symbol=order.symbol,
+                direction=meta["direction"],
+                price=order.price,
+                amount=order.amount,
+                filled_amount=order.filled_amount,
+                leverage=int(meta["leverage"]),
+                stop_loss_pct=Decimal(limits["stop_loss_pct"]),
+                tp1_pct=Decimal(limits["tp1_pct"]),
+                tp2_pct=Decimal(limits["tp2_pct"]),
+                created_at=order.created_at,
+            )
+        )
+    return out
+
+
+@router.post("/trades/orders/{order_id}/cancel", response_model=ManualTradeOut)
+async def cancel_pending_entry(
+    order_id: str, session: SessionDep, user: CurrentUser
+) -> ManualTradeOut:
+    """Withdraw a resting limit entry; a part that filled first keeps its bracket."""
+    try:
+        outcome = await build_orchestrator(session).cancel_pending_entry(user.id, order_id)
+    except RiskViolation as exc:
+        if exc.code == "order_not_found":
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "order not found") from exc
         raise _risk_error(exc) from exc
     position = await session.get(Position, outcome.position_id) if outcome.position_id else None
     return ManualTradeOut(
@@ -1144,6 +1209,7 @@ async def demo_price(body: DemoPriceIn, session: SessionDep, _user: OperatorUser
     market.set_price(token.symbol, body.price)
     if token.cex_symbol:
         move_mock_market(token.cex_symbol, float(body.price))
+    await build_orchestrator(session).settle_pending_entries()
     managed = await build_orchestrator(session).manage_open_positions()
     return {"managed": managed}
 

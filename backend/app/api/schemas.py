@@ -412,6 +412,22 @@ class ManualTradeIn(BaseModel):
     stop_loss_pct: Decimal | None = Field(default=None, gt=0, lt=1)
     tp1_pct: Decimal | None = Field(default=None, gt=0, lt=1)
     tp2_pct: Decimal | None = Field(default=None, gt=0, lt=1)
+    # Set: a limit order rests on the exchange and is bracketed when it fills.
+    limit_price: Decimal | None = Field(default=None, gt=0)
+
+
+class PendingEntryOut(BaseModel):
+    id: str
+    symbol: str
+    direction: Literal["long", "short"]
+    price: Decimal
+    amount: Decimal
+    filled_amount: Decimal
+    leverage: int
+    stop_loss_pct: Decimal
+    tp1_pct: Decimal
+    tp2_pct: Decimal
+    created_at: datetime
 
 
 class ManualTradeOut(BaseModel):

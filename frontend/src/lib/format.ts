@@ -126,6 +126,12 @@ const REASONS: Record<string, string> = {
   capital_limit: 'Teminat, risk ayarlarınızdaki işlem başına sermaye sınırını aşıyor.',
   take_profit_order: 'İkinci kâr al, birinciden daha uzakta olmalı.',
   stop_beyond_liquidation: 'Zarar durdur, bu kaldıraçta likidasyon fiyatının ötesinde kalıyor.',
+  limit_through_market:
+    'Limit fiyat piyasanın çok ötesinde; emir hemen ve kötü bir fiyattan dolardı. Fiyatı piyasaya yaklaştırın ya da piyasa emri kullanın.',
+  waiting_for_fill: 'Limit emir borsada fiyatın gelmesini bekliyor.',
+  'entry cancelled before it filled': 'Emir dolmadan iptal edildi.',
+  not_pending: 'Bu emir artık beklemiyor; dolmuş ya da iptal edilmiş olabilir.',
+  cancel_unconfirmed: 'Borsa iptali henüz onaylamadı; birkaç saniye sonra tekrar deneyin.',
   live_disabled:
     'Gerçek hesap bağlantısı bu sunucuda kapalı. Önce test hesabıyla devam edin; gerçek para için yöneticinin canlı işlemi açması gerekir.',
   not_awaiting: 'Bu karar artık onay beklemiyor.',

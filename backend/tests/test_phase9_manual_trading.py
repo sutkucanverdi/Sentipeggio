@@ -160,6 +160,88 @@ class TestManualLevels:
         assert (await manual(client, headers, stop_loss_pct="0")).status_code == 422
 
 
+async def pending(http, headers) -> list[dict]:
+    return (await http.get("/api/v1/trades/orders/pending", headers=headers)).json()
+
+
+class TestLimitEntry:
+    async def test_rests_until_the_price_comes_then_gets_its_bracket(self, client, tokens):  # noqa: F811
+        headers = await trader(client)
+        body = (await manual(client, headers, limit_price="0.95", stop_loss_pct="0.04")).json()
+        assert (body["status"], body["reason"], body["position"]) == (
+            "pending", "waiting_for_fill", None
+        )
+        assert await positions(client, headers) == []
+        [waiting] = await pending(client, headers)
+        assert waiting["direction"] == "long" and D(waiting["price"]) == D("0.95")
+        assert D(waiting["stop_loss_pct"]) == D("0.04")
+
+        await set_price(client, headers, "ARB", D("0.94"))
+        [position] = await positions(client, headers)
+        assert D(position["entry_price"]) == D("0.95")
+        assert abs(D(position["stop_price"]) - D("0.95") * D("0.96")) <= D("0.0001")
+        assert await pending(client, headers) == []
+        orders = (await client.get("/api/v1/trades/orders", headers=headers)).json()
+        assert sorted((o["role"], o["status"]) for o in orders) == [
+            ("entry", "filled"),
+            ("stop_loss", "open"),
+            ("take_profit", "open"),
+            ("take_profit", "open"),
+        ]
+
+    async def test_a_limit_through_the_market_fills_at_once(self, client, tokens):  # noqa: F811
+        headers = await trader(client)
+        body = (await manual(client, headers, limit_price="1.003")).json()
+        assert body["status"] == "filled" and body["position"] is not None
+        assert await pending(client, headers) == []
+
+    async def test_a_limit_far_through_the_market_is_refused(self, client, tokens):  # noqa: F811
+        headers = await trader(client)
+        body = (await manual(client, headers, limit_price="1.2")).json()
+        assert body["reason"] == "limit_through_market"
+        assert await pending(client, headers) == [] and await positions(client, headers) == []
+
+    async def test_cancel_withdraws_it(self, client, tokens):  # noqa: F811
+        headers = await trader(client)
+        await manual(client, headers, direction="short", limit_price="1.10")
+        [waiting] = await pending(client, headers)
+        response = await client.post(
+            f"/api/v1/trades/orders/{waiting['id']}/cancel", headers=headers
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["status"] == "no_fill"
+        assert await pending(client, headers) == []
+        await set_price(client, headers, "ARB", D("1.2"))
+        assert await positions(client, headers) == []
+        again = await client.post(f"/api/v1/trades/orders/{waiting['id']}/cancel", headers=headers)
+        assert again.json()["detail"]["code"] == "not_pending"
+
+    async def test_a_waiting_entry_counts_as_a_position(self, client, tokens):  # noqa: F811
+        headers = await trader(client, max_open_positions=1)
+        await manual(client, headers, limit_price="0.9")
+        same = (await manual(client, headers)).json()
+        assert (same["status"], same["reason"]) == ("blocked", "duplicate_position")
+        other = (await manual(client, headers, symbol="UNI")).json()
+        assert (other["status"], other["reason"]) == ("blocked", "max_positions")
+
+    async def test_the_kill_switch_withdraws_waiting_entries(self, client, tokens):  # noqa: F811
+        headers = await trader(client)
+        await manual(client, headers, limit_price="0.9")
+        await client.post("/api/v1/risk/kill-switch", headers=headers, json={"active": True})
+        assert await pending(client, headers) == []
+        await set_price(client, headers, "ARB", D("0.8"))
+        assert await positions(client, headers) == []
+
+    async def test_someone_elses_order_cannot_be_cancelled(self, client, tokens):  # noqa: F811
+        headers = await trader(client)
+        await manual(client, headers, limit_price="0.9")
+        [waiting] = await pending(client, headers)
+        other = await signup(client, email="other@example.com")
+        response = await client.post(f"/api/v1/trades/orders/{waiting['id']}/cancel", headers=other)
+        assert response.status_code == 404
+        assert len(await pending(client, headers)) == 1
+
+
 class TestCloseOne:
     async def test_closes_only_the_chosen_position(self, client, tokens):  # noqa: F811
         headers = await trader(client)

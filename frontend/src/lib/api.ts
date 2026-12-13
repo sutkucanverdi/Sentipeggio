@@ -242,9 +242,25 @@ export interface CandleSet {
 export type Timeframe = '15m' | '1h' | '4h' | '1d'
 
 export interface ManualTradeResult {
+  /** "filled", "pending" (a limit entry resting on the exchange), "blocked", ... */
   status: string
   reason: string
   position: Position | null
+}
+
+/** A limit entry resting on the exchange; its bracket goes on when it fills. */
+export interface PendingEntry {
+  id: string
+  symbol: string
+  direction: 'long' | 'short'
+  price: string
+  amount: string
+  filled_amount: string
+  leverage: number
+  stop_loss_pct: string
+  tp1_pct: string
+  tp2_pct: string
+  created_at: string
 }
 
 export interface Simulation {
@@ -729,7 +745,12 @@ export const api = {
     stop_loss_pct?: string
     tp1_pct?: string
     tp2_pct?: string
+    /** Set: a limit entry rests at this price instead of entering at the market. */
+    limit_price?: string
   }) => post<ManualTradeResult>('/trades/manual', body),
+  pendingEntries: () => request<PendingEntry[]>('/trades/orders/pending'),
+  cancelEntry: (id: string) =>
+    post<ManualTradeResult>(`/trades/orders/${encodeURIComponent(id)}/cancel`, {}),
   closePosition: (id: string, fraction = 1, requestId = 'full') =>
     post<Position>(`/trades/positions/${id}/close`, { fraction: String(fraction), request_id: requestId }),
   liveMarks: () => request<PositionMark[]>('/trades/positions/live'),

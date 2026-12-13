@@ -275,6 +275,39 @@ class TestOpenPosition:
             OrderRole.TAKE_PROFIT,
         ]
 
+    async def test_resting_limit_entry_waits_untouched(self):
+        client, executor = _executor()
+        placed = await executor.place_limit_entry(_request(), D("0.95"))
+        assert placed.status is ExecutionStatus.PENDING
+        entry = client.created[0]
+        assert (entry["type"], entry["params"]["timeInForce"]) == ("limit", "GTC")
+        assert len(client.created) == 1
+        waiting = await executor.resume_limit_entry(_request(), entry["id"], D("0.95"))
+        assert waiting is None
+
+    async def test_partial_fill_cancels_the_rest_and_brackets_the_part(self):
+        client, executor = _executor()
+        await executor.place_limit_entry(_request(), D("0.95"))
+        entry = client.orders[client.created[0]["id"]]
+        half = entry["amount"] / 2
+        entry["filled"], entry["average"] = half, 0.95
+        result = await executor.resume_limit_entry(_request(), entry["id"], D("0.95"))
+        assert result.status is ExecutionStatus.FILLED
+        assert client.orders[entry["id"]]["status"] == "canceled"
+        stop = client.created[1]
+        assert D(str(stop["amount"])) == D(str(half))
+        assert abs(result.bracket.stop_price - D("0.95") * D("0.97")) <= D("0.0001")
+
+    async def test_a_limit_far_through_the_market_is_refused(self):
+        client, executor = _executor()
+        result = await executor.place_limit_entry(_request(), D("100000"))
+        assert (result.status, result.reason) == (
+            ExecutionStatus.REJECTED, "limit_through_market"
+        )
+        short = await executor.place_limit_entry(_request(Dir.SHORT), D("0.5"))
+        assert short.reason == "limit_through_market"
+        assert client.created == []
+
     async def test_no_depth_means_no_order(self):
         client, executor = _executor()
         client.books[SYMBOL] = {"bids": [[0.9999, 1]], "asks": [[1.0001, 1]]}

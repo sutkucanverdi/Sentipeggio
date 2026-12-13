@@ -1,5 +1,5 @@
 import { ArrowDownRight, ArrowUpRight, CandlestickChart, ShieldCheck } from 'lucide-react'
-import { lazy, Suspense, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ClosePositionButton, closedMessage, LivePnl } from '../components/ClosePosition'
 import {
@@ -14,7 +14,7 @@ import {
   PageHeader,
   Panel,
 } from '../components/ui'
-import { api, type Position, type RiskProfile, type SystemInfo } from '../lib/api'
+import { api, type PendingEntry, type Position, type RiskProfile, type SystemInfo } from '../lib/api'
 import { dateTime, explain, GLOSSARY, price, usd } from '../lib/format'
 import { useAction, useLiveMarks, useResource } from '../lib/hooks'
 import { useLivePrices } from '../lib/livePrices'
@@ -66,6 +66,7 @@ export function ManualTrade({
   keyId = null,
   markPrice = null,
   onOpened,
+  onPending,
   title = 'Elle işlem aç',
 }: {
   symbol: string
@@ -76,6 +77,8 @@ export function ManualTrade({
   /** Current price; without it the stop and take-profits come from the risk profile. */
   markPrice?: number | null
   onOpened: (position: Position) => void
+  /** A limit entry was placed and now waits on the exchange. */
+  onPending?: () => void
   title?: string
 }) {
   const [direction, setDirection] = useState<'long' | 'short'>('long')
@@ -83,6 +86,9 @@ export function ManualTrade({
   const [requestId, setRequestId] = useState<string | null>(null)
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
   const [marginText, setMarginText] = useState('')
+  const [orderType, setOrderType] = useState<'market' | 'limit'>('market')
+  // Typed limit price; null follows the live price until the user types one.
+  const [limitText, setLimitText] = useState<string | null>(null)
   // Typed prices; null follows the risk profile around the live price.
   const [typed, setTyped] = useState<Record<LevelKey, string | null>>({ stop: null, tp1: null, tp2: null })
   const { busy, error, run } = useAction()
@@ -109,8 +115,24 @@ export function ManualTrade({
     : null
 
   const mark = markPrice && markPrice > 0 ? markPrice : null
-  const defaults = mark
-    ? defaultLevels(mark, direction, {
+  const isLimit = orderType === 'limit'
+  const limitPrice = isLimit
+    ? limitText !== null
+      ? parseNumber(limitText)
+      : mark
+    : null
+  const limitProblem = isLimit
+    ? limitPrice === null || limitPrice <= 0
+      ? 'Giriş fiyatı için pozitif bir sayı girin.'
+      : mark !== null &&
+          (direction === 'long' ? limitPrice - mark : mark - limitPrice) / mark > risk.max_slippage_bps / 10_000
+        ? 'Bu limit fiyat piyasanın çok ötesinde; emir hemen ve kötü bir fiyattan dolar. Piyasa emri kullanın.'
+        : null
+    : null
+  // Levels are measured from where the trade will enter: the limit price, or the market.
+  const ref = isLimit ? (limitPrice && limitPrice > 0 ? limitPrice : null) : mark
+  const defaults = ref
+    ? defaultLevels(ref, direction, {
         stop: Number(risk.stop_loss_pct),
         tp1: Number(risk.tp1_pct),
         tp2: Number(risk.tp2_pct),
@@ -124,23 +146,24 @@ export function ManualTrade({
       : null
   const edited = Object.values(typed).some((value) => value !== null)
   const levelError =
-    mark && edited
+    ref && edited
       ? levels
         ? (() => {
-            const problem = levelProblem(mark, direction, levels, usedLeverage)
+            const problem = levelProblem(ref, direction, levels, usedLeverage)
             return problem ? LEVEL_PROBLEMS[problem] : null
           })()
         : 'Fiyatlar için geçerli bir sayı girin.'
       : null
   const distances =
-    mark && levels
+    ref && levels
       ? {
-          stop: stopDistance(mark, direction, levels.stop),
-          tp1: profitDistance(mark, direction, levels.tp1),
-          tp2: profitDistance(mark, direction, levels.tp2),
+          stop: stopDistance(ref, direction, levels.stop),
+          tp1: profitDistance(ref, direction, levels.tp1),
+          tp2: profitDistance(ref, direction, levels.tp2),
         }
       : null
-  const invalid = Boolean(marginProblem || levelError)
+  const problem = limitProblem ?? marginProblem ?? levelError
+  const invalid = Boolean(problem)
 
   const reset = () => {
     setRequestId(null)
@@ -156,6 +179,7 @@ export function ManualTrade({
         leverage: usedLeverage,
         request_id: requestId,
         ...(margin !== null ? { margin_usdt: String(margin) } : {}),
+        ...(isLimit && limitPrice ? { limit_price: String(limitPrice) } : {}),
         ...(edited && distances
           ? {
               stop_loss_pct: ratio(distances.stop),
@@ -174,6 +198,14 @@ export function ManualTrade({
       })
       setTyped({ stop: null, tp1: null, tp2: null })
       onOpened(result.position)
+    } else if (result.status === 'pending') {
+      setMessage({
+        ok: true,
+        text: `Limit emir borsaya kondu: ${symbol} ${direction === 'long' ? 'long' : 'short'}, giriş ${price(limitPrice)}. Dolunca zarar durdur ve kâr al emirleri otomatik konur.`,
+      })
+      setTyped({ stop: null, tp1: null, tp2: null })
+      setLimitText(null)
+      onPending?.()
     } else {
       setMessage({ ok: false, text: explain(result.reason, `İşlem açılmadı (${result.reason}).`) })
     }
@@ -240,6 +272,59 @@ export function ManualTrade({
           </span>
         </label>
 
+        <div>
+          <span className="mb-1 flex items-center gap-1 text-xs text-ink-2">
+            Emir türü
+            <Hint text="Piyasa: hemen, o anki fiyattan girer. Limit: yazdığınız fiyata gelince girer; o zamana kadar borsada bekler ve istediğiniz an iptal edebilirsiniz." />
+          </span>
+          <span className="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label="Emir türü">
+            {(['market', 'limit'] as const).map((value) => (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={orderType === value}
+                onClick={() => {
+                  setOrderType(value)
+                  setLimitText(null)
+                  setTyped({ stop: null, tp1: null, tp2: null })
+                  reset()
+                }}
+                className={`rounded-full border px-3 py-1 text-[12px] font-medium transition-colors ${
+                  orderType === value ? 'border-ivory bg-ivory text-[#0b0b0c]' : 'border-line text-ink-2'
+                }`}
+              >
+                {value === 'market' ? 'Piyasa' : 'Limit'}
+              </button>
+            ))}
+          </span>
+          {isLimit && (
+            <label className="mt-2 block">
+              <span className="mb-1 block text-xs text-ink-2">Giriş fiyatı</span>
+              <input
+                inputMode="decimal"
+                autoComplete="off"
+                value={limitText ?? (mark ? formatLevel(mark, mark) : '')}
+                onChange={(event) => {
+                  setLimitText(event.target.value)
+                  reset()
+                }}
+                placeholder="Fiyat"
+                aria-label="Giriş fiyatı"
+                aria-invalid={Boolean(limitProblem)}
+                className={`num ${inputClass}`}
+              />
+              <span className="mt-1 block text-[11px] text-ink-3">
+                {mark && limitPrice
+                  ? `Şu anki fiyata göre ${signedPct((limitPrice - mark) / mark)}. ${
+                      direction === 'long' ? 'Fiyat buraya düşünce' : 'Fiyat buraya çıkınca'
+                    } alınır.`
+                  : 'Fiyat buraya gelince emir dolar.'}
+              </span>
+            </label>
+          )}
+        </div>
+
         <label className="block">
           <span className="mb-1 flex items-center gap-1 text-xs text-ink-2">
             Teminat (USDT)
@@ -284,7 +369,7 @@ export function ManualTrade({
             </legend>
             {(['stop', 'tp1', 'tp2'] as const).map((key) => {
               const distance = distances?.[key]
-              const shown = typed[key] ?? formatLevel(defaults[key], mark ?? defaults[key])
+              const shown = typed[key] ?? formatLevel(defaults[key], ref ?? defaults[key])
               return (
                 <label key={key} className="grid grid-cols-[84px_minmax(0,1fr)_64px] items-center gap-2">
                   <span className={`text-xs ${key === 'stop' ? 'text-down' : 'text-up'}`}>{LEVEL_LABELS[key]}</span>
@@ -315,15 +400,15 @@ export function ManualTrade({
         <p className="flex items-start gap-1.5 rounded-md bg-raised px-3 py-2 text-xs leading-relaxed text-ink-2">
           <ShieldCheck size={14} className="mt-0.5 shrink-0 text-up" aria-hidden />
           <span>
-            {symbol} için {side} işlemi piyasa fiyatından, {usedLeverage}x kaldıraçla açılır. Zarar durdur ve
-            iki kâr al emri, giriş dolduğu anda borsaya konur; ilk kâr alda pozisyonun bir kısmı, ikincide
-            kalanı satılır.
+            {isLimit
+              ? `${symbol} için ${side} limit emri ${usedLeverage}x kaldıraçla borsaya konur ve fiyat gelene kadar bekler. Dolduğunda zarar durdur ve iki kâr al emri otomatik eklenir. Emir kısmen dolarsa kalanı iptal edilir, dolan kısım korunur.`
+              : `${symbol} için ${side} işlemi piyasa fiyatından, ${usedLeverage}x kaldıraçla açılır. Zarar durdur ve iki kâr al emri, giriş dolduğu anda borsaya konur; ilk kâr alda pozisyonun bir kısmı, ikincide kalanı satılır.`}
           </span>
         </p>
 
-        {(marginProblem || levelError) && (
+        {problem && (
           <p className="text-xs font-semibold text-down" role="alert">
-            {marginProblem ?? levelError}
+            {problem}
           </p>
         )}
 
@@ -345,16 +430,17 @@ export function ManualTrade({
           <div className="space-y-2 rounded-md border border-warn/40 p-2">
             <p className="text-xs text-ink">
               {symbol} · {direction === 'long' ? 'LONG' : 'SHORT'} · {usedLeverage}x
+              {isLimit && limitPrice ? ` · limit ${formatLevel(limitPrice, limitPrice)}` : ' · piyasa'}
               {margin !== null ? ` · ${usd(margin)} USDT teminat` : ''}
               {levels && distances
-                ? ` · zarar durdur ${formatLevel(levels.stop, mark ?? levels.stop)} (${signedPct(-distances.stop)}), kâr al ${formatLevel(levels.tp1, mark ?? levels.tp1)} / ${formatLevel(levels.tp2, mark ?? levels.tp2)}`
+                ? ` · zarar durdur ${formatLevel(levels.stop, ref ?? levels.stop)} (${signedPct(-distances.stop)}), kâr al ${formatLevel(levels.tp1, ref ?? levels.tp1)} / ${formatLevel(levels.tp2, ref ?? levels.tp2)}`
                 : ''}
               . Onaylıyor musunuz?
             </p>
             <span className="flex justify-end gap-2">
               <Button onClick={() => setRequestId(null)}>Vazgeç</Button>
               <Button tone="primary" busy={busy} onClick={() => void submit()}>
-                Evet, işlemi aç
+                {isLimit ? 'Evet, emri koy' : 'Evet, işlemi aç'}
               </Button>
             </span>
           </div>
@@ -368,7 +454,7 @@ export function ManualTrade({
               setRequestId(newRequestId())
             }}
           >
-            {symbol} için {direction === 'long' ? 'long' : 'short'} aç
+            {symbol} için {direction === 'long' ? 'long' : 'short'} {isLimit ? 'limit emri koy' : 'aç'}
           </Button>
         )}
 
@@ -378,6 +464,43 @@ export function ManualTrade({
         <ErrorNote message={error} />
       </div>
     </Panel>
+  )
+}
+
+function PendingRow({ entry, onSettled }: { entry: PendingEntry; onSettled: (note: string, good: boolean) => void }) {
+  const { busy, error, run } = useAction()
+  const cancel = async () => {
+    const result = await run(() => api.cancelEntry(entry.id))
+    if (!result) return
+    onSettled(
+      result.position
+        ? `${entry.symbol.split('/')[0]} emri iptal edilmeden önce kısmen doldu; dolan kısım korumalı bir işlem olarak açıldı.`
+        : `${entry.symbol.split('/')[0]} limit emri iptal edildi.`,
+      !result.position,
+    )
+  }
+  return (
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2.5">
+      <span className="flex items-center gap-2">
+        <DirectionBadge direction={entry.direction} />
+        <span className="num text-[13px] font-semibold">{entry.symbol.split('/')[0]}</span>
+        <span className="num text-xs text-ink-3">{entry.leverage}x</span>
+      </span>
+      <span className="num flex flex-wrap gap-x-3 text-xs text-ink-2">
+        <span>limit {price(entry.price)}</span>
+        <span>zarar durdur −{pct(entry.stop_loss_pct)}</span>
+        <span>
+          kâr al +{pct(entry.tp1_pct)} / +{pct(entry.tp2_pct)}
+        </span>
+      </span>
+      <span className="text-[11px] text-ink-3">Bekliyor · {dateTime(entry.created_at)}</span>
+      <span className="ml-auto">
+        <Button busy={busy} onClick={() => void cancel()}>
+          İptal et
+        </Button>
+      </span>
+      {error && <span className="w-full text-xs text-down">{explain(error, error)}</span>}
+    </li>
   )
 }
 
@@ -411,6 +534,18 @@ export function TradePage({ system, risk }: { system: SystemInfo | null; risk: R
     void positions.reload()
     setHistoryVersion((value) => value + 1)
   }
+  const pending = useResource(api.pendingEntries, [historyVersion])
+  const waiting = pending.data ?? []
+  // A resting entry fills on the exchange; look again until none is waiting.
+  useEffect(() => {
+    if (!waiting.length) return
+    const timer = window.setInterval(() => {
+      void positions.reload()
+      setHistoryVersion((value) => value + 1)
+    }, 10_000)
+    return () => window.clearInterval(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [waiting.length])
 
   return (
     <>
@@ -472,8 +607,29 @@ export function TradePage({ system, risk }: { system: SystemInfo | null; risk: R
                 tick?.price ?? (Number(tradable.find((token) => token.symbol === symbol)?.price_usd) || null)
               }
               onOpened={changed}
+              onPending={changed}
             />
           </div>
+
+          {waiting.length > 0 && (
+            <Panel
+              title="Bekleyen emirlerim"
+              aside={<Hint text="Limit emirler borsada fiyatın gelmesini bekler. Dolduğunda zarar durdur ve kâr al emirleri otomatik eklenir ve işlem aşağıdaki listeye geçer." />}
+            >
+              <ul className="divide-y divide-line">
+                {waiting.map((entry) => (
+                  <PendingRow
+                    key={entry.id}
+                    entry={entry}
+                    onSettled={(text, good) => {
+                      setClosedNote({ text, good })
+                      changed()
+                    }}
+                  />
+                ))}
+              </ul>
+            </Panel>
+          )}
 
           <Panel title="Açık işlemlerim">
             {closedNote && (

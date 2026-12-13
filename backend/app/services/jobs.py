@@ -63,6 +63,9 @@ async def run_tick(factory: async_sessionmaker[AsyncSession]) -> TickResult:
     async with factory() as session:
         confirmed = await build_trading_pipeline(session).recheck_pending()
     async with factory() as session:
+        # Before managing positions, so a limit entry that just filled is bracketed first.
+        await build_orchestrator(session).settle_pending_entries()
+    async with factory() as session:
         managed = await build_orchestrator(session).manage_open_positions()
     return TickResult(len(confirmed), managed)
 
