@@ -13,6 +13,8 @@ from app.trading.cex_executor import (
     KeyRejected,
     client_order_id,
     create_exchange_client,
+    is_binance_demo,
+    is_test_client,
     validate_api_key,
 )
 from app.trading.mock_exchange import MockExchange, MockMarket, default_book
@@ -43,8 +45,11 @@ class TestSandboxEnforcement:
     async def test_real_ccxt_clients_are_forced_into_sandbox(self, exchange):
         client = create_exchange_client(exchange, FAKE, ExecutionMode.TESTNET)
         try:
-            assert client.isSandboxModeEnabled is True
-            if exchange is not Exchange.OKX:  # OKX flags demo trading through a header
+            assert is_test_client(client)
+            if exchange is Exchange.BINANCE:  # Demo Trading replaced the futures testnet
+                assert is_binance_demo(client)
+            elif exchange is not Exchange.OKX:  # OKX flags demo trading through a header
+                assert client.isSandboxModeEnabled is True
                 assert "testnet" in str(client.urls["api"]).lower()
         finally:
             await client.close()

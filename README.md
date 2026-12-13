@@ -74,8 +74,8 @@ Adı *sentiment* (piyasa duyarlılığı) ile *arpeggio*'nun birleşimi: haberle
 1. **Canlı Haberler** sayfasına göz atın: haberler birkaç dakika içinde akmaya başlar.
 2. **Coin İncele**'de bir coin seçin; senaryolara bakın, bir fiyat alarmı kurun.
 3. **Binance test hesabını bağlayın** (sanal para):
-   1. <https://testnet.binancefuture.com> adresinde test hesabı açın. Hesaba kendiliğinden sanal USDT yüklenir.
-   2. Orada bir API anahtarı oluşturun ve pozisyon modunu **One-way** (tek yönlü) yapın.
+   1. <https://demo.binance.com> adresinde Binance hesabınızla giriş yapın (Binance Demo Trading). Hesaba kendiliğinden sanal USDT yüklenir.
+   2. **API Management** sayfasında **System generated** (HMAC) türünde bir anahtar oluşturun, **Enable Futures** iznini açın ve vadeli işlem pozisyon modunu **One-way** (tek yönlü) yapın.
    3. Panelde **Bot Ayarları → Borsa bağlantısı** sihirbazını izleyin ve "Bağlantıyı test et" ile bakiyenizi görün.
 4. **Otomatik Pilot**'ta önce **"Her işlemi bana sor"** ayarıyla başlayın: bot her işlemi önce size gösterir, siz onaylamadan hiçbir şey açılmaz.
 5. Bir süre **Bot ne kadar isabetli?** bölümünü izleyin. Bot sanal parayla bile kazandırmıyorsa gerçek parayla da kazandırmaz.

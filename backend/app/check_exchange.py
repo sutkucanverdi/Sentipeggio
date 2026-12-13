@@ -3,7 +3,7 @@
 Reads ``<EXCHANGE>_TESTNET_API_KEY`` / ``<EXCHANGE>_TESTNET_SECRET_KEY`` (or the older
 ``<EXCHANGE>_DEMO_*`` names) and, for OKX, ``<EXCHANGE>_DEMO_PASSPHRASE`` from backend/.env
 or the environment. Keys are never printed. The client is always forced into sandbox
-mode (Binance: the USDT-M futures testnet, testnet.binancefuture.com); nothing here can
+mode (Binance: Demo Trading, demo-fapi.binance.com); nothing here can
 reach a live account.
 
 Steps: key check, balance, a small bracketed position, stop replacement, then the kill
@@ -29,6 +29,8 @@ from app.trading.cex_executor import (
     ExecutionStatus,
     KeyRejected,
     create_exchange_client,
+    is_binance_demo,
+    is_test_client,
     validate_api_key,
 )
 from app.trading.risk import RiskLimits
@@ -59,10 +61,10 @@ async def run(exchange: Exchange, symbol: str, allow_unverified: bool, leverage:
     )
     executor = CexExecutor(client, exchange)
     try:
-        sandbox = client.isSandboxModeEnabled is True
+        sandbox = is_test_client(client)
         if exchange is Exchange.BINANCE:
             futures_url = str(client.urls["api"].get("fapiPrivate"))
-            sandbox = sandbox and futures_url.startswith("https://testnet.binancefuture.com")
+            sandbox = is_binance_demo(client)
             _step("sandbox enforced", sandbox, futures_url)
         else:
             _step("sandbox enforced", sandbox)

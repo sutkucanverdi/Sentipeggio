@@ -31,7 +31,7 @@ import { announceKeysChanged, useSession } from '../lib/session'
 import { Button, Chip, Empty, ErrorNote, Field, Panel } from './ui'
 import { Select } from './Select'
 
-const TESTNET_URL = 'https://testnet.binancefuture.com'
+const TESTNET_URL = 'https://demo.binance.com/en/my/settings/api-management'
 const LIVE_API_URL = 'https://www.binance.com/en/my/settings/api-management'
 
 const EXCHANGE_NAME: Record<ExchangeId, string> = {
@@ -336,22 +336,23 @@ function TestnetSteps() {
     <ol className="space-y-2.5">
       <Instruction n={1}>
         <a href={TESTNET_URL} target="_blank" rel="noopener noreferrer" className="font-semibold text-info hover:underline">
-          testnet.binancefuture.com
+          demo.binance.com
           <ExternalLink size={11} className="ml-0.5 inline" aria-hidden />
         </a>{' '}
-        adresini açın ve giriş yapın. Bu, Binance'in resmî vadeli işlem test ortamıdır; hesabınıza kendiliğinden
-        sanal USDT yüklenir.
+        adresini açın ve Binance hesabınızla giriş yapın. Bu, Binance'in sanal parayla işlem ortamıdır (Demo
+        Trading); hesabınıza kendiliğinden sanal USDT yüklenir.
       </Instruction>
       <Instruction n={2}>
-        İşlem ekranının alt kısmındaki {strong('API Key')} sekmesine gidin.
+        {strong('API Management')} sayfasında {strong('Create API')} düğmesine basın ve {strong('System generated')}{' '}
+        türünü seçin.
       </Instruction>
       <Instruction n={3}>
-        Yeni bir anahtar oluşturun. Ekrana gelen {strong('API Key')} ve {strong('Secret Key')} değerlerini kopyalayın;
-        Secret Key yalnızca bir kez gösterilir.
+        Ekrana gelen {strong('API Key')} ve {strong('Secret Key')} değerlerini kopyalayın; Secret Key yalnızca bir kez
+        gösterilir.
       </Instruction>
       <Instruction n={4}>
-        Test anahtarlarında vadeli işlem izni açıktır ve para çekme yoktur. Aşağıdaki kutuları işaretleyip devam
-        edin.
+        {strong('Enable Futures')} izninin açık olduğundan emin olun. Demo hesapta para çekme yoktur. Aşağıdaki
+        kutuları işaretleyip devam edin.
       </Instruction>
     </ol>
   )
@@ -441,6 +442,8 @@ function BinanceWizard({ onCreated }: { onCreated: () => void }) {
     )
     // The secret never stays in the page once it has been sent.
     set({ apiKey: '', apiSecret: '' })
+    // The fields were emptied on purpose, so they are not flagged as missing.
+    setTried(false)
     if (result) {
       setCreated(result)
       announceKeysChanged()
@@ -471,7 +474,7 @@ function BinanceWizard({ onCreated }: { onCreated: () => void }) {
               title="Test hesabı"
               badge={<Chip tone="up">Önerilen</Chip>}
             >
-              testnet.binancefuture.com · gerçek fiyatlar, sanal para. Botu risksiz tanımak için önce burada başlayın.
+              Binance Demo Trading · gerçek fiyatlar, sanal para. Botu risksiz tanımak için önce burada başlayın.
             </Choice>
             <Choice
               selected={form.environment === 'live'}
@@ -568,6 +571,12 @@ function BinanceWizard({ onCreated }: { onCreated: () => void }) {
           {error && (
             <div className="mt-3">
               <ErrorNote message={error} />
+              {!form.apiKey && !form.apiSecret && (
+                <p className="mt-2 text-xs text-ink-3">
+                  Güvenlik için anahtar alanları her denemeden sonra temizlenir; tekrar denemek için ikisini yeniden
+                  yapıştırın.
+                </p>
+              )}
             </div>
           )}
           <div className="mt-4 flex justify-between gap-2">

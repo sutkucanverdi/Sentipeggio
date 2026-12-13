@@ -50,7 +50,7 @@ npm run dev
 ```
 
 1. <http://localhost:5173> adresinde hesap oluşturun.
-2. <https://testnet.binancefuture.com> adresinde test hesabı açın, API anahtarı oluşturun ve pozisyon modunu **One-way** yapın.
+2. <https://demo.binance.com> (Binance Demo Trading) adresinde giriş yapın, **API Management** sayfasından HMAC türünde bir anahtar oluşturun (**Enable Futures** açık) ve pozisyon modunu **One-way** yapın. Uygulama bu anahtarlarla `demo-fapi.binance.com` adresine bağlanır.
 3. Panelde **Bot Ayarları → Borsa bağlantısı** sihirbazıyla anahtarı ekleyin ve "Bağlantıyı test et" ile bakiyeyi görün.
 4. **Otomatik Pilot** sayfasında onay ayarını seçip botu açın. **Canlı Haberler** sayfasında akışı izleyin.
 

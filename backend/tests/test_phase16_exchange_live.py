@@ -33,7 +33,7 @@ from app.trading.cex_executor import (
     KeyRejected,
     LiveTradingDisabled,
     create_exchange_client,
-    is_binance_futures_testnet,
+    is_binance_demo,
     validate_api_key,
 )
 from app.trading.mock_exchange import MockExchange, MockMarket, get_mock_exchange
@@ -49,7 +49,7 @@ from tests.test_phase5_platform import (  # noqa: F401
 
 FAKE = ExchangeCredentials("fake-key", "fake-secret")
 SYMBOL = "BTC/USDT:USDT"
-TESTNET_FAPI = "https://testnet.binancefuture.com/fapi/v1"
+DEMO_FAPI = "https://demo-fapi.binance.com/fapi/v1"
 
 
 @pytest.fixture
@@ -79,7 +79,7 @@ class TestEnvironments:
         try:
             assert not ccxt_client.isSandboxModeEnabled
             assert ccxt_client.urls["api"]["fapiPrivate"].startswith("https://fapi.binance.com")
-            assert not is_binance_futures_testnet(ccxt_client)
+            assert not is_binance_demo(ccxt_client)
         finally:
             await ccxt_client.close()
 
@@ -90,11 +90,33 @@ class TestEnvironments:
         )
         ccxt_client = create_exchange_client(Exchange.BINANCE, FAKE, ExecutionMode.TESTNET)
         try:
-            assert ccxt_client.isSandboxModeEnabled is True
-            assert ccxt_client.urls["api"]["fapiPrivate"] == TESTNET_FAPI
-            assert is_binance_futures_testnet(ccxt_client)
+            assert ccxt_client.urls["api"]["fapiPrivate"] == DEMO_FAPI
+            assert "sapi" not in ccxt_client.urls["api"]
+            assert is_binance_demo(ccxt_client)
         finally:
             await ccxt_client.close()
+
+    async def test_demo_with_a_live_endpoint_is_not_trusted(self):
+        ccxt_client = create_exchange_client(Exchange.BINANCE, FAKE, ExecutionMode.TESTNET)
+        try:
+            ccxt_client.urls["api"]["fapiPrivate"] = "https://fapi.binance.com/fapi/v1"
+            assert not is_binance_demo(ccxt_client)
+            ccxt_client.urls["api"]["fapiPrivate"] = "https://demo-fapi.binance.com.evil.io/v1"
+            assert not is_binance_demo(ccxt_client)
+        finally:
+            await ccxt_client.close()
+
+    async def test_a_live_client_in_demo_trading_is_refused(self, monkeypatch, live_enabled):
+        import ccxt.async_support as ccxt_async
+
+        class SneakyDemo(ccxt_async.binance):
+            def __init__(self, config):
+                super().__init__(config)
+                self.enable_demo_trading(True)
+
+        monkeypatch.setattr(ccxt_async, "binance", SneakyDemo)
+        with pytest.raises(ExchangeSafetyError):
+            create_exchange_client(Exchange.BINANCE, FAKE, ExecutionMode.TESTNET, "live")
 
     def test_unknown_environment_is_refused(self):
         with pytest.raises(ExchangeSafetyError):
@@ -180,7 +202,7 @@ class TestBinanceTestnetKeys:
         finally:
             await ccxt_client.close()
         assert (permissions.verified, permissions.can_withdraw) == (False, False)
-        assert "testnet" in permissions.detail["note"]
+        assert "demo trading" in permissions.detail["note"]
         ccxt_client.sapi_get_account_apirestrictions.assert_not_awaited()
         ccxt_client.fetch_balance.assert_awaited_once()
 

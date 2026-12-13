@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from enum import StrEnum
 from typing import Any, TypeVar
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 import ccxt.async_support as ccxt_async
@@ -85,8 +86,7 @@ def live_trading_enabled() -> bool:
 def _client_options(exchange: Exchange) -> dict[str, Any]:
     options: dict[str, Any] = {"defaultType": "swap"}
     if exchange is Exchange.BINANCE:
-        # USDT-M futures only: skips the spot and coin-M market lists, which the
-        # futures testnet does not serve.
+        # USDT-M futures only: skips the spot and coin-M market lists the bot never uses.
         options["fetchMarkets"] = {"types": ["linear"]}
     return options
 
@@ -122,6 +122,12 @@ def create_exchange_client(
         }
     )
     if environment == TESTNET:
+        if exchange is Exchange.BINANCE:
+            # ccxt dropped Binance's old futures testnet; Demo Trading replaced it.
+            client.enable_demo_trading(True)
+            if not is_binance_demo(client):
+                raise ExchangeSafetyError("binance: demo trading could not be enabled")
+            return client
         client.set_sandbox_mode(True)
         if client.isSandboxModeEnabled is not True:
             raise ExchangeSafetyError(f"{exchange.value}: sandbox mode could not be enabled")
@@ -129,7 +135,7 @@ def create_exchange_client(
 
     # Live: the default endpoints. A live key must never be sent to a sandbox, and a
     # client that claims to be a sandbox here is refused rather than trusted.
-    if getattr(client, "isSandboxModeEnabled", False):
+    if getattr(client, "isSandboxModeEnabled", False) or _demo_flag(client):
         raise ExchangeSafetyError(f"{exchange.value}: live client is in sandbox mode")
     if "testnet" in str(client.urls.get("api")).lower():
         raise ExchangeSafetyError(f"{exchange.value}: live client points at a testnet")
@@ -176,18 +182,41 @@ def _check_binance_live(permissions: ApiPermissions) -> ApiPermissions:
     return ApiPermissions(permissions.can_trade, permissions.can_withdraw, True, detail)
 
 
-def is_binance_futures_testnet(client: Any) -> bool:
-    """A real ccxt Binance client in sandbox mode: the futures testnet has no ``sapi``.
+def _demo_flag(client: Any) -> bool:
+    options = getattr(client, "options", None)
+    return isinstance(options, dict) and options.get("enableDemoTrading") is True
 
-    ccxt keeps the live URLs under ``apiBackup`` while the sandbox is active, which is
-    the marker it uses itself to skip ``sapi`` calls.
+
+def _all_urls(value: Any) -> list[str]:
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, dict):
+        return [url for item in value.values() for url in _all_urls(item)]
+    return []
+
+
+def is_binance_demo(client: Any) -> bool:
+    """A real ccxt Binance client switched to Demo Trading, with every endpoint on it.
+
+    Demo Trading is Binance's play-money venue (demo.binance.com). It has no ``sapi``,
+    so key permissions cannot be read there.
     """
     urls = getattr(client, "urls", None)
-    return (
-        getattr(client, "isSandboxModeEnabled", False) is True
-        and isinstance(urls, dict)
-        and "apiBackup" in urls
-    )
+    if not _demo_flag(client) or not isinstance(urls, dict):
+        return False
+    endpoints = _all_urls(urls.get("api"))
+    return bool(endpoints) and all(_is_demo_endpoint(url) for url in endpoints)
+
+
+def _is_demo_endpoint(url: str) -> bool:
+    parts = urlsplit(url)
+    host = parts.hostname or ""
+    return parts.scheme == "https" and host.startswith("demo-") and host.endswith(".binance.com")
+
+
+def is_test_client(client: Any) -> bool:
+    """The client is proven to point at play money: a sandbox or Binance Demo Trading."""
+    return getattr(client, "isSandboxModeEnabled", False) is True or is_binance_demo(client)
 
 
 async def _bybit_permissions(client: Any) -> ApiPermissions:
@@ -276,17 +305,17 @@ async def validate_api_key(
 ) -> ApiPermissions:
     """Accept a key only when it is proven unable to withdraw. Unknown means rejected.
 
-    One exception: the Binance futures testnet has no permission endpoint at all. Its
-    keys move play money only, so they are accepted once a futures balance read works.
+    One exception: Binance Demo Trading has no permission endpoint at all. Its keys
+    move play money only, so they are accepted once a futures balance read works.
     Live Binance keys must always pass the permission check.
     """
     if (
         exchange is Exchange.BINANCE
         and environment == TESTNET
-        and is_binance_futures_testnet(client)
+        and is_binance_demo(client)
     ):
         permissions = await _accept_unverified_sandbox_key(
-            client, "binance futures testnet: play money, permissions cannot be read there"
+            client, "binance demo trading: play money, permissions cannot be read there"
         )
         extra = await _check_binance_position_mode(client)
         return ApiPermissions(True, False, False, {**permissions.detail, **extra})
@@ -304,7 +333,7 @@ async def validate_api_key(
             ) from exc
         raise KeyRejected("invalid_credentials", "exchange rejected the credentials") from exc
     except (NotSupported, PermissionDenied) as exc:
-        sandbox = getattr(client, "isSandboxModeEnabled", False) is True
+        sandbox = is_test_client(client)
         if allow_unverified_sandbox and sandbox and environment == TESTNET:
             return await _accept_unverified_sandbox_key(client)
         raise KeyRejected(
