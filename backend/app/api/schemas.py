@@ -406,6 +406,12 @@ class ManualTradeIn(BaseModel):
     leverage: int = Field(default=1, ge=1, le=HARD_MAX_LEVERAGE)
     # Sent by the client per click, so a retried request cannot open a second trade.
     request_id: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9-]+$")
+    # Optional; omitted values come from the risk profile. Distances are fractions of
+    # the entry price (0.03 = 3%), so the levels follow the actual fill.
+    margin_usdt: Decimal | None = Field(default=None, gt=0, le=Decimal("10000000"))
+    stop_loss_pct: Decimal | None = Field(default=None, gt=0, lt=1)
+    tp1_pct: Decimal | None = Field(default=None, gt=0, lt=1)
+    tp2_pct: Decimal | None = Field(default=None, gt=0, lt=1)
 
 
 class ManualTradeOut(BaseModel):

@@ -123,6 +123,9 @@ const REASONS: Record<string, string> = {
   'entry did not fill': 'Emir gerçekleşmedi; işlem açılmadı.',
   size_too_small: 'Hesaplanan işlem, borsanın izin verdiği en küçük tutarın altında kaldı.',
   no_equity: 'Borsa hesabınızda kullanılabilir bakiye yok.',
+  capital_limit: 'Teminat, risk ayarlarınızdaki işlem başına sermaye sınırını aşıyor.',
+  take_profit_order: 'İkinci kâr al, birinciden daha uzakta olmalı.',
+  stop_beyond_liquidation: 'Zarar durdur, bu kaldıraçta likidasyon fiyatının ötesinde kalıyor.',
   live_disabled:
     'Gerçek hesap bağlantısı bu sunucuda kapalı. Önce test hesabıyla devam edin; gerçek para için yöneticinin canlı işlemi açması gerekir.',
   not_awaiting: 'Bu karar artık onay beklemiyor.',

@@ -515,6 +515,8 @@ export function CoinsPage({ system, risk }: { system: SystemInfo | null; risk: R
                     symbol={symbol}
                     risk={risk}
                     hasKey={Boolean(keys.data?.length)}
+                    keyId={keys.data?.find((key) => key.is_active)?.id ?? keys.data?.[0]?.id ?? null}
+                    markPrice={nowPrice}
                     onOpened={(position) => {
                       setOpened(position.id)
                       void positions.reload()

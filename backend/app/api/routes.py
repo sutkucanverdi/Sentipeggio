@@ -117,7 +117,7 @@ from app.services.notifications import (
     seal_channel_target,
     validate_public_url,
 )
-from app.services.orchestrator import LIVE_DISABLED_MESSAGE, seal_credentials
+from app.services.orchestrator import LIVE_DISABLED_MESSAGE, ManualLevels, seal_credentials
 from app.services.price_sync import sync_real_prices
 from app.services.runtime import (
     build_orchestrator,
@@ -847,7 +847,17 @@ async def manual_trade(
     orchestrator = build_orchestrator(session)
     try:
         outcome = await orchestrator.open_manual(
-            user.id, token, SignalDirection(body.direction), body.leverage, body.request_id
+            user.id,
+            token,
+            SignalDirection(body.direction),
+            body.leverage,
+            body.request_id,
+            ManualLevels(
+                margin_usdt=body.margin_usdt,
+                stop_loss_pct=body.stop_loss_pct,
+                tp1_pct=body.tp1_pct,
+                tp2_pct=body.tp2_pct,
+            ),
         )
     except RiskViolation as exc:
         raise _risk_error(exc) from exc

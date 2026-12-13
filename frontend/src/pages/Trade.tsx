@@ -8,15 +8,26 @@ import {
   Empty,
   ErrorNote,
   Hint,
+  inputClass,
   Loading,
   ModeNotice,
   PageHeader,
   Panel,
 } from '../components/ui'
 import { api, type Position, type RiskProfile, type SystemInfo } from '../lib/api'
-import { dateTime, explain, GLOSSARY, price } from '../lib/format'
+import { dateTime, explain, GLOSSARY, price, usd } from '../lib/format'
 import { useAction, useLiveMarks, useResource } from '../lib/hooks'
 import { useLivePrices } from '../lib/livePrices'
+import {
+  defaultLevels,
+  formatLevel,
+  LEVEL_PROBLEMS,
+  levelProblem,
+  parseNumber,
+  profitDistance,
+  ratio,
+  stopDistance,
+} from '../lib/manualLevels'
 import { LiveBadge } from '../components/LivePrice'
 
 // The chart library is heavy; it loads with this page only.
@@ -37,16 +48,33 @@ function newRequestId(): string {
   }
 }
 
+type LevelKey = 'stop' | 'tp1' | 'tp2'
+
+const LEVEL_LABELS: Record<LevelKey, string> = {
+  stop: 'Zarar durdur',
+  tp1: 'Kâr al 1',
+  tp2: 'Kâr al 2',
+}
+
+const signedPct = (value: number) =>
+  `${value >= 0 ? '+' : '−'}%${Math.abs(value * 100).toFixed(2).replace('.', ',')}`
+
 export function ManualTrade({
   symbol,
   risk,
   hasKey,
+  keyId = null,
+  markPrice = null,
   onOpened,
   title = 'Elle işlem aç',
 }: {
   symbol: string
   risk: RiskProfile | null
   hasKey: boolean
+  /** The active exchange key, to show how much margin the account allows. */
+  keyId?: string | null
+  /** Current price; without it the stop and take-profits come from the risk profile. */
+  markPrice?: number | null
   onOpened: (position: Position) => void
   title?: string
 }) {
@@ -54,12 +82,70 @@ export function ManualTrade({
   const [leverage, setLeverage] = useState(1)
   const [requestId, setRequestId] = useState<string | null>(null)
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
+  const [marginText, setMarginText] = useState('')
+  // Typed prices; null follows the risk profile around the live price.
+  const [typed, setTyped] = useState<Record<LevelKey, string | null>>({ stop: null, tp1: null, tp2: null })
   const { busy, error, run } = useAction()
+  const account = useResource(
+    () => (keyId ? api.exchangeAccount(keyId) : Promise.resolve(null)),
+    [keyId],
+  )
 
   if (!risk) return <Loading />
   const maxLeverage = risk.max_leverage
+  const usedLeverage = Math.min(leverage, maxLeverage)
   const blocked = risk.kill_switch_active
   const side = direction === 'long' ? 'yükseliş (long)' : 'düşüş (short)'
+
+  const equity = Number(account.data?.equity_usdt ?? NaN)
+  const maxMargin = Number.isFinite(equity) && equity > 0 ? equity * Number(risk.max_capital_per_trade) : null
+  const margin = marginText.trim() ? parseNumber(marginText) : null
+  const marginProblem = marginText.trim()
+    ? margin === null || margin <= 0
+      ? 'Teminat için pozitif bir sayı girin.'
+      : maxMargin !== null && margin > maxMargin
+        ? `Teminat en fazla ${usd(maxMargin)} USDT olabilir (sermayenin ${pct(risk.max_capital_per_trade)}'si).`
+        : null
+    : null
+
+  const mark = markPrice && markPrice > 0 ? markPrice : null
+  const defaults = mark
+    ? defaultLevels(mark, direction, {
+        stop: Number(risk.stop_loss_pct),
+        tp1: Number(risk.tp1_pct),
+        tp2: Number(risk.tp2_pct),
+      })
+    : null
+  const levelValue = (key: LevelKey): number | null =>
+    typed[key] !== null ? parseNumber(typed[key] ?? '') : defaults ? defaults[key] : null
+  const levels =
+    defaults && levelValue('stop') !== null && levelValue('tp1') !== null && levelValue('tp2') !== null
+      ? { stop: levelValue('stop') as number, tp1: levelValue('tp1') as number, tp2: levelValue('tp2') as number }
+      : null
+  const edited = Object.values(typed).some((value) => value !== null)
+  const levelError =
+    mark && edited
+      ? levels
+        ? (() => {
+            const problem = levelProblem(mark, direction, levels, usedLeverage)
+            return problem ? LEVEL_PROBLEMS[problem] : null
+          })()
+        : 'Fiyatlar için geçerli bir sayı girin.'
+      : null
+  const distances =
+    mark && levels
+      ? {
+          stop: stopDistance(mark, direction, levels.stop),
+          tp1: profitDistance(mark, direction, levels.tp1),
+          tp2: profitDistance(mark, direction, levels.tp2),
+        }
+      : null
+  const invalid = Boolean(marginProblem || levelError)
+
+  const reset = () => {
+    setRequestId(null)
+    setMessage(null)
+  }
 
   const submit = async () => {
     if (!requestId) return
@@ -67,14 +153,26 @@ export function ManualTrade({
       api.manualTrade({
         symbol,
         direction,
-        leverage: Math.min(leverage, maxLeverage),
+        leverage: usedLeverage,
         request_id: requestId,
+        ...(margin !== null ? { margin_usdt: String(margin) } : {}),
+        ...(edited && distances
+          ? {
+              stop_loss_pct: ratio(distances.stop),
+              tp1_pct: ratio(distances.tp1),
+              tp2_pct: ratio(distances.tp2),
+            }
+          : {}),
       }),
     )
     setRequestId(null)
     if (!result) return
     if (result.position) {
-      setMessage({ ok: true, text: `İşlem açıldı: ${symbol} giriş ${price(result.position.entry_price)}.` })
+      setMessage({
+        ok: true,
+        text: `İşlem açıldı: ${symbol} giriş ${price(result.position.entry_price)}, zarar durdur ${price(result.position.stop_price)}.`,
+      })
+      setTyped({ stop: null, tp1: null, tp2: null })
       onOpened(result.position)
     } else {
       setMessage({ ok: false, text: explain(result.reason, `İşlem açılmadı (${result.reason}).`) })
@@ -97,7 +195,9 @@ export function ManualTrade({
                 aria-checked={selected}
                 onClick={() => {
                   setDirection(key)
-                  setRequestId(null)
+                  // Levels typed for the other side would sit on the wrong side now.
+                  setTyped({ stop: null, tp1: null, tp2: null })
+                  reset()
                 }}
                 className={`rounded-md border px-3 py-2 text-left transition-colors ${
                   selected ? tone : 'border-line text-ink-2 hover:border-ink-3/50 hover:text-ink'
@@ -128,7 +228,7 @@ export function ManualTrade({
                 aria-pressed={leverage === value}
                 onClick={() => {
                   setLeverage(value)
-                  setRequestId(null)
+                  reset()
                 }}
                 className={`num rounded-full border px-3.5 py-1 text-[12px] font-medium transition-colors ${
                   leverage === value ? 'border-ivory bg-ivory text-[#0b0b0c]' : 'border-line text-ink-2'
@@ -140,15 +240,92 @@ export function ManualTrade({
           </span>
         </label>
 
+        <label className="block">
+          <span className="mb-1 flex items-center gap-1 text-xs text-ink-2">
+            Teminat (USDT)
+            <Hint text="İşleme ayırdığınız para. Pozisyon büyüklüğü teminat × kaldıraçtır. Boş bırakırsanız üst sınır kullanılır." />
+          </span>
+          <input
+            inputMode="decimal"
+            autoComplete="off"
+            value={marginText}
+            onChange={(event) => {
+              setMarginText(event.target.value)
+              reset()
+            }}
+            placeholder={maxMargin !== null ? `En fazla ${usd(maxMargin)}` : `Sermayenin en fazla ${pct(risk.max_capital_per_trade)}'si`}
+            aria-invalid={Boolean(marginProblem)}
+            className={`num ${inputClass}`}
+          />
+          <span className="mt-1 block text-[11px] text-ink-3">
+            {maxMargin !== null
+              ? `Üst sınır ${usd(maxMargin)} USDT · pozisyon ≈ ${usd((margin ?? maxMargin) * usedLeverage)} USDT`
+              : `Üst sınır sermayenin ${pct(risk.max_capital_per_trade)}'si (Bot Ayarları → Risk).`}
+          </span>
+        </label>
+
+        {defaults ? (
+          <fieldset className="space-y-1.5">
+            <legend className="mb-1 flex w-full items-center gap-1 text-xs text-ink-2">
+              Zarar durdur ve kâr al fiyatları
+              <Hint text="Varsayılanlar risk ayarlarınızdan gelir. Seviyeler giriş fiyatına uzaklık olarak uygulanır; emir biraz farklı bir fiyattan dolarsa seviyeler de onunla birlikte kayar." />
+              {edited && (
+                <button
+                  type="button"
+                  className="ml-auto text-[11px] text-ink-3 underline hover:text-ink"
+                  onClick={() => {
+                    setTyped({ stop: null, tp1: null, tp2: null })
+                    reset()
+                  }}
+                >
+                  Varsayılana dön
+                </button>
+              )}
+            </legend>
+            {(['stop', 'tp1', 'tp2'] as const).map((key) => {
+              const distance = distances?.[key]
+              const shown = typed[key] ?? formatLevel(defaults[key], mark ?? defaults[key])
+              return (
+                <label key={key} className="grid grid-cols-[84px_minmax(0,1fr)_64px] items-center gap-2">
+                  <span className={`text-xs ${key === 'stop' ? 'text-down' : 'text-up'}`}>{LEVEL_LABELS[key]}</span>
+                  <input
+                    inputMode="decimal"
+                    autoComplete="off"
+                    value={shown}
+                    onChange={(event) => {
+                      setTyped((current) => ({ ...current, [key]: event.target.value }))
+                      reset()
+                    }}
+                    aria-label={`${LEVEL_LABELS[key]} fiyatı`}
+                    className={`num ${inputClass} py-1.5`}
+                  />
+                  <span className="num text-right text-[11px] text-ink-3">
+                    {distance === undefined ? '—' : signedPct(key === 'stop' ? -distance : distance)}
+                  </span>
+                </label>
+              )
+            })}
+          </fieldset>
+        ) : (
+          <p className="text-[11px] text-ink-3">
+            Canlı fiyat gelince zarar durdur ve kâr al fiyatlarını buradan değiştirebilirsiniz.
+          </p>
+        )}
+
         <p className="flex items-start gap-1.5 rounded-md bg-raised px-3 py-2 text-xs leading-relaxed text-ink-2">
           <ShieldCheck size={14} className="mt-0.5 shrink-0 text-up" aria-hidden />
           <span>
-            {symbol} için {side} işlemi, sermayenin en fazla {pct(risk.max_capital_per_trade)} kadarı
-            ve {Math.min(leverage, maxLeverage)}x kaldıraçla açılır. Zarar {pct(risk.stop_loss_pct)} olunca
-            otomatik çıkış; kâr {pct(risk.tp1_pct)} ve {pct(risk.tp2_pct)} olunca satış. Miktarı bot
-            hesaplar. Bu kurallar Bot Ayarları → Risk sekmesinden gelir.
+            {symbol} için {side} işlemi piyasa fiyatından, {usedLeverage}x kaldıraçla açılır. Zarar durdur ve
+            iki kâr al emri, giriş dolduğu anda borsaya konur; ilk kâr alda pozisyonun bir kısmı, ikincide
+            kalanı satılır.
           </span>
         </p>
+
+        {(marginProblem || levelError) && (
+          <p className="text-xs font-semibold text-down" role="alert">
+            {marginProblem ?? levelError}
+          </p>
+        )}
 
         {blocked ? (
           <p className="text-xs font-semibold text-down">
@@ -165,12 +342,16 @@ export function ManualTrade({
             </Link>
           </p>
         ) : requestId ? (
-          <div className="flex flex-wrap items-center gap-2 rounded-md border border-warn/40 p-2">
-            <span className="text-xs text-ink">
-              {symbol} · {direction === 'long' ? 'LONG' : 'SHORT'} · {Math.min(leverage, maxLeverage)}x.
-              Onaylıyor musunuz?
-            </span>
-            <span className="ml-auto flex gap-2">
+          <div className="space-y-2 rounded-md border border-warn/40 p-2">
+            <p className="text-xs text-ink">
+              {symbol} · {direction === 'long' ? 'LONG' : 'SHORT'} · {usedLeverage}x
+              {margin !== null ? ` · ${usd(margin)} USDT teminat` : ''}
+              {levels && distances
+                ? ` · zarar durdur ${formatLevel(levels.stop, mark ?? levels.stop)} (${signedPct(-distances.stop)}), kâr al ${formatLevel(levels.tp1, mark ?? levels.tp1)} / ${formatLevel(levels.tp2, mark ?? levels.tp2)}`
+                : ''}
+              . Onaylıyor musunuz?
+            </p>
+            <span className="flex justify-end gap-2">
               <Button onClick={() => setRequestId(null)}>Vazgeç</Button>
               <Button tone="primary" busy={busy} onClick={() => void submit()}>
                 Evet, işlemi aç
@@ -181,6 +362,7 @@ export function ManualTrade({
           <Button
             tone="primary"
             className="w-full"
+            disabled={invalid}
             onClick={() => {
               setMessage(null)
               setRequestId(newRequestId())
@@ -281,9 +463,14 @@ export function TradePage({ system, risk }: { system: SystemInfo | null; risk: R
               </Suspense>
             </Panel>
             <ManualTrade
+              key={symbol}
               symbol={symbol}
               risk={risk}
               hasKey={Boolean(keys.data?.length)}
+              keyId={keys.data?.find((key) => key.is_active)?.id ?? keys.data?.[0]?.id ?? null}
+              markPrice={
+                tick?.price ?? (Number(tradable.find((token) => token.symbol === symbol)?.price_usd) || null)
+              }
               onOpened={changed}
             />
           </div>

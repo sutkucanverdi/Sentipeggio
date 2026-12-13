@@ -724,6 +724,11 @@ export const api = {
     direction: 'long' | 'short'
     leverage: number
     request_id: string
+    /** Optional; omitted values come from the risk profile. */
+    margin_usdt?: string
+    stop_loss_pct?: string
+    tp1_pct?: string
+    tp2_pct?: string
   }) => post<ManualTradeResult>('/trades/manual', body),
   closePosition: (id: string, fraction = 1, requestId = 'full') =>
     post<Position>(`/trades/positions/${id}/close`, { fraction: String(fraction), request_id: requestId }),

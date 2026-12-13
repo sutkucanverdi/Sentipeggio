@@ -131,6 +131,45 @@ def open_credentials(cipher: SecretCipher, key: UserExchangeKey) -> ExchangeCred
 
 
 @dataclass(frozen=True, slots=True)
+class ManualLevels:
+    """What a person typed in the manual trade form; None keeps the risk profile's value.
+
+    The levels are distances from the fill, so they follow the real entry price.
+    """
+
+    margin_usdt: Decimal | None = None
+    stop_loss_pct: Decimal | None = None
+    tp1_pct: Decimal | None = None
+    tp2_pct: Decimal | None = None
+
+
+def apply_manual_levels(limits: RiskLimits, levels: ManualLevels, equity: Decimal) -> RiskLimits:
+    """The profile's limits with the user's choices in place.
+
+    Margin may be lower than the per-trade cap, never higher. A stop and the
+    take-profits may be set freely within what RiskLimits and the liquidation check
+    allow, so a stop can never be removed or pushed past liquidation.
+    """
+    changes: dict[str, Decimal] = {}
+    if levels.margin_usdt is not None:
+        if equity <= 0:
+            raise RiskViolation("no_equity", "account equity must be positive")
+        fraction = levels.margin_usdt / equity
+        if fraction > limits.max_capital_per_trade:
+            raise RiskViolation(
+                "capital_limit",
+                f"margin above {limits.max_capital_per_trade:.0%} of equity "
+                f"({equity * limits.max_capital_per_trade:.2f} USDT)",
+            )
+        changes["max_capital_per_trade"] = fraction
+    for field in ("stop_loss_pct", "tp1_pct", "tp2_pct"):
+        value = getattr(levels, field)
+        if value is not None:
+            changes[field] = value
+    return replace(limits, **changes) if changes else limits
+
+
+@dataclass(frozen=True, slots=True)
 class DispatchOutcome:
     user_id: str
     status: str
@@ -799,6 +838,7 @@ class ExecutionOrchestrator:
         direction: SignalDirection,
         leverage: int,
         request_id: str,
+        levels: ManualLevels | None = None,
     ) -> DispatchOutcome:
         """A trade the user asks for. It skips the signal gates, never the risk rules.
 
@@ -810,7 +850,9 @@ class ExecutionOrchestrator:
         if direction is SignalDirection.NEUTRAL:
             raise RiskViolation("invalid_direction", "choose long or short")
         async with user_lock(user_id):
-            return await self._open_manual(user_id, token, direction, leverage, request_id)
+            return await self._open_manual(
+                user_id, token, direction, leverage, request_id, levels or ManualLevels()
+            )
 
     async def _open_manual(
         self,
@@ -819,6 +861,7 @@ class ExecutionOrchestrator:
         direction: SignalDirection,
         leverage: int,
         request_id: str,
+        levels: ManualLevels,
     ) -> DispatchOutcome:
         # Re-read under the lock: the kill switch may have been set while waiting for it.
         profile = await self.session.get(RiskProfile, user_id, populate_existing=True)
@@ -842,6 +885,7 @@ class ExecutionOrchestrator:
             state = replace(await self._portfolio(profile, symbol, equity), auto_trade_enabled=True)
             try:
                 assert_can_open(state, limits)
+                limits = apply_manual_levels(limits, levels, equity)
             except RiskViolation as exc:
                 self._audit(user_id, "manual_trade_blocked", {"symbol": symbol, "code": exc.code})
                 await self.session.commit()

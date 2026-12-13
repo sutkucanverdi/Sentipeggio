@@ -22,7 +22,9 @@ from tests.test_phase5_platform import (  # noqa: F401
 )
 
 
-async def manual(http, headers, symbol="ARB", direction="long", leverage=1, request_id=None):
+async def manual(
+    http, headers, symbol="ARB", direction="long", leverage=1, request_id=None, **levels
+):
     return await http.post(
         "/api/v1/trades/manual",
         headers=headers,
@@ -31,6 +33,7 @@ async def manual(http, headers, symbol="ARB", direction="long", leverage=1, requ
             "direction": direction,
             "leverage": leverage,
             "request_id": request_id or uuid.uuid4().hex,
+            **levels,
         },
     )
 
@@ -105,6 +108,56 @@ class TestManualOpen:
     async def test_unknown_token_is_404(self, client, tokens):  # noqa: F811
         headers = await trader(client)
         assert (await manual(client, headers, symbol="NOPE")).status_code == 404
+
+
+class TestManualLevels:
+    async def test_chosen_margin_stop_and_take_profits_are_used(self, client, tokens):  # noqa: F811
+        headers = await trader(client)
+        body = (
+            await manual(
+                client, headers, margin_usdt="50", stop_loss_pct="0.05",
+                tp1_pct="0.04", tp2_pct="0.08",
+            )
+        ).json()
+        assert body["status"] == "filled", body
+        position = body["position"]
+        entry = D(position["entry_price"])
+        assert abs(D(position["margin_usd"]) - D(50)) <= D("0.5")
+        assert abs(D(position["stop_price"]) / entry - D("0.95")) <= D("0.001")
+        assert abs(D(position["tp1_price"]) / entry - D("1.04")) <= D("0.001")
+        assert abs(D(position["tp2_price"]) / entry - D("1.08")) <= D("0.001")
+
+    async def test_short_levels_mirror(self, client, tokens):  # noqa: F811
+        headers = await trader(client)
+        body = (
+            await manual(client, headers, direction="short", stop_loss_pct="0.02", tp1_pct="0.03",
+                         tp2_pct="0.06")
+        ).json()
+        position = body["position"]
+        entry = D(position["entry_price"])
+        assert abs(D(position["stop_price"]) / entry - D("1.02")) <= D("0.001")
+        assert abs(D(position["tp2_price"]) / entry - D("0.94")) <= D("0.001")
+
+    async def test_margin_above_the_cap_is_refused(self, client, tokens):  # noqa: F811
+        headers = await trader(client)
+        body = (await manual(client, headers, margin_usdt="500")).json()
+        assert (body["status"], body["reason"]) == ("blocked", "capital_limit")
+        assert await positions(client, headers) == []
+
+    async def test_take_profits_must_ascend(self, client, tokens):  # noqa: F811
+        headers = await trader(client)
+        body = (await manual(client, headers, tp1_pct="0.08", tp2_pct="0.04")).json()
+        assert (body["status"], body["reason"]) == ("blocked", "take_profit_order")
+
+    async def test_a_stop_past_liquidation_is_refused(self, client, tokens):  # noqa: F811
+        headers = await trader(client, max_leverage=3)
+        body = (await manual(client, headers, leverage=3, stop_loss_pct="0.4")).json()
+        assert body["reason"] == "stop_beyond_liquidation"
+        assert await positions(client, headers) == []
+
+    async def test_a_missing_stop_cannot_be_sent(self, client, tokens):  # noqa: F811
+        headers = await trader(client)
+        assert (await manual(client, headers, stop_loss_pct="0")).status_code == 422
 
 
 class TestCloseOne:
