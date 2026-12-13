@@ -4,7 +4,7 @@
 
 Güvenlik açıklarını **herkese açık issue olarak açmayın**. Bunun yerine GitHub'ın özel bildirim kanalını kullanın:
 
-1. Depodaki **Security** sekmesini açın: <https://github.com/sutkucanverdi/ChainPulse-ai/security/advisories/new>
+1. Depodaki **Security** sekmesini açın: <https://github.com/sutkucanverdi/Sentipeggio/security/advisories/new>
 2. **Report a vulnerability** ile özel bir güvenlik bildirimi (security advisory) oluşturun.
 
 Bu seçenek görünmüyorsa, ayrıntı vermeden bir issue açıp özel bir iletişim kanalı isteyin.

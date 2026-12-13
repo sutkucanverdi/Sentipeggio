@@ -2,7 +2,7 @@
 
 ![Sentipeggio](docs/images/logo.svg)
 
-[![CI](https://github.com/sutkucanverdi/ChainPulse-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/sutkucanverdi/ChainPulse-ai/actions/workflows/ci.yml)
+[![CI](https://github.com/sutkucanverdi/Sentipeggio/actions/workflows/ci.yml/badge.svg)](https://github.com/sutkucanverdi/Sentipeggio/actions/workflows/ci.yml)
 
 **Kripto dünyasındaki haberleri anlık okuyan, Türkçe özetleyen ve isterseniz Binance vadeli hesabınızda sizin kurallarınızla işlem açan, kendi bilgisayarınızda çalışan açık kaynak bir yardımcı.**
 
@@ -101,15 +101,15 @@ Telegram'dan bildirim almak için: **Bot Ayarları → Bildirimler**.
 
 **Bilgisayarım kapanınca ne olur?** Uygulama durur; bot da durur. Açık işlemlerinizin zarar durdur ve kâr al emirleri Binance'te durduğu için çalışmaya devam eder.
 
-**Bir sorun buldum.** Lütfen [GitHub Issues](https://github.com/sutkucanverdi/ChainPulse-ai/issues) üzerinden bildirin. Güvenlik açıkları için [SECURITY.md](SECURITY.md).
+**Bir sorun buldum.** Lütfen [GitHub Issues](https://github.com/sutkucanverdi/Sentipeggio/issues) üzerinden bildirin. Güvenlik açıkları için [SECURITY.md](SECURITY.md).
 
 ## Durum
 
 Sentipeggio genç bir proje. Bilinmesi gerekenler:
 
-- Binance test hesabında uçtan uca gerçek emir henüz doğrulanmadı ([#6](https://github.com/sutkucanverdi/ChainPulse-ai/issues/6)). Borsa katmanı daha önce OKX demo hesabında uçtan uca denendi.
+- Binance test hesabında uçtan uca gerçek emir henüz doğrulanmadı ([#6](https://github.com/sutkucanverdi/Sentipeggio/issues/6)). Borsa katmanı daha önce OKX demo hesabında uçtan uca denendi.
 - Botun haberle işlem yapmasının kazandırıp kazandırmadığı henüz bilinmiyor; isabet kaydı bunu ölçmek için var.
-- Açık işler ve fikirler: [Issues](https://github.com/sutkucanverdi/ChainPulse-ai/issues).
+- Açık işler ve fikirler: [Issues](https://github.com/sutkucanverdi/Sentipeggio/issues).
 
 ## Geliştiriciler için
 
