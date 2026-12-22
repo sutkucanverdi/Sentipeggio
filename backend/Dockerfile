@@ -4,7 +4,9 @@ WORKDIR /srv
 RUN useradd --create-home --uid 10001 sentipeggio
 
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# ccxt brings orjson but works without it. Every orjson release so far has unfixed memory
+# errors (PYSEC-2026-4403 to 4406), so it is left out; see app/__init__.py.
+RUN pip install --no-cache-dir -r requirements.txt && pip uninstall -y orjson
 
 COPY alembic.ini .
 COPY alembic ./alembic
