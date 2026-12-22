@@ -1,5 +1,7 @@
 # Sentipeggio — İnceleme Raporu
 
+> **Geçmiş belge.** Projenin Kasım 2026'daki halini anlatır; buradaki bulguların çoğu o zamandan beri düzeltildi. Güncel durum için [README](README.md) ve [yol haritası](docs/ROADMAP.md).
+
 Tarih: 12 Kasım 2026 · Kapsam: `ui-friendly-dashboard` dalı (PR #1), commit `2fda744`
 
 ## Kısa sonuç

@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Güvenlik açığı / Security vulnerability
+    url: https://github.com/sutkucanverdi/Sentipeggio/security/policy
+    about: Açıkları herkese açık yazmayın; özel bildirim yolunu kullanın. / Please report privately.

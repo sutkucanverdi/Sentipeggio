@@ -1,0 +1,22 @@
+name: Özellik öner / Feature request
+description: Eksik bulduğunuz ya da daha iyi olabilecek bir şey
+labels: [enhancement]
+body:
+  - type: textarea
+    id: sorun
+    attributes:
+      label: Hangi sorunu çözer? / What problem does it solve?
+      description: Önce ihtiyacı anlatın, sonra çözümü.
+    validations:
+      required: true
+  - type: textarea
+    id: oneri
+    attributes:
+      label: Öneriniz / Your idea
+  - type: checkboxes
+    id: sinirlar
+    attributes:
+      label: Kontrol / Check
+      options:
+        - label: "[Yol haritasına](https://github.com/sutkucanverdi/Sentipeggio/blob/main/docs/ROADMAP.md) ve açık issue'lara baktım. / I looked at the roadmap and open issues."
+        - label: Öneri risk tavanlarını gevşetmiyor ve para çekme yetkisi istemiyor. / It does not loosen the risk ceilings or need withdrawal rights.

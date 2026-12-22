@@ -1,13 +1,15 @@
 # Katkıda bulunma
 
-Katkılar memnuniyetle karşılanır. Başlamadan önce [README](README.md), [docs/GELISTIRICI.md](docs/GELISTIRICI.md) ve [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) dosyalarını okuyun.
+Katkılar memnuniyetle karşılanır. Başlamadan önce [README](README.md), [docs/GELISTIRICI.md](docs/GELISTIRICI.md) ve [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) dosyalarını okuyun. Nereden başlayacağınızı bilmiyorsanız [yol haritasına](docs/ROADMAP.md) bakın. Projede [davranış kuralları](CODE_OF_CONDUCT.md) geçerlidir.
+
+*Issues and pull requests in English are welcome.*
 
 ## Değişmez kural
 
-Hiçbir değişiklik **canlı işlem ekleyemez** ve **sabit risk sınırlarını gevşetemez**. Şunları yapan bir katkı kabul edilmez:
+Hiçbir değişiklik **gerçek para kilitlerini** ve **sabit risk sınırlarını gevşetemez**. Şunları yapan bir katkı kabul edilmez:
 
-- `EXECUTION_MODE` için `mock` ve `testnet` dışında bir değer eklemek, sandbox zorlamasını veya testnet zincir kimliği denetimini atlamak ya da koşula bağlamak
-- `app/core/constants.py` içindeki tavanları (%2 sermaye, 3x kaldıraç, %2 teyit, %3 havuz payı) yükseltmek veya bunları tekrar eden API doğrulamasını ve veritabanı CHECK kısıtlarını kaldırmak
+- gerçek hesabın iki kilidinden (`LIVE_TRADING_ENABLED=true` ve anahtarda `environment="live"`) birini kaldırmak ya da varsayılan olarak açmak; test anahtarının sandbox zorlamasını veya testnet zincir kimliği denetimini atlamak
+- `app/core/constants.py` içindeki tavanları (%5 sermaye, 5x kaldıraç, %3 havuz payı; varsayılan %2 ve 3x) ya da olay sinyallerindeki %2 teyidi gevşetmek veya bunları tekrar eden API doğrulamasını ve veritabanı CHECK kısıtlarını kaldırmak
 - stop ve kâr al emirleri olmadan pozisyon açılabilen bir yol eklemek
 - para çekme yetkili ya da yetkisi doğrulanamayan anahtarların kabul edilmesini sağlamak
 - sırları şifresiz saklamak veya günlüklere yazmak
@@ -46,7 +48,7 @@ cd backend
 
 ```bash
 cd frontend
-npx tsc --noEmit
+npx tsc -b
 npm test
 npm run build
 ```
@@ -58,7 +60,7 @@ Testler bellek içi SQLite, mock borsa ve mock RPC ile çalışır; ortamı `bac
 - **Risk kuralları saf fonksiyondur.** `app/trading/risk.py`, `app/intelligence/confirmation.py` ve `app/intelligence/detectors.py` G/Ç yapmaz; veritabanı, ağ ve saat bu modüllere parametre olarak girer.
 - **Para için `Decimal`.** Fiyat, miktar, bakiye ve kâr/zarar hesaplarında `float` kullanılmaz; borsadan gelen sayılar `Decimal(str(deger))` ile çevrilir.
 - **Her kuralın testi vardır.** Yeni bir kural ya da sınır, hem izin verilen hem reddedilen durumu gösteren testlerle gelir. Bir hata düzeltmesi, hatayı yeniden üreten bir testle gelir.
-- **Yalnızca mock ve testnet.** Yeni borsa veya zincir kodu `create_exchange_client` ve `connect_testnet` üzerinden geçer; bu denetimleri atlayan ikinci bir istemci yolu açılmaz.
+- **Tek istemci yolu.** Yeni borsa veya zincir kodu `create_exchange_client` ve `connect_testnet` üzerinden geçer; bu denetimleri atlayan ikinci bir istemci yolu açılmaz.
 - **Emirler idempotent olmalıdır.** Emir gönderen her yol `client_order_id` ile belirlenimci bir kimlik üretir; emir gönderimi otomatik yeniden denenmez.
 - **Sırlar** `SecretCipher` ile ve sahibine bağlı bir bağlamla şifrelenir; `repr`, günlük ve API yanıtlarında görünmez.
 - **Stil:** ruff ayarları `backend/pyproject.toml` içindedir (satır uzunluğu 100; `E`, `F`, `I`, `B`, `UP`, `ASYNC`, `S`). Tip ipuçları kullanılır. Kod ve yorumlar İngilizce; arayüz metinleri ve kullanıcıya dönük belgeler Türkçedir. Yorumlar ne yapıldığını değil, neden yapıldığını söyler.

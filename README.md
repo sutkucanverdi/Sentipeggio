@@ -1,5 +1,7 @@
 # Sentipeggio
 
+**Türkçe** · [English](README.en.md)
+
 ![Sentipeggio](docs/images/logo.svg)
 
 [![CI](https://github.com/sutkucanverdi/Sentipeggio/actions/workflows/ci.yml/badge.svg)](https://github.com/sutkucanverdi/Sentipeggio/actions/workflows/ci.yml)
@@ -8,13 +10,14 @@
 
 Adı *sentiment* (piyasa duyarlılığı) ile *arpeggio*'nun birleşimi: haberler bir arpej gibi, nota nota okunur.
 
-![Özet: bakiye, botlar ve botun neden işlem açtığı ya da açmadığı](docs/images/ozet.png)
+![Özet: haberlerin üzerine işaretlendiği fiyat grafiği, hesap, kurulum adımları ve botlar](docs/images/ozet.png)
 
 > [!WARNING]
 > **Bu bir yatırım tavsiyesi aracı değildir ve kazanç garantisi vermez.** Kaldıraçlı vadeli işlem, yatırdığınız paranın hızla kaybedilmesine yol açabilir. Sentipeggio varsayılan olarak **sanal parayla** (Binance test hesabı) çalışır. Gerçek para iki ayrı kilidin ikisi de açılmadan kullanılamaz. Uygulamanın kendi ölçümü, haberlere ve fiyata dayalı yön tahmininin şimdiye kadar şanstan belirgin şekilde iyi olmadığını gösteriyor; bunu ekranda da açıkça yazar.
 
 ## Ne yapar?
 
+- **Özet:** Haberler, geldikleri anda fiyat grafiğinin üzerine işaretlenir. Bir habere dokununca ne dediğini ve fiyatın o andan beri ne yaptığını görürsünüz. Bakiyeniz, açık işlemleriniz ve botların durumu da aynı sayfadadır.
 - **Canlı Haberler:** CoinDesk, Cointelegraph, Decrypt, The Block, Türkçe kripto siteleri ve Binance duyuruları dahil 20'ye yakın kaynaktan haberleri dakikada bir toplar. Yapay zekâ (Google Gemini) her haberi iki cümleyle Türkçe özetler, fiyata etkisini 0–100 arasında puanlar ve yönünü (yükseliş, düşüş, nötr) söyler. Kripto dışı haberler ayıklanır.
 - **Coin İncele:** BTC, ETH, SOL ve 12 büyük coin daha için Binance'ten saniye saniye canlı fiyat ve grafik. Önümüzdeki 7 gün için sade dille yazılmış senaryolar ve bu senaryoların geçmişte ne kadar tuttuğu. Fiyat alarmı ve "her ay 1.000 TL ile alsaydım ne olurdu?" hesaplayıcısı.
 - **Otomatik Pilot:** Etkisi yüksek bir haber gelince bot haberi, coinin son 48 saatlik fiyat hareketini ve sizin limitlerinizi değerlendirir; işlem açıp açmamaya karar verir ve nedenini Türkçe yazar. Ne kadar özgür olacağına siz karar verirsiniz: **tam otomatik**, **her işlemi bana sor** ya da **yalnızca büyük işlemlerde sor**.
@@ -122,6 +125,10 @@ Uygulama kendi bilgisayarınızda çalışır ve geliştiricisine hiçbir veri g
 
 E-posta adresiniz, parolanız ve borsa anahtarlarınız bu servislere eklenmez (anahtar, yalnızca kendi borsanıza yapılan isteği imzalar). Hesabınızı ve bütün verilerinizi **Bot Ayarları → Hesap** bölümünden silebilirsiniz.
 
+## Benzer projelerden farkı
+
+Kendi stratejinizi yazıp geçmiş veride sınamak istiyorsanız [Freqtrade](https://github.com/freqtrade/freqtrade), [Jesse](https://github.com/jesse-ai/jesse), [Hummingbot](https://github.com/hummingbot/hummingbot) ya da [OctoBot](https://github.com/Drakkar-Software/OctoBot) daha uygun; hepsi daha olgun ve Sentipeggio'da strateji geçmiş testi yok. Sentipeggio haberle çalışan, Türkçe, kod istemeyen ve kendi isabetini şansla karşılaştırıp gösteren bir yardımcı arayanlar için. Ayrıntılı karşılaştırma ve sıradaki işler: [yol haritası](docs/ROADMAP.md).
+
 ## Durum
 
 Sentipeggio genç bir proje. Bilinmesi gerekenler:
@@ -134,7 +141,8 @@ Sentipeggio genç bir proje. Bilinmesi gerekenler:
 
 - [docs/GELISTIRICI.md](docs/GELISTIRICI.md): Docker'sız kurulum, testler, veritabanı göçleri, güvenlik modeli, tasarım kararları
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): bir verinin kaynaktan emre nasıl aktığı
-- [CONTRIBUTING.md](CONTRIBUTING.md): katkı kuralları
+- [CONTRIBUTING.md](CONTRIBUTING.md): katkı kuralları · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md): davranış kuralları
+- [CHANGELOG.md](CHANGELOG.md): sürümlerde ne değişti
 - [SECURITY.md](SECURITY.md): güvenlik açığı bildirme
 
 Panelin "Gelişmiş" bölümündeki araçlar (grafik ve elle işlem, olay sinyalleri, Token Röntgeni) geliştirici rehberinde anlatılır.

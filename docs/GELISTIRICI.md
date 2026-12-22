@@ -15,6 +15,7 @@ Veri kaynakları → Kural dedektörleri → RAG + LLM analizi → %2 piyasa tey
 - **Coin İncele (yeni başlayanlar için):** 15 büyük coin (BTC, ETH, SOL, XRP, BNB, DOGE, ADA, TRX, AVAX, LINK, DOT, LTC, BCH, TON, SUI) için gerçek fiyat, sade Türkçe özet ve önümüzdeki 7 gün için yükseliş / yatay / düşüş senaryoları. Senaryolar iki türlü gösterilir: yalnızca fiyat geçmişine göre ve son haberler de hesaba katılınca. Her senaryonun yanında dürüstlük kutusu durur: aynı yöntem geçen yılın her gününde, yalnızca o güne kadarki veriyle yeniden çalıştırılır ve isabet oranı "hiç analiz yapmadan tahmin" ile karşılaştırılır. Panel her gün bir tahmin kaydeder ve 7 gün sonra tutup tutmadığını kendisi işaretler. Aynı sayfadan demo parayla işlem açılır; mock modda bu coinlerin fiyatı gerçek piyasayı izler. Fiyatlar Binance/OKX'in herkese açık uçlarından **API anahtarı olmadan, yalnızca okunarak** alınır; haberler CoinDesk, Cointelegraph ve Decrypt RSS akışlarından gelir ve `GEMINI_API_KEY` varsa Gemini, yoksa kelime sayımıyla değerlendirilir.
 - **Fiyat alarmı:** "BTC 55.000 $ altına inerse haber ver". Alarm bir kez çalışır ve kendini kapatır; bağlıysa Telegram ya da webhook ile bildirilir, değilse panelde görünür.
 - **Düzenli alım (DCA) hesaplayıcısı:** "Son 24 ayda her ay 1.000 TL ile BTC alsaydım?" sorusunu gerçek geçmiş fiyatlarla yanıtlar. TL tutarlar her alım günündeki USDT/TRY kuruyla çevrilir ve sonuç, aynı TL'yi dolar olarak tutmakla karşılaştırılır.
+- **Özet'teki fiyat hikâyesi:** `components/PriceStory.tsx` gerçek mumlardan bir fiyat çizgisi çizer ve Gemini'nin okuduğu haberleri yayımlandıkları ana işaretler. Hesap `lib/priceStory.ts` içindedir ve testlidir.
 - **Kurulum adımları:** Özet sayfasında borsa bağlantısı, haber botu ve ilk deneme işlemi tamamlanana kadar duran üç adımlık liste.
 - **Bot özeti:** `GET /api/v1/bot/activity` son 24 saatte kaç haberin botun hangi kapısında elendiğini sayar; panel bundan botun neden işlem açmadığını yazar.
 - **Uygulamanın açmadığı pozisyonlar:** borsada olup uygulamada kaydı olmayan pozisyonlar ayrı gösterilir ve kapatılabilir. Tek yönlü modda emirler birbirine karıştığı için aynı piyasada yeni giriş reddedilir (`venue_position_exists`).
@@ -80,6 +81,14 @@ npm run dev
 <http://localhost:5173> adresini açıp demo hesabıyla giriş yapın (`demo@example.com` / `demo-password-123`; yalnızca `app.seed` çalıştırılan mock veritabanında vardır). Demo verisi kurgusaldır.
 
 Sinyal akışındaki simülatörle bir olay tetikleyip piyasayı kart üzerinden hareket ettirebilirsiniz. Mock modda anahtarında `withdraw` geçen API anahtarları para çekme yetkili kabul edilir, reddedilme akışını böyle görebilirsiniz.
+
+## Giriş ekranının manzarası
+
+Giriş ekranındaki ada ve deniz bir fotoğraf ya da hazır görsel değildir; projenin kendi koduyla çizilir ve aynı lisansla (AGPL-3.0) gelir. Gökyüzü ve ada günün dört vakti için önceden çizilip WebP olarak saklanır (`frontend/src/assets/scene/`), deniz tarayıcıda WebGL ile canlı çizilir (`components/sea.ts`). Deniz saniyede en fazla 30 kare çizer, yavaş ekran kartında çözünürlüğü kendiliğinden düşürür, sekme arkadayken durur; WebGL yoksa ya da kullanıcı hareketi azalttıysa durağan görüntü kalır.
+
+Görselleri yeniden çizmek için `python tools/scene/serve.py KLASÖR` çalıştırıp yazdığı adresi açın; gölgelendirici `tools/scene/backdrop.frag` içindedir.
+
+Yazı tipleri IBM Plex ve Instrument Serif'tir (SIL Open Font License 1.1); npm paketlerinden derlemeye girer, dışarıdan yüklenmez.
 
 ## Docker
 
@@ -207,4 +216,5 @@ Güvenlik açığı bildirmek için [SECURITY.md](../SECURITY.md) dosyasına bak
 - DEX katmanı Uniswap V2 arayüzlü router'ları destekler. V3 ve Solana yoktur.
 - `scan_large_transfers` ve `MempoolListener` hazırdır ancak zamanlanmış işlere bağlı değildir: etiketli borsa cüzdan listesi ve salt-okunur bir RPC gerekir. Mempool yalnızca izleme içindir.
 - Gerçekleşen PnL, CEX işlemlerinde iki taraf için komisyon düşülerek hesaplanır: `(giriş + çıkış) × miktar × EXCHANGE_FEE_RATE` (varsayılan %0,075). Fonlama dahil değildir; DEX havuz ücreti swap fiyatının içindedir.
+- `orjson` bilerek kullanılmaz: bugüne kadarki bütün sürümlerinde düzeltilmemiş bellek hataları var (PYSEC-2026-4403 ile 4406 arası). ccxt onsuz standart JSON ayrıştırıcısıyla çalışır (`app/__init__.py`, `Dockerfile`).
 - Hız sınırı süreç içidir; birden fazla API kopyasında proxy'de de uygulanmalıdır.

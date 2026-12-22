@@ -1,0 +1,45 @@
+name: Hata bildir / Bug report
+description: Bir şey beklediğiniz gibi çalışmadıysa
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **API anahtarı, parola ya da e-posta adresi yazmayın**; ekran görüntülerinde de görünmesinler.
+        Güvenlik açığı bulduysanız burayı değil, [güvenlik bildirimini](https://github.com/sutkucanverdi/Sentipeggio/security/policy) kullanın.
+        English is welcome too.
+  - type: textarea
+    id: olan
+    attributes:
+      label: Ne oldu? / What happened?
+      description: Ne yaptınız, ne bekliyordunuz, ne oldu?
+    validations:
+      required: true
+  - type: textarea
+    id: adimlar
+    attributes:
+      label: Yeniden görmek için adımlar / Steps to reproduce
+      placeholder: |
+        1. …
+        2. …
+  - type: dropdown
+    id: hesap
+    attributes:
+      label: Hangi hesapla? / Which account?
+      options:
+        - Borsa bağlı değil / No exchange connected
+        - Test hesabı (sanal para) / Demo account
+        - Gerçek hesap / Real account
+    validations:
+      required: true
+  - type: input
+    id: ortam
+    attributes:
+      label: Ortam / Environment
+      placeholder: Windows 11, Docker Desktop 4.x, Chrome
+  - type: textarea
+    id: gunluk
+    attributes:
+      label: Günlük / Logs
+      description: "`docker compose logs api --tail 100` çıktısı; varsa kişisel bilgileri silin."
+      render: text
