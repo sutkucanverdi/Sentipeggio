@@ -15,7 +15,9 @@ Veri kaynakları → Kural dedektörleri → RAG + LLM analizi → %2 piyasa tey
 - **Coin İncele (yeni başlayanlar için):** 15 büyük coin (BTC, ETH, SOL, XRP, BNB, DOGE, ADA, TRX, AVAX, LINK, DOT, LTC, BCH, TON, SUI) için gerçek fiyat, sade Türkçe özet ve önümüzdeki 7 gün için yükseliş / yatay / düşüş senaryoları. Senaryolar iki türlü gösterilir: yalnızca fiyat geçmişine göre ve son haberler de hesaba katılınca. Her senaryonun yanında dürüstlük kutusu durur: aynı yöntem geçen yılın her gününde, yalnızca o güne kadarki veriyle yeniden çalıştırılır ve isabet oranı "hiç analiz yapmadan tahmin" ile karşılaştırılır. Panel her gün bir tahmin kaydeder ve 7 gün sonra tutup tutmadığını kendisi işaretler. Aynı sayfadan demo parayla işlem açılır; mock modda bu coinlerin fiyatı gerçek piyasayı izler. Fiyatlar Binance/OKX'in herkese açık uçlarından **API anahtarı olmadan, yalnızca okunarak** alınır; haberler CoinDesk, Cointelegraph ve Decrypt RSS akışlarından gelir ve `GEMINI_API_KEY` varsa Gemini, yoksa kelime sayımıyla değerlendirilir.
 - **Fiyat alarmı:** "BTC 55.000 $ altına inerse haber ver". Alarm bir kez çalışır ve kendini kapatır; bağlıysa Telegram ya da webhook ile bildirilir, değilse panelde görünür.
 - **Düzenli alım (DCA) hesaplayıcısı:** "Son 24 ayda her ay 1.000 TL ile BTC alsaydım?" sorusunu gerçek geçmiş fiyatlarla yanıtlar. TL tutarlar her alım günündeki USDT/TRY kuruyla çevrilir ve sonuç, aynı TL'yi dolar olarak tutmakla karşılaştırılır.
-- **İlk adımlar:** Özet sayfasında yeni kullanıcıyı coin incelemeye, alarm kurmaya ve ilk demo işleme götüren üç adımlık kart.
+- **Kurulum adımları:** Özet sayfasında borsa bağlantısı, haber botu ve ilk deneme işlemi tamamlanana kadar duran üç adımlık liste.
+- **Bot özeti:** `GET /api/v1/bot/activity` son 24 saatte kaç haberin botun hangi kapısında elendiğini sayar; panel bundan botun neden işlem açmadığını yazar.
+- **Uygulamanın açmadığı pozisyonlar:** borsada olup uygulamada kaydı olmayan pozisyonlar ayrı gösterilir ve kapatılabilir. Tek yönlü modda emirler birbirine karıştığı için aynı piyasada yeni giriş reddedilir (`venue_position_exists`).
 - **Token Röntgeni:** kilit açılımları, DAO oylamaları, denetim bulguları ve yüklediğiniz belgeler (metin, URL, PDF) üzerinde arama. LLM yorumu yalnızca kendisine verilen belge parçalarına atıf yapabilir.
 - **Belgelere sor:** Token Röntgeni'nde bir token hakkında düz Türkçe soru sorulur; yanıt yalnızca o token için eklenen belgelerden hazırlanır ve dayandığı bölümler gösterilir. Belgede cevap yoksa bunu söyler, yatırım tavsiyesi vermez. `GEMINI_API_KEY` yoksa belgelerden ilgili cümleler alıntılanır.
 - **Sinyal akışı:** yönü kural dedektörleri belirler, LLM onaylar veya engeller, emir ancak fiyat sinyal yönünde en az %2 hareket ederse açılır.
@@ -24,7 +26,7 @@ Veri kaynakları → Kural dedektörleri → RAG + LLM analizi → %2 piyasa tey
 - **Tek pozisyonu veya bir kısmını kapatma:** kısmi kapatmada kalan miktar için stop ve kâr al emirleri yeniden boyutlandırılır (kısmi kapatma yalnızca borsa pozisyonlarında vardır).
 - **Canlı kâr/zarar:** açık pozisyonlar güncel fiyatla değerlenir; gerçekleşen kâr/zarar komisyon düşülerek gösterilir.
 - **Fiyat grafiği:** mum grafiği üzerinde giriş, zarar durdur ve kâr al çizgileri ile alım/satım işaretleri.
-- **Sade Türkçe panel:** Özet, Sinyaller, İşlem, Token Röntgeni, Bot Ayarları ve İşlemler ve Kâr/Zarar sayfaları teknik bilgisi olmayan kullanıcıya göre yazılmıştır; ekranda her zaman "DEMO · SAHTE PARA" veya "TESTNET · SANAL PARA" etiketi durur.
+- **Sade Türkçe panel:** Özet, Sinyaller, İşlem, Token Röntgeni, Bot Ayarları ve İşlemler ve Kâr/Zarar sayfaları teknik bilgisi olmayan kullanıcıya göre yazılmıştır; üst çubukta her zaman botların durumu ve hangi hesabın kullanıldığı ("Test hesabı · sanal para", "Canlı hesap · gerçek para") yazar.
 - **Ana anahtar rotasyonu:** saklanan sırlar `python -m app.reseal_secrets` ile yeni ana anahtara taşınır.
 - **Testnet'te uçtan uca zincir:** `python -m app.run_testnet` ve `npm run dev:testnet` ile, mock demodan ayrı port ve veritabanında, borsanın demo hesabına karşı çalışır.
 - **Bildirimler:** Telegram ve imzalı webhook.
@@ -75,7 +77,7 @@ npm install
 npm run dev
 ```
 
-<http://localhost:5173> adresini açıp giriş ekranındaki demo düğmesini kullanın (`demo@example.com` / `demo-password-123`). Demo verisi kurgusaldır.
+<http://localhost:5173> adresini açıp demo hesabıyla giriş yapın (`demo@example.com` / `demo-password-123`; yalnızca `app.seed` çalıştırılan mock veritabanında vardır). Demo verisi kurgusaldır.
 
 Sinyal akışındaki simülatörle bir olay tetikleyip piyasayı kart üzerinden hareket ettirebilirsiniz. Mock modda anahtarında `withdraw` geçen API anahtarları para çekme yetkili kabul edilir, reddedilme akışını böyle görebilirsiniz.
 
@@ -94,9 +96,9 @@ docker compose up -d --build
 | `api` | `127.0.0.1:8000` | FastAPI. Varsayılan olarak arka plan işlerini de çalıştırır: fiyatlar, haberler, haber botu, isabet kaydı, raporlar. |
 | `postgres` | `127.0.0.1:5433` | PostgreSQL 16 + pgvector. Veriler `postgres-data` biriminde kalır; `docker compose down` silmez, `down -v` siler. |
 
-Portlar `WEB_HOST_PORT`, `API_HOST_PORT` ve `POSTGRES_HOST_PORT` ile değişir. Panel nginx arkasında olduğu için API'nin IP başına hız sınırı bütün kurulumu tek istemci sayar; tek kullanıcılı kurulumda sorun değildir.
+Portlar `WEB_HOST_PORT`, `API_HOST_PORT` ve `POSTGRES_HOST_PORT` ile değişir. nginx ziyaretçinin adresini `X-Forwarded-For` ile iletir ve API buna güvenir (`FORWARDED_ALLOW_IPS`); bu yüzden 8000 portunu ağa açmayın. `POSTGRES_PASSWORD` ile veritabanı parolasını ilk başlatmadan önce değiştirebilirsiniz.
 
-**İsteğe bağlı Celery profili.** `docker compose --profile celery up -d` Redis ve ayrı bir Celery işçisini de başlatır; işçi API'nin çalıştırdığı işlerin hepsini zamanlar. Bu profili kullanırken `backend/.env` içinde `RUN_INLINE_WORKER=false` yapın; yoksa işler iki kez çalışır. Kullanıcı başına işlem kilidi süreç içidir (#16), bu yüzden işleri tek bir süreçte tutmak daha güvenlidir.
+**İsteğe bağlı Celery profili.** `docker compose --profile celery up -d` Redis ve ayrı bir Celery işçisini de başlatır; işçi API'nin çalıştırdığı işlerin hepsini zamanlar. Bu profili `RUN_INLINE_WORKER=false docker compose --profile celery up -d` ile başlatın; API işleri kendisi çalıştırırken işçi boşta bekler, böylece hiçbir iş iki kez çalışmaz. Kullanıcı başına işlem kilidi süreç içidir (#16), bu yüzden işleri tek bir süreçte tutmak daha güvenlidir.
 
 ## Veritabanı göçleri
 
@@ -153,7 +155,7 @@ Testler bellek içi SQLite ve mock borsa ile çalışır; anahtar veya servis ge
 TEST_POSTGRES_URL=postgresql+asyncpg://sentipeggio:sentipeggio@127.0.0.1:5433/sentipeggio_test .venv/Scripts/python -m pytest -m postgres
 ```
 
-Arayüz için: `cd frontend && npx tsc --noEmit && npm run build`. Aynı adımlar her pull request'te [CI](../.github/workflows/ci.yml) tarafından çalıştırılır.
+Arayüz için: `cd frontend && npm test && npm run build`. Aynı adımlar her pull request'te [CI](../.github/workflows/ci.yml) tarafından çalıştırılır.
 
 ## Güvenlik modeli
 
@@ -191,7 +193,7 @@ Güvenlik açığı bildirmek için [SECURITY.md](../SECURITY.md) dosyasına bak
 
 ## Durum
 
-- Borsa katmanı **OKX demo hesabında uçtan uca doğrulandı**. Binance, Bybit ve Gate testnet'lerinde ve DEX tarafında gerçek ağda henüz çalıştırılmadı; bunlar mock borsa ve mock RPC ile test edildi.
+- Borsa katmanı **OKX demo hesabında uçtan uca doğrulandı**. Binance Demo Trading'de bağlantı, bakiye ve piyasa girişi çalıştı; stop ve kâr al emirleriyle tam bir işlem henüz doğrulanmadı. Bybit ve Gate testnet'lerinde ve DEX tarafında gerçek ağda henüz çalıştırılmadı; bunlar mock borsa ve mock RPC ile test edildi.
 - Zamanlanmış kaynaklar yalnızca Snapshot (DAO oylamaları) ve DefiLlama'dır (kilit açılımları). **Balina transferi ve denetim bulgusu sinyalleri henüz canlı veri kaynağına bağlı değil**; dedektörleri hazırdır ve şimdilik yalnızca simülatör senaryolarıyla tetiklenir.
 - **Sinyal stratejisinin geriye dönük testi henüz yok.** Coin İncele'deki 7 günlük senaryolar geçmiş veride sınanır ve sonucu sayfada gösterilir: fiyat aralığı haftaların yaklaşık %80'inde tutuyor, yön tahmini ise basit tahminden belirgin biçimde iyi değil. Sayfa bunu kullanıcıya açıkça söyler. Kârlılık hakkında hiçbir iddia yoktur.
 - Gerçek hesap işlemleri, `LIVE_TRADING_ENABLED=true` ve `environment="live"` anahtarı birlikte seçilirse gerçek para kullanır; testnet anahtarları sanal para kullanır.

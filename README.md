@@ -8,7 +8,7 @@
 
 Adı *sentiment* (piyasa duyarlılığı) ile *arpeggio*'nun birleşimi: haberler bir arpej gibi, nota nota okunur.
 
-![Sentipeggio giriş ekranı](docs/images/giris.png)
+![Özet: bakiye, botlar ve botun neden işlem açtığı ya da açmadığı](docs/images/ozet.png)
 
 > [!WARNING]
 > **Bu bir yatırım tavsiyesi aracı değildir ve kazanç garantisi vermez.** Kaldıraçlı vadeli işlem, yatırdığınız paranın hızla kaybedilmesine yol açabilir. Sentipeggio varsayılan olarak **sanal parayla** (Binance test hesabı) çalışır. Gerçek para iki ayrı kilidin ikisi de açılmadan kullanılamaz. Uygulamanın kendi ölçümü, haberlere ve fiyata dayalı yön tahmininin şimdiye kadar şanstan belirgin şekilde iyi olmadığını gösteriyor; bunu ekranda da açıkça yazar.
@@ -26,17 +26,17 @@ Adı *sentiment* (piyasa duyarlılığı) ile *arpeggio*'nun birleşimi: haberle
 - **Paranızı tutmaz.** Paranız Binance hesabınızda kalır. Uygulama yalnızca işlem yetkisi olan bir API anahtarı kullanır.
 - **Para çekemez.** Para çekme yetkisi olan anahtarlar reddedilir.
 - **Siz açmadıkça gerçek parayla işlem yapmaz.** Kurulumla birlikte gelen ayar sanal paradır.
-- **Verilerinizi bir sunucuya göndermez.** Her şey kendi bilgisayarınızda çalışır. Dışarıya giden yalnızca şunlardır: haber başlıkları ve özetleri (Gemini'ye, yorumlansın diye), fiyat istekleri (Binance'in herkese açık servisine) ve emirleriniz (borsanıza).
+- **Verilerinizi bize göndermez.** Her şey kendi bilgisayarınızda çalışır; izleme ya da analiz kodu yoktur. Dışarıya ne gittiği [aşağıda](#gizlilik) tek tek yazılı.
 
 ## Ekranlar
 
-| Özet | Canlı Haberler |
+| Canlı Haberler | Coin İncele |
 |---|---|
-| ![Özet: selam, canlı fiyatlar ve ilk adımlar](docs/images/ozet.png) | ![Canlı Haberler: Türkçe özet, etki puanı ve yön](docs/images/canli-haberler.png) |
+| ![Canlı Haberler: Türkçe özet, etki puanı ve yön](docs/images/canli-haberler.png) | ![Coin İncele: canlı fiyat ve grafik](docs/images/coin-incele.png) |
 
-| Coin İncele | Otomatik Pilot |
+| Otomatik Pilot | Giriş |
 |---|---|
-| ![Coin İncele: canlı fiyat ve grafik](docs/images/coin-incele.png) | ![Otomatik Pilot: onay ayarı](docs/images/otomatik-pilot.png) |
+| ![Otomatik Pilot: onay ayarı ve bot özeti](docs/images/otomatik-pilot.png) | ![Giriş ekranı](docs/images/giris.png) |
 
 | Botun isabet kaydı |
 |---|
@@ -62,7 +62,7 @@ Adı *sentiment* (piyasa duyarlılığı) ile *arpeggio*'nun birleşimi: haberle
      ./start.sh
      ```
 4. Betik ilk çalıştırmada Gemini anahtarınızı ve e-posta adresinizi sorar (ikisini de boş geçebilirsiniz). Gizli anahtarları sizin için üretir, uygulamayı kurar ve paneli tarayıcıda açar: <http://localhost:8080>
-5. Panelde **Kayıt ol** ile bir hesap oluşturun. Hesap yalnızca sizin bilgisayarınızda tutulur.
+5. Panelde **Hesap oluşturun** bağlantısıyla bir hesap açın. Hesap yalnızca sizin bilgisayarınızda tutulur. E-posta adresi yalnızca giriş adıdır: doğrulanmaz ve o adrese hiçbir şey gönderilmez.
 
 İlk kurulum birkaç dakika sürebilir; sonraki açılışlar birkaç saniye.
 
@@ -99,15 +99,34 @@ Telegram'dan bildirim almak için: **Bot Ayarları → Bildirimler**.
 
 **Binance dışındaki borsalar?** Bağlantı sihirbazı Binance içindir. Kod OKX, Bybit ve Gate.io'yu da destekler, ancak bunlar daha az denendi.
 
+**Bot açık ama işlem açmıyor, bozuk mu?** Büyük olasılıkla hayır. Özet ve Otomatik Pilot sayfalarındaki "Haber botu, son 24 saat" bölümü kaç haberin hangi aşamada elendiğini gösterir. Güçlü haber her gün gelmez.
+
+**Parolamı unuttum.** Sıfırlama e-postası yoktur. Uygulamanın klasöründe şunu çalıştırın: `docker compose exec api python -m app.reset_password e-posta@adresiniz`
+
 **Bilgisayarım kapanınca ne olur?** Uygulama durur; bot da durur. Açık işlemlerinizin zarar durdur ve kâr al emirleri Binance'te durduğu için çalışmaya devam eder.
 
 **Bir sorun buldum.** Lütfen [GitHub Issues](https://github.com/sutkucanverdi/Sentipeggio/issues) üzerinden bildirin. Güvenlik açıkları için [SECURITY.md](SECURITY.md).
+
+## Gizlilik
+
+Uygulama kendi bilgisayarınızda çalışır ve geliştiricisine hiçbir veri göndermez. Şu servislere bağlanır:
+
+| Nereye | Ne gider | Ne zaman |
+|---|---|---|
+| Haber siteleri, CryptoPanic | Yalnızca haber isteği | Dakikada bir |
+| Google Gemini | Haber metinleri, botun değerlendirdiği coinin fiyat hareketi ve sizin risk sınırlarınız, eklediğiniz belgeler ve onlar hakkında sorduğunuz sorular | Gemini anahtarı girdiyseniz |
+| Binance ve OKX | Herkese açık fiyat istekleri; tarayıcınız da canlı fiyat için Binance'e doğrudan bağlanır | Panel açıkken |
+| Borsa hesabınız | Emirleriniz ve bakiye sorguları | Anahtar bağladıysanız |
+| Snapshot, DefiLlama | Herkese açık olay verisi istekleri | Düzenli olarak |
+| Telegram ya da webhook adresiniz | İşlem, karar ve alarm bildirimleri | Siz eklediyseniz |
+
+E-posta adresiniz, parolanız ve borsa anahtarlarınız bu servislere eklenmez (anahtar, yalnızca kendi borsanıza yapılan isteği imzalar). Hesabınızı ve bütün verilerinizi **Bot Ayarları → Hesap** bölümünden silebilirsiniz.
 
 ## Durum
 
 Sentipeggio genç bir proje. Bilinmesi gerekenler:
 
-- Binance test hesabında uçtan uca gerçek emir henüz doğrulanmadı ([#6](https://github.com/sutkucanverdi/Sentipeggio/issues/6)). Borsa katmanı daha önce OKX demo hesabında uçtan uca denendi.
+- Binance test hesabında bağlantı, bakiye ve giriş emirleri çalıştı; zarar durdur ve kâr al emirleriyle birlikte tam bir işlem henüz doğrulanmadı ([#6](https://github.com/sutkucanverdi/Sentipeggio/issues/6)). Borsa katmanı daha önce OKX demo hesabında uçtan uca denendi.
 - Botun haberle işlem yapmasının kazandırıp kazandırmadığı henüz bilinmiyor; isabet kaydı bunu ölçmek için var.
 - Açık işler ve fikirler: [Issues](https://github.com/sutkucanverdi/Sentipeggio/issues).
 

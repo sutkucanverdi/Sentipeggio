@@ -42,7 +42,16 @@ Aşağıdakilerden birini bozan her davranış güvenlik açığı sayılır.
 - **İki kilitli gerçek hesap erişimi.** `EXECUTION_MODE=testnet` gerçek borsa bağlantı modudur, sanal para garantisi değildir. Testnet anahtarı yalnızca doğrulanmış sandbox istemcisinde çalışır. Gerçek para için hem sunucuda `LIVE_TRADING_ENABLED=true` hem kullanıcı anahtarında `environment="live"` gerekir; gerçek hesap istemcisi sandbox kullanmaz (`create_exchange_client`). DEX yalnızca izinli testnet zincirlerinde çalışır (`connect_testnet`).
 - **Kullanıcı URL'lerinde SSRF denetimi.** Belge adresleri ve webhook hedefleri yalnızca https ise ve genel IP adreslerine çözülüyorsa kabul edilir (`validate_public_url`).
 - **Sabit risk tavanları üç katmanda.** Risk motoru, API doğrulaması ve veritabanı CHECK kısıtları aynı tavanları ayrı ayrı uygular.
-- **Parolalar ve oturumlar.** Parolalar scrypt ile özetlenir; oturumlar süreli JWT'dir; giriş ve kayıt uç noktaları hız sınırlıdır.
+- **Parolalar ve oturumlar.** Parolalar scrypt ile özetlenir, kolay tahmin edilenler kabul edilmez. Oturumlar süreli JWT'dir; parola değişince önceki bütün oturumlar geçersiz olur. Giriş denemeleri hem IP adresi hem hesap başına sınırlıdır.
+- **Hesap silme.** Hesap silindiğinde şifreli anahtarlar, işlemler, bildirim kanalları ve günlük kayıtları da silinir. Açık işlem varken silinemez.
+- **Tarayıcı koruması.** Panel, yalnızca kendi dosyalarını çalıştıran bir Content-Security-Policy ile sunulur (`frontend/security-headers.conf`) ve başka bir sayfanın içine gömülemez. Reddedilen isteklerin yanıtları gönderilen değeri (parola, anahtar) tekrar etmez.
+- **Konteynerler** yetkisiz kullanıcıyla ve ek Linux yetkileri olmadan çalışır; portlar yalnızca `127.0.0.1` üzerinde açılır.
+
+## Bilinen sınırlar
+
+- E-posta adresi doğrulanmaz; yalnızca giriş adıdır.
+- Uygulama tek bilgisayarda, yerel kullanım için hazırlanmıştır. İnternete açacaksanız önüne HTTPS sunan bir vekil sunucu koyun, `REGISTRATION_ENABLED=false` yapın ve API portunu (8000) dışarıya açmayın.
+- Oturum anahtarı tarayıcının oturum deposunda (`sessionStorage`) durur ve sekme kapanınca silinir. Ortak bilgisayarda işiniz bitince çıkış yapın.
 
 ## Kullanıcılar için
 
