@@ -1,13 +1,17 @@
 @import '@fontsource-variable/ibm-plex-sans';
+@import '@fontsource/instrument-serif/400.css';
 @import 'tailwindcss';
 
 /*
- * Flat and dense, like the instruments it sits next to: solid surfaces, one-pixel lines,
- * one typeface, one accent. Colour is kept for meaning (gain, loss, warning, link).
+ * Working pages are flat and dense: solid surfaces, one-pixel lines, one accent, colour
+ * kept for meaning (gain, loss, warning, link). The login page and the top of the summary
+ * open onto the sea instead, with a serif for the few words that sit on it.
  * Every text colour clears WCAG AA on the panel colour.
  */
 @theme {
   --font-sans: 'IBM Plex Sans Variable', ui-sans-serif, system-ui, sans-serif;
+
+  --font-display: 'Instrument Serif', ui-serif, Georgia, serif;
 
   --color-base: #101214;
   --color-panel: #16191c;
@@ -91,6 +95,55 @@ select,
 textarea {
   transition-property: color, background-color, border-color;
   transition-duration: 100ms;
+}
+
+/* Words on the scenery. */
+.display {
+  font-family: var(--font-display);
+  font-weight: 400;
+  letter-spacing: -0.012em;
+}
+
+.on-sky {
+  text-shadow:
+    0 1px 2px rgb(6 10 18 / 0.45),
+    0 2px 26px rgb(6 10 18 / 0.5);
+}
+
+/* The lighthouse's flash: a hard centre, a wide glow, and the streak a lens leaves. */
+.lamp {
+  width: 0;
+  height: 0;
+  mix-blend-mode: screen;
+}
+.lamp::before,
+.lamp::after {
+  content: '';
+  position: absolute;
+  transform: translate(-50%, -50%);
+}
+.lamp::before {
+  width: 260px;
+  height: 260px;
+  background: radial-gradient(
+    closest-side,
+    #fff6e2 0,
+    #ffe2ac 2.2%,
+    rgb(255 201 124 / 0.55) 5%,
+    rgb(255 184 100 / 0.2) 16%,
+    rgb(255 176 96 / 0.06) 45%,
+    transparent
+  );
+}
+.lamp::after {
+  width: 420px;
+  height: 3px;
+  background: radial-gradient(closest-side, rgb(255 228 184 / 0.75), rgb(255 208 146 / 0.16) 40%, transparent);
+}
+
+/* A field in the login bar shows its focus on the bar. */
+.bar-field:focus-visible {
+  outline: none;
 }
 
 /* Loading placeholders. */

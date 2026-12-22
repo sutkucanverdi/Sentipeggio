@@ -16,7 +16,7 @@ import {
   PanelLeftOpen,
 } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Link, Navigate, NavLink, Route, Routes } from 'react-router-dom'
+import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import {
   api,
   ApiError,
@@ -30,6 +30,7 @@ import {
 } from './lib/api'
 import { environmentOf } from './lib/bot'
 import { KEYS_CHANGED, SessionContext } from './lib/session'
+import { ErrorBoundary } from './components/ErrorBoundary'
 import { Logo, LogoMark } from './components/Logo'
 import { MarketStrip } from './components/MarketStrip'
 import { Splash, useSplash } from './components/Splash'
@@ -171,6 +172,7 @@ function BotState({ bot, risk }: { bot: BotSettings | null; risk: RiskProfile | 
 }
 
 export default function App() {
+  const { pathname } = useLocation()
   const [authenticated, setAuthenticated] = useState(() => Boolean(getToken()))
   const [system, setSystem] = useState<SystemInfo | null>(null)
   const [email, setEmail] = useState('')
@@ -365,23 +367,25 @@ export default function App() {
             </p>
           )}
           <main className="mx-auto max-w-[1360px] px-4 pb-10 pt-5 md:px-6">
-            <Suspense fallback={<Loading />}>
-              <Routes>
-                <Route path="/" element={<HomePage system={system} risk={risk} onRiskChange={setRisk} />} />
-                <Route path="/news" element={<NewsPage />} />
-                <Route path="/autopilot" element={<AutopilotPage risk={risk} />} />
-                <Route path="/coins" element={<CoinsPage system={system} risk={risk} />} />
-                <Route path="/signals" element={<FeedPage system={system} />} />
-                <Route path="/trade" element={<TradePage system={system} risk={risk} />} />
-                <Route path="/token" element={<TokenXrayPage />} />
-                <Route
-                  path="/bot"
-                  element={<BotSettingsPage email={email} onRiskChange={riskChanged} onAccountDeleted={signOut} />}
-                />
-                <Route path="/history" element={<HistoryPage />} />
-                <Route path="*" element={<Navigate to="/" replace />} />
-              </Routes>
-            </Suspense>
+            <ErrorBoundary key={pathname}>
+              <Suspense fallback={<Loading />}>
+                <Routes>
+                  <Route path="/" element={<HomePage system={system} risk={risk} onRiskChange={setRisk} />} />
+                  <Route path="/news" element={<NewsPage />} />
+                  <Route path="/autopilot" element={<AutopilotPage risk={risk} />} />
+                  <Route path="/coins" element={<CoinsPage system={system} risk={risk} />} />
+                  <Route path="/signals" element={<FeedPage system={system} />} />
+                  <Route path="/trade" element={<TradePage system={system} risk={risk} />} />
+                  <Route path="/token" element={<TokenXrayPage />} />
+                  <Route
+                    path="/bot"
+                    element={<BotSettingsPage email={email} onRiskChange={riskChanged} onAccountDeleted={signOut} />}
+                  />
+                  <Route path="/history" element={<HistoryPage />} />
+                  <Route path="*" element={<Navigate to="/" replace />} />
+                </Routes>
+              </Suspense>
+            </ErrorBoundary>
           </main>
         </div>
       </div>

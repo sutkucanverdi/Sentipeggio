@@ -12,19 +12,26 @@ import {
   Loading,
   ModeNotice,
   NewsDirectionBadge,
-  PageHeader,
   Panel,
-  Stat,
-  StatRow,
   StatusLabel,
   Toggle,
 } from '../components/ui'
+import { PriceStory } from '../components/PriceStory'
 import { VenuePositions } from '../components/VenuePositions'
-import { api, type NewsItem, type Position, type RiskProfile, type SystemInfo } from '../lib/api'
+import {
+  api,
+  type ExchangeAccount,
+  type NewsItem,
+  type PnlSummary,
+  type Position,
+  type RiskProfile,
+  type SystemInfo,
+} from '../lib/api'
 import { setupSteps } from '../lib/firstSteps'
 import { GLOSSARY, percent, plainSummary, price, relativeTime, signedUsd, usd } from '../lib/format'
 import { useAction, useLiveMarks, useResource } from '../lib/hooks'
 import { newsTime, safeUrl } from '../lib/news'
+import { greeting } from '../lib/scene'
 import { useSession } from '../lib/session'
 
 const more = 'text-[12px] text-info hover:underline'
@@ -131,10 +138,11 @@ function Bots({
 function Setup({ hasKey, positions }: { hasKey: boolean; positions: number }) {
   const { bot } = useSession()
   const steps = setupSteps({ hasKey, botOn: Boolean(bot?.news_trading_enabled), positions })
-  if (steps.every((step) => step.done)) return null
+  const next = steps.findIndex((step) => !step.done)
+  if (next < 0) return null
   return (
-    <Panel title="Kurulum">
-      <ol className="space-y-3">
+    <Panel title="Kurulum" aside={<span className="num text-[12px] text-ink-3">{`${steps.filter((step) => step.done).length}/${steps.length}`}</span>}>
+      <ol className="space-y-3.5">
         {steps.map((step, index) => (
           <li key={step.title} className="flex gap-3 text-[13px]">
             <span className="num w-4 shrink-0 text-ink-3">
@@ -143,11 +151,19 @@ function Setup({ hasKey, positions }: { hasKey: boolean; positions: number }) {
             {step.done ? (
               <span className="text-ink-3">{step.title}</span>
             ) : (
-              <span className="min-w-0">
-                <Link to={step.to} className="font-medium text-info hover:underline">
-                  {step.title}
+              <span className="min-w-0 flex-1">
+                <span className="block font-medium">{step.title}</span>
+                <span className="block text-[12.5px] leading-relaxed text-ink-2">{step.text}</span>
+                <Link
+                  to={step.to}
+                  className={
+                    index === next
+                      ? 'mt-2 flex items-center justify-center rounded-md bg-info px-4 py-2 font-semibold text-[#101214] hover:bg-info/85'
+                      : 'mt-0.5 inline-block text-[12.5px] text-info hover:underline'
+                  }
+                >
+                  {step.action}
                 </Link>
-                <span className="block text-[12px] text-ink-2">{step.text}</span>
               </span>
             )}
           </li>
@@ -192,6 +208,70 @@ function OpenPosition({
         )}
       </div>
     </li>
+  )
+}
+
+const TODAY = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', weekday: 'long' })
+
+const signTone = (value: number) => (value > 0 ? 'text-up' : value < 0 ? 'text-down' : '')
+
+/** The money, first. */
+function Account({
+  account,
+  loading,
+  pnl,
+}: {
+  account: ExchangeAccount | null
+  loading: boolean
+  pnl: PnlSummary | null
+}) {
+  const floating = account?.positions.reduce((sum, item) => sum + Number(item.unrealized_pnl ?? 0), 0) ?? 0
+  const realized = Number(pnl?.total_realized_usd ?? 0)
+  const rows = [
+    {
+      label: 'Açık kâr/zarar',
+      value: account ? signedUsd(floating) : '—',
+      tone: account ? signTone(floating) : '',
+      note: account ? `${account.positions.length} pozisyon` : '',
+    },
+    {
+      label: 'Gerçekleşen',
+      value: pnl ? signedUsd(realized) : '—',
+      tone: signTone(realized),
+      note: 'ücretler düşülmüş',
+    },
+    {
+      label: 'Başarı oranı',
+      value: pnl?.closed_trades ? percent(pnl.win_rate, 0) : '—',
+      tone: '',
+      note: pnl ? `${pnl.closed_trades} kapanan işlem` : '',
+    },
+  ]
+  return (
+    <Panel
+      title="Hesabınız"
+      aside={
+        <Link to="/history" className={more}>
+          İşlemlerim
+        </Link>
+      }
+    >
+      <div className="text-[12px] text-ink-3">Bakiye</div>
+      <div className="num text-[30px] font-semibold leading-tight tracking-[-0.02em] text-ivory">
+        {account ? usd(account.equity_usdt) : loading ? '…' : '—'}
+      </div>
+      {account && <div className="num text-[12px] text-ink-3">{usd(account.available_usdt)} kullanılabilir</div>}
+      <dl className="mt-3 divide-y divide-line border-t border-line">
+        {rows.map((row) => (
+          <div key={row.label} className="flex items-baseline justify-between gap-3 py-2 last:pb-0">
+            <dt className="text-[12.5px] text-ink-2">
+              {row.label} <span className="text-[11.5px] text-ink-3">{row.note}</span>
+            </dt>
+            <dd className={`num text-[13.5px] font-medium ${row.tone}`}>{row.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </Panel>
   )
 }
 
@@ -260,6 +340,7 @@ export function HomePage({
   risk: RiskProfile | null
   onRiskChange: (profile: RiskProfile) => void
 }) {
+  const { environment } = useSession()
   const pnl = useResource(api.pnl)
   const positions = useResource(api.positions)
   const signals = useResource(() => api.signals(5))
@@ -270,43 +351,18 @@ export function HomePage({
   const open = positions.data?.filter((position) => position.status === 'open') ?? []
   const marks = useLiveMarks(open.length > 0)
   const [closedNote, setClosedNote] = useState<string | null>(null)
-  const total = pnl.data ? Number(pnl.data.total_realized_usd) : 0
-  const floating = account.data?.positions.reduce((sum, item) => sum + Number(item.unrealized_pnl ?? 0), 0) ?? 0
-  const tone = (value: number) => (value > 0 ? 'up' : value < 0 ? 'down' : undefined)
-  const balance = (value: string | number | null | undefined) =>
-    account.data ? usd(value ?? null) : key && account.loading ? '…' : '—'
+  const now = new Date()
 
   return (
     <>
-      <PageHeader title="Özet" />
-      <ModeNotice mode={system?.execution_mode} realPrices={system?.real_prices} />
+      <header className="mb-5">
+        <h1 className="display text-[38px] leading-none text-ivory md:text-[44px]">{greeting(now.getHours())}</h1>
+        <p className="mt-2 text-[13px] text-ink-2">{TODAY.format(now)}</p>
+      </header>
+      {/* Without an account the setup list below says the same, with a button. */}
+      {environment !== 'none' && <ModeNotice mode={system?.execution_mode} realPrices={system?.real_prices} />}
 
       <div className="space-y-4">
-        <StatRow>
-          <Stat
-            label="Bakiye"
-            value={balance(account.data?.equity_usdt)}
-            hint={account.data ? `${usd(account.data.available_usdt)} kullanılabilir` : key ? undefined : 'Borsa bağlı değil'}
-          />
-          <Stat
-            label="Açık kâr/zarar"
-            value={account.data ? signedUsd(floating) : balance(null)}
-            tone={account.data ? tone(floating) : undefined}
-            hint={account.data ? `Borsada ${account.data.positions.length} pozisyon` : undefined}
-          />
-          <Stat
-            label="Gerçekleşen kâr/zarar"
-            value={pnl.data ? signedUsd(total) : '—'}
-            tone={tone(total)}
-            hint="Uygulamanın işlemleri, ücretler düşülmüş"
-          />
-          <Stat
-            label="Başarı oranı"
-            value={pnl.data?.closed_trades ? percent(pnl.data.win_rate, 0) : '—'}
-            hint={pnl.data ? `${pnl.data.closed_trades} kapanan işlem` : undefined}
-          />
-        </StatRow>
-
         <ErrorNote message={keys.error ?? account.error} />
         {key && account.data && (
           <VenuePositions keyId={key.id} positions={account.data.positions} onChanged={() => void account.reload()} />
@@ -314,49 +370,44 @@ export function HomePage({
 
         <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
           <div className="min-w-0 space-y-4">
-            <Panel
-              title={open.length ? `Açık işlemler (${open.length})` : 'Açık işlemler'}
-              aside={
-                <Link to="/history" className={more}>
-                  Tüm işlemler
-                </Link>
-              }
-            >
-              {positions.loading && !positions.data && <Loading />}
-              <ErrorNote message={positions.error} />
-              {closedNote && (
-                <p className="mb-2 text-[13px]" role="status">
-                  {closedNote}
-                </p>
-              )}
-              {positions.data && !open.length && (
-                <Empty>
-                  Uygulamanın açtığı işlem yok.{' '}
-                  <Link to="/trade" className="text-info hover:underline">
-                    Elle işlem aç
+            <PriceStory realPrices={system !== null && system.real_prices !== false} />
+            <ErrorNote message={positions.error} />
+            {closedNote && (
+              <p className="text-[13px]" role="status">
+                {closedNote}
+              </p>
+            )}
+            {open.length > 0 && (
+              <Panel
+                title={`Açık işlemler (${open.length})`}
+                aside={
+                  <Link to="/history" className={more}>
+                    Tüm işlemler
                   </Link>
-                </Empty>
-              )}
-              <ul className="divide-y divide-line">
-                {open.map((position) => (
-                  <OpenPosition
-                    key={position.id}
-                    position={position}
-                    mark={marks[position.id]}
-                    onClosed={(closed, fraction) => {
-                      setClosedNote(closedMessage(closed, fraction))
-                      void positions.reload()
-                      void pnl.reload()
-                      void account.reload()
-                    }}
-                  />
-                ))}
-              </ul>
-            </Panel>
+                }
+              >
+                <ul className="divide-y divide-line">
+                  {open.map((position) => (
+                    <OpenPosition
+                      key={position.id}
+                      position={position}
+                      mark={marks[position.id]}
+                      onClosed={(closed, fraction) => {
+                        setClosedNote(closedMessage(closed, fraction))
+                        void positions.reload()
+                        void pnl.reload()
+                        void account.reload()
+                      }}
+                    />
+                  ))}
+                </ul>
+              </Panel>
+            )}
             <TopNews />
           </div>
 
           <div className="min-w-0 space-y-4">
+            {key && <Account account={account.data} loading={account.loading} pnl={pnl.data} />}
             {keys.data && positions.data && <Setup hasKey={Boolean(key)} positions={positions.data.length} />}
             {risk ? <Bots risk={risk} hasKey={Boolean(key)} onRiskChange={onRiskChange} /> : <Loading />}
             <BotActivityPanel />
