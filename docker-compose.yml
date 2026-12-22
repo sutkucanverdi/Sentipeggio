@@ -11,9 +11,11 @@ x-backend: &backend
   build: ./backend
   env_file: ./backend/.env
   environment:
-    DATABASE_URL: postgresql+asyncpg://sentipeggio:sentipeggio@postgres:5432/sentipeggio
+    DATABASE_URL: postgresql+asyncpg://sentipeggio:${POSTGRES_PASSWORD:-sentipeggio}@postgres:5432/sentipeggio
     REDIS_URL: redis://redis:6379/0
   restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: ["ALL"]
   depends_on:
     postgres:
       condition: service_healthy
@@ -23,7 +25,9 @@ services:
     image: pgvector/pgvector:pg16
     environment:
       POSTGRES_USER: sentipeggio
-      POSTGRES_PASSWORD: sentipeggio
+      # Reachable from this computer only (127.0.0.1). Set your own before the first start
+      # if you publish the port; the database keeps the password it was created with.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sentipeggio}
       POSTGRES_DB: sentipeggio
     ports:
       - "127.0.0.1:${POSTGRES_HOST_PORT:-5433}:5432"
@@ -39,10 +43,13 @@ services:
   api:
     <<: *backend
     environment:
-      DATABASE_URL: postgresql+asyncpg://sentipeggio:sentipeggio@postgres:5432/sentipeggio
+      DATABASE_URL: postgresql+asyncpg://sentipeggio:${POSTGRES_PASSWORD:-sentipeggio}@postgres:5432/sentipeggio
       REDIS_URL: redis://redis:6379/0
       # One process runs the jobs, so the per-user trading lock holds (see docs).
       RUN_INLINE_WORKER: ${RUN_INLINE_WORKER:-true}
+      # Only the panel's nginx and this computer can reach the API, so the visitor address
+      # nginx passes on is trusted. Do not publish port 8000 to a network with this set.
+      FORWARDED_ALLOW_IPS: "*"
     ports:
       - "127.0.0.1:${API_HOST_PORT:-8000}:8000"
     healthcheck:
@@ -53,14 +60,17 @@ services:
 
   web:
     build: ./frontend
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
     ports:
-      - "127.0.0.1:${WEB_HOST_PORT:-8080}:80"
+      - "127.0.0.1:${WEB_HOST_PORT:-8080}:8080"
     restart: unless-stopped
     depends_on:
       api:
         condition: service_healthy
 
-  # Optional: docker compose --profile celery up -d, with RUN_INLINE_WORKER=false.
+  # Optional: RUN_INLINE_WORKER=false docker compose --profile celery up -d
+  # The worker stays idle while the API still runs the jobs, so nothing runs twice.
   redis:
     image: redis:7-alpine
     profiles: ["celery"]
@@ -74,6 +84,10 @@ services:
   worker:
     <<: *backend
     profiles: ["celery"]
+    environment:
+      DATABASE_URL: postgresql+asyncpg://sentipeggio:${POSTGRES_PASSWORD:-sentipeggio}@postgres:5432/sentipeggio
+      REDIS_URL: redis://redis:6379/0
+      RUN_INLINE_WORKER: ${RUN_INLINE_WORKER:-true}
     command: ["celery", "-A", "app.worker", "worker", "-B", "-s", "/tmp/celerybeat-schedule", "-l", "info"]
     depends_on:
       postgres:

@@ -21,9 +21,11 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
           cache: pip
@@ -35,7 +37,10 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r backend/requirements.txt
           # Dev-only tools: configured in backend/pyproject.toml, not in requirements.txt.
-          pip install "ruff==0.17.4" "pytest>=9,<10" "pytest-asyncio>=1,<2"
+          pip install "ruff==0.17.4" "pytest>=9,<10" "pytest-asyncio>=1,<2" "pip-audit>=2.9,<3"
+
+      - name: Known vulnerabilities
+        run: pip-audit -r requirements.txt
 
       - name: Lint
         run: ruff check app tests
@@ -54,9 +59,11 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
           cache: npm
@@ -65,14 +72,14 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Typecheck
-        run: npx tsc --noEmit
+      - name: Known vulnerabilities
+        run: npm audit --audit-level=moderate
 
-      - name: Lint
-        run: npm run lint --if-present
+      - name: Typecheck
+        run: npx tsc -b
 
       - name: Test
-        run: npm test --if-present
+        run: npm test
 
       - name: Build
         run: npm run build
