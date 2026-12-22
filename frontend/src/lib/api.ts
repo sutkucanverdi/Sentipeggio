@@ -1,3 +1,5 @@
+import { serverMessage, validationMessage } from './serverText'
+
 export type Direction = 'long' | 'short' | 'neutral'
 export type SignalStatus =
   | 'detected'
@@ -597,14 +599,13 @@ export class ApiError extends Error {
 export const SESSION_EXPIRED = 'sentipeggio:session-expired'
 
 function detailMessage(detail: unknown): { message: string; code?: string } {
-  if (typeof detail === 'string') return { message: detail }
+  if (typeof detail === 'string') return { message: serverMessage(detail) }
   if (Array.isArray(detail)) {
-    const first = detail[0] as { msg?: string } | undefined
-    return { message: first?.msg ?? 'Geçersiz veri' }
+    return { message: validationMessage(detail[0]) }
   }
   if (detail && typeof detail === 'object') {
     const object = detail as { message?: string; code?: string }
-    return { message: object.message ?? 'İstek başarısız', code: object.code }
+    return { message: serverMessage(object.message ?? 'İstek başarısız'), code: object.code }
   }
   return { message: 'İstek başarısız' }
 }
@@ -618,6 +619,10 @@ const GENERIC_LIMIT_DETAILS = new Set(['rate limit exceeded', 'too many attempts
 export function responseError(status: number, detail: unknown): ApiError {
   if (status === 429 && (typeof detail !== 'string' || GENERIC_LIMIT_DETAILS.has(detail))) {
     return new ApiError(429, RATE_LIMITED_MESSAGE, 'rate_limited')
+  }
+  // A proxy's error page has no detail: the API is down or restarting.
+  if (status >= 500 && detail === undefined) {
+    return new ApiError(status, 'Sunucu şu an yanıt vermiyor. Biraz sonra yeniden deneyin.')
   }
   const { message, code } = detailMessage(detail)
   return new ApiError(status, message, code)

@@ -1107,7 +1107,7 @@ async def delete_channel(channel_id: str, session: SessionDep, user: CurrentUser
 @router.post("/notifications/test")
 async def test_channels(session: SessionDep, user: CurrentUser) -> dict:
     delivered = await get_notifier().notify_user(
-        session, user.id, "test", "Sentipeggio test notification"
+        session, user.id, "test", "Deneme bildirimi: bu kanal çalışıyor."
     )
     return {"delivered": delivered}
 

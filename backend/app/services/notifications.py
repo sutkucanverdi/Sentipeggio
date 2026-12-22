@@ -139,7 +139,7 @@ class Notifier:
             channel.target_enc, channel_context(channel.user_id, channel.kind.value)
         )
         if channel.kind is NotificationKind.TELEGRAM:
-            await self._telegram(target, f"[{event}] {message}")
+            await self._telegram(target, f"Sentipeggio · {message}")
         else:
             await self._webhook(channel, target, event, message, data)
 

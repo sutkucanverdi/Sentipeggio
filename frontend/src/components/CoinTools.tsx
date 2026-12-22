@@ -21,27 +21,18 @@ import {
 } from '../lib/api'
 import { money, monthYear, percent, price, relativeTime, shortDate } from '../lib/format'
 import { useAction, useResource } from '../lib/hooks'
+import { parseNumber } from '../lib/manualLevels'
 import { PALETTE } from '../lib/theme'
 
-/** Parses "55.000", "55000", "0,0551" the way a Turkish user types a price. */
-export function parsePrice(text: string): number | null {
-  const cleaned = text.trim().replace(/\s|\$|TL/gi, '')
-  if (!cleaned) return null
-  let normal = cleaned
-  if (cleaned.includes(',')) {
-    // Turkish style: dots group thousands, the comma is the decimal mark.
-    normal = cleaned.replace(/\./g, '').replace(',', '.')
-  } else if (/^\d{1,3}(\.\d{3})+$/.test(cleaned)) {
-    // "55.000" is fifty-five thousand, not fifty-five.
-    normal = cleaned.replace(/\./g, '')
-  }
-  const value = Number(normal)
-  return Number.isFinite(value) && value > 0 ? value : null
+/** The alarm's target price, or null when it is not a positive number. */
+export function parsePrice(text: string, near?: number | null): number | null {
+  const value = parseNumber(text, near)
+  return value !== null && value > 0 ? value : null
 }
 
 export function alertSentence(symbol: string, target: number, current: number | null): string {
   const side = current !== null && target < current ? 'altına inerse' : 'üstüne çıkarsa'
-  return `${symbol} ${price(target)} $ ${side} haber ver`
+  return `${symbol} $${price(target)} ${side} haber ver`
 }
 
 export function AlertsPanel({ symbol, current }: { symbol: string; current: number | null }) {
@@ -50,7 +41,7 @@ export function AlertsPanel({ symbol, current }: { symbol: string; current: numb
   const [text, setText] = useState('')
   const [note, setNote] = useState('')
   const { busy, error, run, setError } = useAction()
-  const target = parsePrice(text)
+  const target = parsePrice(text, current)
   const mine = (alerts.data ?? []).filter((alert) => alert.symbol === symbol)
   const hasChannel = Boolean(channels.data?.some((channel) => channel.is_active))
 
@@ -128,12 +119,12 @@ export function AlertsPanel({ symbol, current }: { symbol: string; current: numb
                 )}
                 <span className="min-w-0 flex-1">
                   <span className={alert.is_active ? '' : 'text-ink-2'}>
-                    {price(alert.price)} $ {alert.direction === 'below' ? 'altına inerse' : 'üstüne çıkarsa'}
+                    ${price(alert.price)} {alert.direction === 'below' ? 'altına inerse' : 'üstüne çıkarsa'}
                   </span>
                   {alert.note && <span className="block truncate text-[11px] text-ink-3">{alert.note}</span>}
                   {alert.triggered_at && (
                     <span className="block text-[11px] text-up">
-                      Çalıştı {relativeTime(alert.triggered_at)} · {price(alert.triggered_price)} $
+                      Çalıştı {relativeTime(alert.triggered_at)} · ${price(alert.triggered_price)}
                       {alert.delivered ? ' · bildirim gönderildi' : ''}
                     </span>
                   )}

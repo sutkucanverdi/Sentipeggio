@@ -146,18 +146,19 @@ const PRESETS: { key: string; label: string; text: string; values: RiskForm }[] 
     key: 'balanced',
     label: 'Dengeli',
     text: 'Önerilen ayar: zarar %3 olunca çıkış, kâr %5 ve %10 olunca satış.',
+    // What the server gives a new account.
     values: {
-      max_capital: '2', leverage: '2', stop: '3', tp1: '5', tp2: '10', tp1_fraction: '50',
-      trailing: '2', slippage: '0.5', daily: '4', positions: '4', score: '60', pool: '2',
+      max_capital: '2', leverage: '3', stop: '3', tp1: '5', tp2: '10', tp1_fraction: '50',
+      trailing: '2', slippage: '0.5', daily: '5', positions: '3', score: '60', pool: '3',
     },
   },
   {
     key: 'bold',
     label: 'Agresif',
-    text: '3x kaldıraç, daha çok sinyal, daha geniş stop.',
+    text: 'Daha çok sinyal ve açık işlem, daha geniş zarar durdur.',
     values: {
       max_capital: '2', leverage: '3', stop: '4', tp1: '6', tp2: '12', tp1_fraction: '40',
-      trailing: '2.5', slippage: '1', daily: '6', positions: '6', score: '50', pool: '3',
+      trailing: '2.5', slippage: '1', daily: '8', positions: '6', score: '50', pool: '3',
     },
   },
 ]
@@ -168,15 +169,19 @@ const samePreset = (form: RiskForm, values: RiskForm) =>
   )
 
 function describe(form: RiskForm): string {
+  // Written the Turkish way: 1,5 and not 1.5.
+  const n = Object.fromEntries(
+    Object.entries(form).map(([key, value]) => [key, value.replace('.', ',')]),
+  ) as RiskForm
   const trailing = form.trailing
-    ? ` Kâr ilerledikçe zarar durdur seviyesi fiyatın %${form.trailing} gerisinden takip eder.`
+    ? ` Kâr ilerledikçe zarar durdur seviyesi fiyatın %${n.trailing} gerisinden takip eder.`
     : ''
   return (
-    `Her işlemde sermayenin en fazla %${form.max_capital} kadarı, en fazla ${form.leverage}x kaldıraç. ` +
-    `Zarar %${form.stop} olunca otomatik çıkış. Kâr %${form.tp1} olunca pozisyonun %${form.tp1_fraction} kadarı, ` +
-    `%${form.tp2} olunca kalanı kapanır.${trailing} ` +
-    `Günlük kayıp %${form.daily} olunca bot durur. Aynı anda en fazla ${form.positions} işlem açılır; ` +
-    `yalnızca puanı ${form.score}/100 ve üzeri olan sinyallere girilir.`
+    `Her işlemde sermayenin en fazla %${n.max_capital} kadarı, en fazla ${n.leverage}x kaldıraç. ` +
+    `Zarar %${n.stop} olunca otomatik çıkış. Kâr %${n.tp1} olunca pozisyonun %${n.tp1_fraction} kadarı, ` +
+    `%${n.tp2} olunca kalanı kapanır.${trailing} ` +
+    `Günlük kayıp %${n.daily} olunca bot durur. Aynı anda en fazla ${n.positions} işlem açılır; ` +
+    `yalnızca puanı ${n.score}/100 ve üzeri olan sinyallere girilir.`
   )
 }
 

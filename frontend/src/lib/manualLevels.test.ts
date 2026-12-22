@@ -19,7 +19,25 @@ describe('parseNumber', () => {
   })
 
   it('refuses anything that is not a plain number', () => {
-    for (const text of ['', 'abc', '-1', '1e3', '1.2.3']) expect(parseNumber(text)).toBeNull()
+    for (const text of ['', '.', ',', 'abc', '-1', '1e3', '1.2.3', '1,2,3']) expect(parseNumber(text)).toBeNull()
+  })
+
+  it('reads dots as thousands, the Turkish way', () => {
+    expect(parseNumber('48.500')).toBe(48500)
+    expect(parseNumber('48.521,16')).toBe(48521.16)
+    expect(parseNumber('1.234.567')).toBe(1234567)
+    expect(parseNumber('0.551')).toBe(0.551)
+  })
+
+  it('lets the current price settle what "1.234" means', () => {
+    expect(parseNumber('1.234', 1.2)).toBe(1.234)
+    expect(parseNumber('1.234', 1500)).toBe(1234)
+  })
+
+  it('reads back what the form shows', () => {
+    for (const value of [48521.16, 1554.37, 1.2345, 0.12785]) {
+      expect(parseNumber(formatLevel(value, value), value)).toBeCloseTo(value, 6)
+    }
   })
 })
 
@@ -69,6 +87,6 @@ describe('price formatting', () => {
   it('shows more decimals for cheaper coins', () => {
     expect(priceDecimals(65000)).toBe(2)
     expect(priceDecimals(0.1251)).toBe(5)
-    expect(formatLevel(0.12135, 0.1251)).toBe('0.12135')
+    expect(formatLevel(0.12135, 0.1251)).toBe('0,12135')
   })
 })

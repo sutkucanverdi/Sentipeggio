@@ -64,11 +64,11 @@ function AccountSummary({ account }: { account: ExchangeAccount }) {
       <dl className="mt-2 grid grid-cols-2 gap-2">
         <div className="min-w-0">
           <dt className="text-[11px] text-ink-2">Toplam bakiye</dt>
-          <dd className="num text-[15px] font-semibold wrap-anywhere">{usd(account.equity_usdt)} USDT</dd>
+          <dd className="num text-[15px] font-semibold wrap-anywhere">{usd(account.equity_usdt)}</dd>
         </div>
         <div className="min-w-0">
           <dt className="text-[11px] text-ink-2">Kullanılabilir</dt>
-          <dd className="num text-[15px] font-semibold wrap-anywhere">{usd(account.available_usdt)} USDT</dd>
+          <dd className="num text-[15px] font-semibold wrap-anywhere">{usd(account.available_usdt)}</dd>
         </div>
       </dl>
       <div className="mt-3">

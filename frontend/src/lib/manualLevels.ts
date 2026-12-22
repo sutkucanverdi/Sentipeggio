@@ -13,12 +13,20 @@ export interface Levels {
   tp2: number
 }
 
-/** "0,1251" and "0.1251" both read as 0.1251; anything else is null. */
-export function parseNumber(text: string): number | null {
-  const cleaned = text.trim().replace(/\s/g, '').replace(',', '.')
-  if (!/^\d*\.?\d+$|^\d+\.$/.test(cleaned)) return null
-  const value = Number(cleaned)
-  return Number.isFinite(value) ? value : null
+/**
+ * Reads a typed amount the way a Turkish user writes it: "55.000", "55.000,50", "0,0551".
+ * "1.234" can also mean 1,234; the price it should be near, when known, settles it.
+ */
+export function parseNumber(text: string, near?: number | null): number | null {
+  const cleaned = text.trim().replace(/\s|\$|TL/gi, '')
+  if (/^\d+$|^\d*,\d+$|^\d+,$|^[1-9]\d{0,2}(\.\d{3})+,\d*$/.test(cleaned)) {
+    return Number(cleaned.replace(/\./g, '').replace(',', '.'))
+  }
+  const grouped = /^[1-9]\d{0,2}(\.\d{3})+$/.test(cleaned) ? Number(cleaned.replace(/\./g, '')) : null
+  const plain = /^\d*\.\d+$|^\d+\.$/.test(cleaned) ? Number(cleaned) : null
+  if (grouped === null || plain === null) return grouped ?? plain
+  if (!near || !(near > 0)) return grouped
+  return Math.abs(Math.log(plain / near)) < Math.abs(Math.log(grouped / near)) ? plain : grouped
 }
 
 /** Enough decimals to show a move of about 0.01% at this price. */
@@ -28,7 +36,8 @@ export function priceDecimals(price: number): number {
 }
 
 export function formatLevel(value: number, reference: number): string {
-  return value.toFixed(priceDecimals(reference))
+  const digits = priceDecimals(reference)
+  return value.toLocaleString('tr-TR', { minimumFractionDigits: digits, maximumFractionDigits: digits })
 }
 
 /** The risk profile's distances turned into prices around the current price. */

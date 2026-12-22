@@ -199,9 +199,9 @@ def alert(
 
 class TestAlertLogic:
     def test_turkish_price_format(self):
-        assert tr_price(D("59078.5")) == "59.078,50 $"
-        assert tr_price(D("0.05514")) == "0,05514 $"
-        assert tr_price(D("1")) == "1,00 $"
+        assert tr_price(D("59078.5")) == "$59.078,50"
+        assert tr_price(D("0.05514")) == "$0,05514"
+        assert tr_price(D("1")) == "$1,00"
 
     def test_crossing(self):
         above, below = alert("u", "above", "100"), alert("u", "below", "100")
@@ -211,7 +211,7 @@ class TestAlertLogic:
     def test_message_reads_plainly(self):
         text = alert_message(alert("u", "below", "55000", note="almayı düşün"), D("54980"))
         assert (
-            text == "BTC 55.000,00 $ altına indi. Şu anki fiyat: 54.980,00 $. Notunuz: almayı düşün"
+            text == "BTC $55.000,00 altına indi. Şu anki fiyat: $54.980,00. Notunuz: almayı düşün"
         )
 
     async def test_fires_once_and_switches_off(self, session, user):

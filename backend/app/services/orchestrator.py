@@ -43,6 +43,7 @@ from app.models.enums import (
     SignalStatus,
     VenueType,
 )
+from app.services import trade_texts
 from app.services.notifications import Notifier
 from app.trading.cex_executor import (
     LIVE,
@@ -586,10 +587,16 @@ class ExecutionOrchestrator:
         await self.session.commit()
 
         if result.status is ExecutionStatus.FILLED:
-            await self._alert(user_id, "position_opened", f"{direction.value} {symbol}")
+            await self._alert(
+                user_id, "position_opened", trade_texts.opened(symbol, direction.value)
+            )
         elif result.status in (ExecutionStatus.FLATTENED, ExecutionStatus.MANUAL_INTERVENTION):
             await self._alert(
-                user_id, f"execution_{result.status.value}", f"{symbol}: {result.reason}"
+                user_id,
+                f"execution_{result.status.value}",
+                trade_texts.entry_failed(
+                    symbol, result.status is ExecutionStatus.MANUAL_INTERVENTION
+                ),
             )
         return DispatchOutcome(
             user_id, result.status.value, result.reason, position.id if position else None
@@ -695,7 +702,7 @@ class ExecutionOrchestrator:
         )
         self._audit(user_id, "trade_filled", {"signal": signal.id, "symbol": symbol})
         await self.session.commit()
-        await self._alert(user_id, "position_opened", f"long {symbol}")
+        await self._alert(user_id, "position_opened", trade_texts.opened(symbol, "long"))
         return DispatchOutcome(user_id, "filled", "", position.id)
 
     # Open positions ------------------------------------------------------------------
@@ -787,8 +794,9 @@ class ExecutionOrchestrator:
                 await self._alert(
                     position.user_id,
                     "position_closed",
-                    f"{position.symbol}: {position.close_reason}, "
-                    f"PnL {position.realized_pnl_usd:.2f} USD",
+                    trade_texts.closed(
+                        position.symbol, position.close_reason, position.realized_pnl_usd
+                    ),
                 )
                 return
 
@@ -1141,7 +1149,7 @@ class ExecutionOrchestrator:
         await self._alert(
             user_id,
             "position_closed",
-            f"{position.symbol}: closed by you, PnL {position.realized_pnl_usd:.2f} USD",
+            trade_texts.closed(position.symbol, "manual", position.realized_pnl_usd),
         )
         return position
 
@@ -1308,8 +1316,7 @@ class ExecutionOrchestrator:
         await self._alert(
             user_id,
             "position_reduced",
-            f"{position.symbol}: closed {fraction:.0%}, "
-            f"PnL so far {position.realized_pnl_usd:.2f} USD",
+            trade_texts.reduced(position.symbol, fraction, position.realized_pnl_usd),
         )
         return position
 
@@ -1507,7 +1514,7 @@ class ExecutionOrchestrator:
         await self._close_dex_positions(user_id, closed, failed)
         self._audit(user_id, "kill_switch_activated", {"closed": closed, "failed": failed})
         await self.session.commit()
-        await self._alert(user_id, "kill_switch", f"closed {closed or 'nothing'}, failed {failed}")
+        await self._alert(user_id, "kill_switch", trade_texts.stopped(closed, failed))
         return {"closed": closed, "failed": failed}
 
     async def _close_dex_positions(

@@ -20,8 +20,8 @@ describe('parsePrice', () => {
 
 describe('alertSentence', () => {
   it('picks the direction from the current price', () => {
-    expect(alertSentence('BTC', 55000, 59000)).toBe('BTC 55.000,00 $ altına inerse haber ver')
-    expect(alertSentence('BTC', 65000, 59000)).toBe('BTC 65.000,00 $ üstüne çıkarsa haber ver')
+    expect(alertSentence('BTC', 55000, 59000)).toBe('BTC $55.000,00 altına inerse haber ver')
+    expect(alertSentence('BTC', 65000, 59000)).toBe('BTC $65.000,00 üstüne çıkarsa haber ver')
     expect(alertSentence('BTC', 65000, null)).toContain('üstüne çıkarsa')
   })
 })

@@ -110,7 +110,7 @@ export function ManualTrade({
     ? margin === null || margin <= 0
       ? 'Teminat için pozitif bir sayı girin.'
       : maxMargin !== null && margin > maxMargin
-        ? `Teminat en fazla ${usd(maxMargin)} USDT olabilir (sermayenin ${pct(risk.max_capital_per_trade)}'si).`
+        ? `Teminat en fazla ${usd(maxMargin)} olabilir (sermayenin ${pct(risk.max_capital_per_trade)}'si).`
         : null
     : null
 
@@ -118,7 +118,7 @@ export function ManualTrade({
   const isLimit = orderType === 'limit'
   const limitPrice = isLimit
     ? limitText !== null
-      ? parseNumber(limitText)
+      ? parseNumber(limitText, mark)
       : mark
     : null
   const limitProblem = isLimit
@@ -139,7 +139,7 @@ export function ManualTrade({
       })
     : null
   const levelValue = (key: LevelKey): number | null =>
-    typed[key] !== null ? parseNumber(typed[key] ?? '') : defaults ? defaults[key] : null
+    typed[key] !== null ? parseNumber(typed[key] ?? '', ref) : defaults ? defaults[key] : null
   const levels =
     defaults && levelValue('stop') !== null && levelValue('tp1') !== null && levelValue('tp2') !== null
       ? { stop: levelValue('stop') as number, tp1: levelValue('tp1') as number, tp2: levelValue('tp2') as number }
@@ -317,8 +317,8 @@ export function ManualTrade({
               <span className="mt-1 block text-[11px] text-ink-3">
                 {mark && limitPrice
                   ? `Şu anki fiyata göre ${signedPct((limitPrice - mark) / mark)}. ${
-                      direction === 'long' ? 'Fiyat buraya düşünce' : 'Fiyat buraya çıkınca'
-                    } alınır.`
+                      direction === 'long' ? 'Fiyat buraya düşünce alınır' : 'Fiyat buraya çıkınca satılır'
+                    }.`
                   : 'Fiyat buraya gelince emir dolar.'}
               </span>
             </label>
@@ -344,7 +344,7 @@ export function ManualTrade({
           />
           <span className="mt-1 block text-[11px] text-ink-3">
             {maxMargin !== null
-              ? `Üst sınır ${usd(maxMargin)} USDT · pozisyon ≈ ${usd((margin ?? maxMargin) * usedLeverage)} USDT`
+              ? `Üst sınır ${usd(maxMargin)} · pozisyon ≈ ${usd((margin ?? maxMargin) * usedLeverage)}`
               : `Üst sınır sermayenin ${pct(risk.max_capital_per_trade)}'si (Bot Ayarları → Risk).`}
           </span>
         </label>
@@ -431,7 +431,7 @@ export function ManualTrade({
             <p className="text-xs text-ink">
               {symbol} · {direction === 'long' ? 'LONG' : 'SHORT'} · {usedLeverage}x
               {isLimit && limitPrice ? ` · limit ${formatLevel(limitPrice, limitPrice)}` : ' · piyasa'}
-              {margin !== null ? ` · ${usd(margin)} USDT teminat` : ''}
+              {margin !== null ? ` · ${usd(margin)} teminat` : ''}
               {levels && distances
                 ? ` · zarar durdur ${formatLevel(levels.stop, ref ?? levels.stop)} (${signedPct(-distances.stop)}), kâr al ${formatLevel(levels.tp1, ref ?? levels.tp1)} / ${formatLevel(levels.tp2, ref ?? levels.tp2)}`
                 : ''}

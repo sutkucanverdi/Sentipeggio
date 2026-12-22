@@ -11,6 +11,7 @@ from app.intelligence.market_data import MarketDataError
 from app.intelligence.public_market import PublicMarketData
 from app.models import PriceAlert
 from app.services.notifications import Notifier
+from app.services.trade_texts import tr_number
 
 logger = logging.getLogger(__name__)
 
@@ -18,14 +19,14 @@ MAX_ACTIVE_ALERTS = 20
 
 
 def tr_price(value: Decimal) -> str:
-    """59078.5 -> "59.078,50 $", 0.05514 -> "0,05514 $"."""
+    """59078.5 -> "$59.078,50", 0.05514 -> "$0,05514"."""
     number = float(value)
     if abs(number) >= 1:
         text = f"{number:,.2f}"
     else:
         text = f"{number:.6f}".rstrip("0")
         text = text + "0" if text.endswith(".") else text
-    return text.replace(",", "_").replace(".", ",").replace("_", ".") + " $"
+    return "$" + tr_number(text)
 
 
 def alert_message(alert: PriceAlert, price: Decimal) -> str:
