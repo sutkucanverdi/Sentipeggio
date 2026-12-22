@@ -3,23 +3,26 @@
  * It must match the tokens in index.css; theme.test.ts checks that it does.
  */
 export const PALETTE = {
-  base: '#0b0b0c',
-  panel: '#131315',
-  raised: '#1b1b1e',
-  line: '#26262a',
-  ink: '#ededec',
-  ink2: '#a3a3a8',
-  ink3: '#85858b',
-  ivory: '#ece6da',
-  up: '#4fbf8b',
-  down: '#e2666d',
-  accent: '#cfb27c',
-  warn: '#d6a24a',
+  base: '#101214',
+  panel: '#16191c',
+  raised: '#1f2327',
+  line: '#2b3035',
+  ink: '#e6e9eb',
+  ink2: '#a9b0b7',
+  ink3: '#868e96',
+  ivory: '#f4f6f7',
+  up: '#35b886',
+  down: '#ef6461',
+  accent: '#6aa5f8',
+  warn: '#e0a13c',
   // Extra series colours for charts with more than gain and loss.
-  slate: '#8197b3',
-  violet: '#a08fc9',
-  copper: '#c9925a',
+  slate: '#7f93ab',
+  violet: '#a394d6',
+  copper: '#cf8f5d',
 } as const
+
+/** Text inside the charts, which are drawn on a canvas. */
+export const CHART_FONT = "'IBM Plex Sans Variable', system-ui, sans-serif"
 
 /** The CSS variable each palette entry mirrors (the series colours have none). */
 export const TOKEN_OF: Partial<Record<keyof typeof PALETTE, string>> = {

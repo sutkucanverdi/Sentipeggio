@@ -12,6 +12,7 @@ import {
   Panel,
   RiskBadge,
   Stat,
+  StatRow,
   StatusLabel,
 } from '../components/ui'
 import { api, streamSignals, type Signal, type SignalStatus, type SystemInfo } from '../lib/api'
@@ -34,7 +35,7 @@ function SentimentBar({ value }: { value: number }) {
   return (
     <div className="flex items-center gap-2">
       <div
-        className="relative h-1.5 w-24 rounded-full bg-raised"
+        className="relative h-1.5 w-24 bg-raised"
         role="meter"
         aria-label="AI duygu skoru"
         aria-valuenow={value}
@@ -43,7 +44,7 @@ function SentimentBar({ value }: { value: number }) {
       >
         <div className="absolute inset-y-0 left-1/2 w-px bg-ink-3" />
         <div
-          className={`absolute inset-y-0 rounded-full ${value < 0 ? 'bg-down' : 'bg-up'}`}
+          className={`absolute inset-y-0 ${value < 0 ? 'bg-down' : 'bg-up'}`}
           style={{ left: `${left}%`, width: `${width}%` }}
         />
       </div>
@@ -94,7 +95,7 @@ function SignalCard({
   }
 
   return (
-    <article className="arrive rounded-lg border border-line bg-panel p-4">
+    <article className="surface p-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <span className="inline-flex items-center gap-1">
           <DirectionBadge direction={signal.direction} />
@@ -305,16 +306,16 @@ export function FeedPage({ system }: { system: SystemInfo | null }) {
   return (
     <>
       <PageHeader
-        title="Sinyaller"
+        title="Olay Sinyalleri"
         description="Botun yakaladığı olaylar ve her biri için ne düşündüğü. Bir sinyalden işlem açılması için yapay zekânın onaylaması ve fiyatın aynı yönde en az %2 hareket etmesi gerekir."
       />
 
-      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="mb-4"><StatRow>
         <Stat label="Fiyat onayı bekleyen" value={count('awaiting_confirmation')} />
         <Stat label="İşlem açılan" value={count('executed')} tone="up" />
         <Stat label="Onaylanan, işlem açılmayan" value={count('confirmed')} />
         <Stat label="Bot tarafından elenen" value={count('rejected')} tone="down" />
-      </div>
+      </StatRow></div>
 
       <div className={`grid grid-cols-1 items-start gap-4 ${demo ? 'xl:grid-cols-[minmax(0,1fr)_300px]' : ''}`}>
         <div className="min-w-0 space-y-3">
@@ -333,14 +334,20 @@ export function FeedPage({ system }: { system: SystemInfo | null }) {
               </button>
             ))}
             <span className={`ml-auto inline-flex items-center gap-1.5 text-xs ${live ? 'text-up' : 'text-ink-3'}`}>
-              <Radio size={13} className={live ? 'live-dot' : ''} aria-hidden />
+              <Radio size={13} aria-hidden />
               {live ? 'Canlı' : 'Yeniden bağlanıyor'}
             </span>
           </div>
 
           {initial.loading && <Loading />}
           <ErrorNote message={initial.error} />
-          {!initial.loading && !visible.length && !initial.error && <Empty>Bu filtrede sinyal yok.</Empty>}
+          {!initial.loading && !visible.length && !initial.error && (
+            <Empty>
+              {signals.length
+                ? 'Bu filtrede sinyal yok.'
+                : 'Henüz olay sinyali yok. DAO oylamaları ve kilit açılımları düzenli taranır; kayda değer bir olay çıkınca burada görünür.'}
+            </Empty>
+          )}
           {visible.map((signal) => (
             <SignalCard key={signal.id} signal={signal} demo={demo} onUpdated={upsert} />
           ))}

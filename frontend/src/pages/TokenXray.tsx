@@ -24,7 +24,7 @@ import {
   inputClass,
 } from '../components/ui'
 import { api, type AskAnswer, type DueDiligence, type SearchHit, type Unlock } from '../lib/api'
-import { compactUsd, percent, relativeTime, shortDate, usd } from '../lib/format'
+import { compactUsd, percent, price, relativeTime, shortDate } from '../lib/format'
 import { useAction, useResource } from '../lib/hooks'
 import { PALETTE } from '../lib/theme'
 
@@ -65,7 +65,7 @@ function UnlockTooltip({
 }) {
   if (!active || !payload?.length) return null
   return (
-    <div className="rounded-md border border-line bg-raised px-3 py-2 text-xs shadow-lg">
+    <div className="rounded-md border border-line bg-raised px-3 py-2 text-xs">
       <div className="mb-1 font-semibold">{label}</div>
       {payload.map((entry) => (
         <div key={String(entry.dataKey)} className="flex items-center justify-between gap-5">
@@ -98,7 +98,7 @@ function UnlockCalendar({ unlocks }: { unlocks: Unlock[] }) {
               tickLine={false}
               width={58}
             />
-            <Tooltip content={<UnlockTooltip />} cursor={{ fill: 'rgba(154,169,192,0.08)' }} />
+            <Tooltip content={<UnlockTooltip />} cursor={{ fill: `${PALETTE.ink}14` }} />
             <Legend
               iconType="square"
               iconSize={9}
@@ -256,7 +256,7 @@ function AskDocuments({ symbol }: { symbol: string }) {
             type="button"
             disabled={busy}
             onClick={() => void ask(example)}
-            className="rounded-md border border-line px-2 py-1 text-left text-xs text-ink-2 transition-colors hover:text-ink disabled:opacity-50"
+            className="rounded-md border border-line px-2 py-1 text-left text-xs text-ink-2 hover:text-ink disabled:opacity-50"
           >
             {example}
           </button>
@@ -448,9 +448,9 @@ export function TokenXrayPage() {
             role="tab"
             aria-selected={token.symbol === symbol}
             onClick={() => setSelected(token.symbol)}
-            className={`num rounded-md border px-3 py-1 text-[13px] transition-colors ${
+            className={`num rounded-md border px-3 py-1 text-[13px] ${
               token.symbol === symbol
-                ? 'border-ivory bg-ivory text-[#0b0b0c]'
+                ? 'border-info bg-info/12 text-ink'
                 : 'border-line text-ink-2 hover:border-ink-3/50 hover:text-ink'
             }`}
           >
@@ -472,7 +472,7 @@ export function TokenXrayPage() {
               </div>
               <div>
                 <div className="text-xs text-ink-2">Fiyat</div>
-                <div className="num text-[15px] font-semibold">{usd(data.token.price_usd, 2)}</div>
+                <div className="num text-[15px] font-semibold">{data.token.price_usd ? `$${price(data.token.price_usd)}` : '—'}</div>
               </div>
               <div>
                 <div className="text-xs text-ink-2">Piyasa değeri</div>

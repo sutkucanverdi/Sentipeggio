@@ -1,16 +1,12 @@
 import {
   ArrowUp,
-  ExternalLink,
-  Info,
   LoaderCircle,
-  Newspaper,
   Radio,
   RefreshCw,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Button,
-  Chip,
   ErrorNote,
   ImpactBadge,
   NewsDirectionBadge,
@@ -31,6 +27,7 @@ import {
   newsTime,
   safeUrl,
   sourceHealth,
+  sourceProblem,
   type NewsFilter,
 } from '../lib/news'
 import { openEventStream, type StreamStatus } from '../lib/sse'
@@ -50,7 +47,7 @@ function StreamBadge({ status }: { status: StreamStatus }) {
       className={`inline-flex items-center gap-1.5 text-xs font-semibold ${live ? 'text-up' : 'text-ink-3'}`}
     >
       {live ? (
-        <Radio size={13} className="live-dot" aria-hidden />
+        <Radio size={13} aria-hidden />
       ) : (
         <LoaderCircle size={13} className={status === 'stopped' ? '' : 'animate-spin'} aria-hidden />
       )}
@@ -59,81 +56,61 @@ function StreamBadge({ status }: { status: StreamStatus }) {
   )
 }
 
-function NewsCard({ item, fresh, now }: { item: NewsItem; fresh: boolean; now: number }) {
+function NewsRow({ item, fresh, now }: { item: NewsItem; fresh: boolean; now: number }) {
   const link = safeUrl(item.url)
   const coins = item.main_coin
     ? [item.main_coin, ...item.coins.filter((coin) => coin !== item.main_coin)]
     : item.coins
   return (
-    <article
-      className={`surface surface-interactive px-5 py-4 ${fresh ? 'arrive ring-1 ring-info/30' : ''}`}
-    >
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-        <span className="min-w-0 truncate text-[12px] font-medium text-ink-2">{item.source}</span>
-        <span className="text-[12px] text-ink-3" title={newsTime(item)}>
-          · {relativeTime(newsTime(item), now)}
+    <article className={`px-4 py-3.5 ${fresh ? 'arrive' : ''}`}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-ink-3">
+        <span className="num" title={newsTime(item)}>
+          {relativeTime(newsTime(item), now)}
         </span>
-        {fresh && <Chip tone="info">Yeni</Chip>}
-        <span className="ml-auto flex flex-wrap items-center gap-1.5">
+        <span className="min-w-0 truncate">{item.source}</span>
+        {coins.length > 0 && (
+          <span aria-label="İlgili coinler">
+            {coins.map((coin, index) => (
+              <span key={coin} className={coin === item.main_coin ? 'font-semibold text-ink' : ''}>
+                {index > 0 && ' '}
+                {coin}
+              </span>
+            ))}
+          </span>
+        )}
+        <span className="ml-auto flex items-center gap-3">
           <ImpactBadge impact={item.analyzed ? item.impact : null} />
           {item.analyzed && <NewsDirectionBadge direction={item.direction} />}
         </span>
       </div>
-
-      <h3 className="display mt-2.5 text-[22px] leading-[1.22] text-ink wrap-anywhere">
+      <h3 className="mt-1 text-[15px] font-semibold leading-snug text-ink wrap-anywhere">
         {link ? (
-          <a
-            href={link}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="group inline decoration-info/50 underline-offset-4 transition-colors hover:text-ivory hover:underline"
-          >
+          <a href={link} target="_blank" rel="noopener noreferrer" className="hover:text-info hover:underline">
             {item.title}
-            <ExternalLink
-              size={13}
-              strokeWidth={1.75}
-              className="ml-1.5 inline align-baseline text-ink-3 group-hover:text-info"
-              aria-label="(yeni sekmede açılır)"
-            />
+            <span className="sr-only"> (yeni sekmede açılır)</span>
           </a>
         ) : (
           item.title
         )}
       </h3>
-
-      {item.analyzed && item.summary_tr ? (
-        <p className="mt-2.5 text-[14px] leading-relaxed text-ink-2 wrap-anywhere">
-          <span
-            className="mr-2 align-[1px] text-[10px] font-semibold tracking-[0.14em] text-info"
-            title="Yapay zekâ özeti"
-          >
-            ÖZET
-          </span>
-          {item.summary_tr}
-        </p>
+      {item.analyzed && !item.read_by_ai ? (
+        <>
+          {item.summary && (
+            <p className="mt-1 line-clamp-2 max-w-3xl text-[13.5px] leading-relaxed text-ink-2 wrap-anywhere">{item.summary}</p>
+          )}
+          <p className="mt-1 text-[12px] text-ink-3">
+            Yapay zekâya ulaşılamadı; puan basit kelime kurallarından. Bot bu puanla işlem açmaz.
+          </p>
+        </>
+      ) : item.analyzed && item.summary_tr ? (
+        <p className="mt-1 max-w-3xl text-[13.5px] leading-relaxed text-ink-2 wrap-anywhere">{item.summary_tr}</p>
       ) : (
-        <p className="mt-2.5 text-[13.5px] leading-relaxed text-ink-3">
-          {item.summary ? <span className="line-clamp-2 wrap-anywhere">{item.summary}</span> : null}
-          <span className="mt-1 inline-flex items-center gap-1 text-xs">
-            <LoaderCircle size={12} className="animate-spin" aria-hidden />
-            Yapay zekâ bu haberi okuyor; Türkçe özet birazdan gelir.
-          </span>
-        </p>
-      )}
-
-      {coins.length > 0 && (
-        <div className="mt-3.5 flex flex-wrap gap-1.5" aria-label="İlgili coinler">
-          {coins.map((coin) => (
-            <span
-              key={coin}
-              className={`rounded-full px-2 py-0.5 text-[11px] font-medium tracking-[0.04em] ${
-                coin === item.main_coin ? 'bg-info/10 text-info' : 'bg-white/[0.05] text-ink-3'
-              }`}
-            >
-              {coin}
-            </span>
-          ))}
-        </div>
+        <>
+          {item.summary && (
+            <p className="mt-1 line-clamp-2 max-w-3xl text-[13.5px] leading-relaxed text-ink-2 wrap-anywhere">{item.summary}</p>
+          )}
+          <p className="mt-1 text-[12px] text-ink-3">Yapay zekâ henüz okumadı; Türkçe özet birazdan gelir.</p>
+        </>
       )}
     </article>
   )
@@ -141,7 +118,7 @@ function NewsCard({ item, fresh, now }: { item: NewsItem; fresh: boolean; now: n
 
 function NewsSkeleton() {
   return (
-    <div className="surface px-5 py-4">
+    <div className="px-4 py-3.5">
       <div className="flex gap-2">
         <Skeleton className="h-3 w-24" />
         <Skeleton className="h-3 w-14" />
@@ -207,7 +184,7 @@ function SourcesPanel({ now }: { now: number }) {
               return (
                 <li key={source.name} className="py-2.5">
                   <div className="flex items-center gap-2">
-                    <span className={`size-2 shrink-0 rounded-full ${healthDot[health.state]}`} aria-hidden />
+                    <span className={`size-2 shrink-0 rounded-[1px] ${healthDot[health.state]}`} aria-hidden />
                     <span className="min-w-0 flex-1 truncate text-[13px] font-semibold" title={source.name}>
                       {source.name}
                     </span>
@@ -221,9 +198,7 @@ function SourcesPanel({ now }: { now: number }) {
                     {source.last_ok_at && <span>son başarılı: {relativeTime(source.last_ok_at, now)}</span>}
                   </div>
                   {source.last_error && (
-                    <p className="mt-1 line-clamp-2 pl-4 text-[11px] text-down wrap-anywhere" title={source.last_error}>
-                      {source.last_error}
-                    </p>
+                    <p className="mt-0.5 pl-4 text-[12px] text-ink-2 wrap-anywhere">{sourceProblem(source.last_error)}</p>
                   )}
                 </li>
               )
@@ -386,27 +361,19 @@ export function NewsPage() {
   const pendingVisible = pending.filter((item) => matchesFilter(item, filter)).length
 
   const chip = (active: boolean) =>
-    `num shrink-0 rounded-full border px-3 py-1 text-[12px] font-medium transition-colors transition-colors ${
-      active ? 'border-ivory bg-ivory text-[#0b0b0c]' : 'border-line text-ink-2 hover:border-ink-3/50 hover:text-ink'
+    `shrink-0 rounded-md border px-2 py-0.5 text-[12px] font-medium ${
+      active ? 'border-info bg-info/12 text-ink' : 'border-line text-ink-2 hover:border-ink-3/60 hover:text-ink'
     }`
 
   return (
     <>
       <PageHeader
         title="Canlı Haberler"
-        description="Kripto dünyasından haberler geldikçe burada. Yapay zekâ her haberi okur, Türkçe özetler ve fiyata etkisini puanlar."
+        description="Kripto dünyasından haberler geldikçe burada. Yapay zekâ her haberi okur, Türkçe özetler ve fiyata etkisini puanlar; yorumları yanılabilir ve yatırım tavsiyesi değildir."
       />
-      <p className="mb-4 flex items-start gap-2 rounded-md border border-info/30 bg-info/5 px-3 py-2 text-[12px] text-ink-2">
-        <Info size={14} className="mt-0.5 shrink-0 text-info" aria-hidden />
-        <span>
-          Başlıklar gerçek, herkese açık haber kaynaklarından gelir; başlığa tıklayınca haberin aslı yeni sekmede
-          açılır. Özet, etki puanı ve yön yapay zekâ yorumudur; hatalı olabilir ve yatırım tavsiyesi değildir.
-        </span>
-      </p>
-
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0 space-y-3">
-          <div className="surface space-y-4 p-4">
+          <div className="surface space-y-3 p-3">
             <div className="flex flex-wrap gap-1.5" role="group" aria-label="Coin filtresi">
               <button type="button" aria-pressed={coin === null} onClick={() => setCoin(null)} className={chip(coin === null)}>
                 Tümü
@@ -452,11 +419,11 @@ export function NewsPage() {
           </div>
 
           {pendingVisible > 0 && (
-            <div className="sticky top-2 z-10 flex justify-center">
+            <div className="sticky top-14 z-10 flex justify-center">
               <button
                 type="button"
                 onClick={showPending}
-                className="arrive inline-flex items-center gap-1.5 rounded-full bg-info px-3.5 py-1.5 text-xs font-semibold text-[color:var(--color-base)] shadow-lg hover:bg-info/85"
+                className="inline-flex items-center gap-1.5 rounded-md bg-info px-3 py-1.5 text-[12px] font-semibold text-[color:var(--color-base)] hover:bg-info/85"
               >
                 <ArrowUp size={13} aria-hidden />
                 {pendingVisible} yeni haber
@@ -466,27 +433,31 @@ export function NewsPage() {
 
           <ErrorNote message={error} />
           {loading && (
-            <div className="space-y-3" aria-busy="true" aria-label="Haberler yükleniyor">
+            <div className="surface divide-y divide-line" aria-busy="true" aria-label="Haberler yükleniyor">
               {[0, 1, 2, 3].map((key) => (
                 <NewsSkeleton key={key} />
               ))}
             </div>
           )}
           {!loading && !error && visible.length === 0 && (
-            <div className="rounded-lg border border-dashed border-line px-4 py-10 text-center">
-              <Newspaper size={22} className="mx-auto text-ink-3" aria-hidden />
-              <p className="mt-2 text-[13px] font-semibold">
+            <div className="surface px-4 py-6">
+              <p className="text-[13px] font-semibold">
                 {items.length ? 'Bu filtrede haber yok' : 'Henüz haber gelmedi'}
               </p>
-              <p className="mt-1 text-xs text-ink-3">
+              <p className="mt-0.5 text-[13px] text-ink-2">
                 {items.length
                   ? 'Filtreleri gevşetin ya da yeni haberlerin gelmesini bekleyin.'
                   : 'Kaynaklar düzenli olarak taranıyor; yeni haber gelince burada kendiliğinden görünür.'}
               </p>
             </div>
           )}
-          {!loading &&
-            visible.map((item) => <NewsCard key={item.id} item={item} fresh={fresh.has(item.id)} now={now} />)}
+          {!loading && visible.length > 0 && (
+            <div className="surface divide-y divide-line">
+              {visible.map((item) => (
+                <NewsRow key={item.id} item={item} fresh={fresh.has(item.id)} now={now} />
+              ))}
+            </div>
+          )}
           {!loading && hasMore && items.length > 0 && (
             <div className="flex justify-center pt-1">
               <Button busy={loadingMore} onClick={() => void loadMore()}>

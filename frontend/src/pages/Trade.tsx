@@ -231,7 +231,7 @@ export function ManualTrade({
                   setTyped({ stop: null, tp1: null, tp2: null })
                   reset()
                 }}
-                className={`rounded-md border px-3 py-2 text-left transition-colors ${
+                className={`rounded-md border px-3 py-2 text-left ${
                   selected ? tone : 'border-line text-ink-2 hover:border-ink-3/50 hover:text-ink'
                 }`}
               >
@@ -262,8 +262,8 @@ export function ManualTrade({
                   setLeverage(value)
                   reset()
                 }}
-                className={`num rounded-full border px-3.5 py-1 text-[12px] font-medium transition-colors ${
-                  leverage === value ? 'border-ivory bg-ivory text-[#0b0b0c]' : 'border-line text-ink-2'
+                className={`num rounded-md border px-2.5 py-1 text-[12px] font-medium ${
+                  leverage === value ? 'border-info bg-info/12 text-ink' : 'border-line text-ink-2'
                 }`}
               >
                 {value}x
@@ -290,8 +290,8 @@ export function ManualTrade({
                   setTyped({ stop: null, tp1: null, tp2: null })
                   reset()
                 }}
-                className={`rounded-full border px-3 py-1 text-[12px] font-medium transition-colors ${
-                  orderType === value ? 'border-ivory bg-ivory text-[#0b0b0c]' : 'border-line text-ink-2'
+                className={`rounded-md border px-2.5 py-1 text-[12px] font-medium ${
+                  orderType === value ? 'border-info bg-info/12 text-ink' : 'border-line text-ink-2'
                 }`}
               >
                 {value === 'market' ? 'Piyasa' : 'Limit'}
@@ -550,7 +550,7 @@ export function TradePage({ system, risk }: { system: SystemInfo | null; risk: R
   return (
     <>
       <PageHeader
-        title="İşlem"
+        title="Grafik ve Elle İşlem"
         description="Bir token seçin, grafiğini izleyin, isterseniz elle işlem açın. Açık işlemlerinizin giriş, zarar durdur ve kâr al seviyeleri grafikte çizgi olarak görünür."
       />
       <ModeNotice mode={system?.execution_mode} realPrices={system?.real_prices} />
@@ -569,14 +569,14 @@ export function TradePage({ system, risk }: { system: SystemInfo | null; risk: R
                   type="button"
                   aria-pressed={symbol === token.symbol}
                   onClick={() => choose(token.symbol)}
-                  className={`num inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[12px] font-medium transition-colors ${
+                  className={`num inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[12px] font-medium ${
                     symbol === token.symbol
-                      ? 'border-ivory bg-ivory text-[#0b0b0c]'
+                      ? 'border-info bg-info/12 text-ink'
                       : 'border-line text-ink-2 hover:border-ink-3/50 hover:text-ink'
                   }`}
                 >
                   {token.symbol}
-                  {hasOpen && <span className="size-1.5 rounded-full bg-up" aria-label="açık işlem var" />}
+                  {hasOpen && <span className="size-1.5 rounded-[1px] bg-up" aria-label="açık işlem var" />}
                 </button>
               )
             })}

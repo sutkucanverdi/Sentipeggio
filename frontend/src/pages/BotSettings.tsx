@@ -1,17 +1,13 @@
 import {
-  Bell,
   CheckCircle2,
   ChevronRight,
-  Dices,
-  KeyRound,
-  OctagonAlert,
   Plus,
   Save,
-  SlidersHorizontal,
   Trash2,
   Wallet,
 } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
+import { AccountSettings } from '../components/AccountSettings'
 import { ExchangeConnection } from '../components/ExchangeConnection'
 import { useEffect, useState, type FormEvent } from 'react'
 import {
@@ -69,16 +65,15 @@ function KillSwitch({
 
   return (
     <section
-      className={`rounded-lg border p-4 ${active ? 'border-down/60 bg-down/10' : 'border-line bg-panel'}`}
+      className={`surface p-4 ${active ? 'border-l-[3px] border-l-down' : ''}`}
     >
       <div className="flex flex-wrap items-center gap-3">
-        <OctagonAlert size={22} className="text-down" aria-hidden />
         <div className="min-w-0 flex-1">
-          <h2 className="text-[14px] font-bold">Acil Durum Anahtarı</h2>
+          <h2 className="text-[13px] font-semibold">Acil durum anahtarı</h2>
           <p className="text-xs text-ink-2">
             {active
-              ? 'Aktif. Yeni pozisyon açılmıyor. Serbest bıraksanız da otomatik işlem kapalı kalır.'
-              : 'Tüm açık emirleri iptal eder, tüm pozisyonları piyasa fiyatından kapatır.'}
+              ? 'Aktif. Yeni pozisyon açılmıyor. Serbest bıraksanız da iki bot kapalı kalır; yeniden siz açarsınız.'
+              : 'Tüm açık emirleri iptal eder, tüm pozisyonları piyasa fiyatından kapatır, botları durdurur.'}
           </p>
         </div>
         {active ? (
@@ -252,11 +247,11 @@ function RiskForm({
       <form onSubmit={submit}>
         <div className="mb-4 flex items-center justify-between gap-3 rounded-md border border-line px-3 py-2.5">
           <div>
-            <div className="text-[13px] font-semibold">Otomatik işlem</div>
-            <div className="text-xs text-ink-2">Açıkken, onaylanan sinyallerde borsa hesabınızda işlem açılır.</div>
+            <div className="text-[13px] font-semibold">Olay botu</div>
+            <div className="text-xs text-ink-2">Açıkken, onaylanan olay sinyallerinde işlem açar. Haber botunun anahtarı Otomatik Pilot sayfasındadır.</div>
           </div>
           <Toggle
-            label="Otomatik işlem"
+            label="Olay botu"
             checked={autoTrade}
             disabled={profile.kill_switch_active}
             onChange={(value) => {
@@ -307,11 +302,11 @@ function RiskForm({
         <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-3">
           <Field label="İşlem başına sermaye (%)" hint="Üst sınır %5, önerilen %2" max={5} {...number} {...bind('max_capital')} />
           <Field label="Maks. kaldıraç (x)" hint="Üst sınır 5x, önerilen 3x" type="number" required min={1} max={5} step={1} {...bind('leverage')} />
-          <Field label="Stop-loss (%)" {...number} {...bind('stop')} />
+          <Field label="Zarar durdur (%)" {...number} {...bind('stop')} />
           <Field label="Kâr al 1 (%)" {...number} {...bind('tp1')} />
           <Field label="Kâr al 2 (%)" {...number} {...bind('tp2')} />
-          <Field label="TP1'de kapanan pay (%)" {...number} {...bind('tp1_fraction')} />
-          <Field label="İz süren stop (%)" hint="Boş bırakılırsa kapalı" type="number" step="any" min={0} {...bind('trailing')} />
+          <Field label="Kâr al 1'de kapanan pay (%)" {...number} {...bind('tp1_fraction')} />
+          <Field label="İz süren zarar durdur (%)" hint="Boş bırakılırsa kapalı" type="number" step="any" min={0} {...bind('trailing')} />
           <Field label="Kayma toleransı (%)" {...number} {...bind('slippage')} />
           <Field label="Günlük zarar limiti (%)" {...number} {...bind('daily')} />
           <Field label="Maks. açık pozisyon" type="number" required min={1} max={50} step={1} {...bind('positions')} />
@@ -600,10 +595,13 @@ function RiskSimulator() {
   }
 
   return (
-    <Panel title="Risk simülatörü" aside={<Dices size={15} className="text-ink-3" aria-hidden />}>
+    <Panel title="Risk simülatörü">
+      <p className="mb-3 text-[13px] text-ink-2">
+        Şu anki risk ayarlarınızla, tahmin ettiğiniz başarı oranında 200 işlem sonra kasanızın nereye varabileceğini rastgele senaryolarla hesaplar.
+      </p>
       <form onSubmit={simulate} className="grid grid-cols-3 items-end gap-3">
-        <Field label="TP1'e ulaşma (%)" type="number" min={0} max={100} required value={winRate} onChange={(e) => setWinRate(e.target.value)} />
-        <Field label="TP2'ye devam (%)" type="number" min={0} max={100} required value={runner} onChange={(e) => setRunner(e.target.value)} />
+        <Field label="İlk kâr ala ulaşma (%)" type="number" min={0} max={100} required value={winRate} onChange={(e) => setWinRate(e.target.value)} />
+        <Field label="İkinciye devam (%)" type="number" min={0} max={100} required value={runner} onChange={(e) => setRunner(e.target.value)} />
         <Field label="Kaldıraç (x)" type="number" min={1} max={5} required value={leverage} onChange={(e) => setLeverage(e.target.value)} />
         <div className="col-span-3">
           <Button tone="primary" type="submit" busy={busy}>
@@ -642,16 +640,25 @@ function RiskSimulator() {
 }
 
 const TABS = [
-  { key: 'risk', label: 'Risk', icon: SlidersHorizontal },
-  { key: 'keys', label: 'Borsa bağlantısı', icon: KeyRound },
-  { key: 'wallet', label: 'DEX cüzdanı', icon: Wallet },
-  { key: 'alerts', label: 'Bildirimler', icon: Bell },
-  { key: 'simulator', label: 'Risk simülatörü', icon: Dices },
+  { key: 'risk', label: 'Risk' },
+  { key: 'keys', label: 'Borsa bağlantısı' },
+  { key: 'wallet', label: 'DEX cüzdanı' },
+  { key: 'alerts', label: 'Bildirimler' },
+  { key: 'simulator', label: 'Risk simülatörü' },
+  { key: 'account', label: 'Hesap' },
 ] as const
 
 type TabKey = (typeof TABS)[number]['key']
 
-export function BotSettingsPage({ onRiskChange }: { onRiskChange: (profile: RiskProfile) => void }) {
+export function BotSettingsPage({
+  email,
+  onRiskChange,
+  onAccountDeleted,
+}: {
+  email: string
+  onRiskChange: (profile: RiskProfile) => void
+  onAccountDeleted: () => void
+}) {
   const risk = useResource(api.risk)
   const [params, setParams] = useSearchParams()
   const requested = params.get('tab')
@@ -687,6 +694,7 @@ export function BotSettingsPage({ onRiskChange }: { onRiskChange: (profile: Risk
               {tab === 'wallet' && <DexWallets />}
               {tab === 'alerts' && <Alerts />}
               {tab === 'simulator' && <RiskSimulator />}
+              {tab === 'account' && <AccountSettings email={email} onDeleted={onAccountDeleted} />}
             </div>
           </div>
         </div>

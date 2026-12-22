@@ -173,17 +173,17 @@ export function Select<T extends string>({
         aria-label={label ? `${label}: ${selected?.label ?? ''}` : undefined}
         onClick={() => (open ? close() : show())}
         onKeyDown={onKeyDown}
-        className={`flex w-full min-w-0 items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left text-[13px] text-ink ${
+        className={`flex w-full min-w-0 items-center justify-between gap-2 rounded-md border px-3 py-2 text-left text-[13px] text-ink ${
           open
-            ? 'border-info/50 bg-white/[0.045] ring-4 ring-info/10'
-            : 'border-white/[0.07] bg-white/[0.03] hover:border-white/[0.12] hover:bg-white/[0.045]'
+            ? 'border-info bg-base'
+            : 'border-line bg-base hover:border-ink-3/60'
         } ${className}`}
       >
         <span className="truncate">{selected?.label ?? ''}</span>
         <ChevronDown
           size={15}
           aria-hidden
-          className={`shrink-0 text-ink-3 transition-transform duration-200 ${open ? 'rotate-180 text-info' : ''}`}
+          className={`shrink-0 text-ink-3 ${open ? 'rotate-180' : ''}`}
         />
       </button>
 
@@ -203,7 +203,7 @@ export function Select<T extends string>({
               maxHeight: place.maxHeight,
               transform: place.above ? 'translateY(-100%)' : undefined,
             }}
-            className="select-pop fixed z-[60] max-w-[min(22rem,calc(100vw-1rem))] overflow-auto overscroll-contain rounded-2xl bg-raised/90 p-1.5 shadow-[0_24px_60px_-20px_rgb(0_0_0/0.9)] ring-1 ring-white/10 backdrop-blur-xl [scrollbar-width:thin]"
+            className="fixed z-[60] max-w-[min(22rem,calc(100vw-1rem))] overflow-auto overscroll-contain rounded-md border border-line bg-raised p-1 shadow-[0_8px_20px_rgb(0_0_0/0.45)] [scrollbar-width:thin]"
           >
             {options.map((option, index) => {
               const isSelected = option.value === value
@@ -216,8 +216,8 @@ export function Select<T extends string>({
                   aria-selected={isSelected}
                   onPointerMove={() => setActive(index)}
                   onClick={() => choose(index)}
-                  className={`flex cursor-pointer items-center justify-between gap-3 whitespace-nowrap rounded-xl px-3 py-2 text-[13px] ${
-                    index === active ? 'bg-white/[0.07] text-ink' : 'text-ink-2'
+                  className={`flex cursor-pointer items-center justify-between gap-3 whitespace-nowrap rounded-sm px-2.5 py-1.5 text-[13px] ${
+                    index === active ? 'bg-line text-ink' : 'text-ink-2'
                   } ${isSelected ? 'font-medium text-ivory' : ''}`}
                 >
                   {option.label}

@@ -1,314 +1,252 @@
-import {
-  ArrowRight,
-  Bot,
-  Brain,
-  CandlestickChart,
-  CheckCircle2,
-  Circle,
-  Compass,
-  FileSearch,
-  KeyRound,
-  Newspaper,
-  OctagonAlert,
-  ShieldCheck,
-  TrendingUp,
-} from 'lucide-react'
+import { Check } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { BotActivityPanel } from '../components/BotActivity'
 import { ClosePositionButton, closedMessage, LivePnl } from '../components/ClosePosition'
-import { greeting, MarketStrip } from '../components/MarketStrip'
 import {
   DirectionBadge,
   Empty,
   ErrorNote,
   Hint,
+  ImpactBadge,
   Loading,
   ModeNotice,
+  NewsDirectionBadge,
   PageHeader,
   Panel,
   Stat,
+  StatRow,
   StatusLabel,
   Toggle,
 } from '../components/ui'
-import { api, type RiskProfile, type SystemInfo } from '../lib/api'
-import {
-  GLOSSARY,
-  percent,
-  plainSummary,
-  price,
-  relativeTime,
-  signedUsd,
-} from '../lib/format'
-import {
-  dismissFirstSteps,
-  firstSteps,
-  firstStepsDismissed,
-  hasVisitedCoins,
-} from '../lib/firstSteps'
+import { VenuePositions } from '../components/VenuePositions'
+import { api, type NewsItem, type Position, type RiskProfile, type SystemInfo } from '../lib/api'
+import { setupSteps } from '../lib/firstSteps'
+import { GLOSSARY, percent, plainSummary, price, relativeTime, signedUsd, usd } from '../lib/format'
 import { useAction, useLiveMarks, useResource } from '../lib/hooks'
+import { newsTime, safeUrl } from '../lib/news'
+import { useSession } from '../lib/session'
 
-const START_ACTIONS = [
-  {
-    to: '/news',
-    icon: Newspaper,
-    title: 'Canlı haberleri izle',
-    text: 'Gerçek kaynaklardan anlık kripto haberleri; yapay zekâ Türkçe özetler ve etkisini puanlar.',
-  },
-  {
-    to: '/autopilot',
-    icon: Bot,
-    title: 'Otomatik Pilot',
-    text: 'Bot haberlere göre işlem açsın; her işlemi size sorsun ya da kendi karar versin.',
-  },
-  {
-    to: '/coins',
-    icon: Compass,
-    title: 'Bir coini incele',
-    text: '15 büyük coin: gerçek fiyat, senaryolar, haberler, alarm ve düzenli alım hesabı.',
-  },
-  {
-    to: '/bot?tab=keys',
-    icon: KeyRound,
-    title: 'Binance hesabını bağla',
-    text: 'Adım adım: önce sanal parayla test hesabı, hazır olunca gerçek hesap.',
-  },
-] as const
+const more = 'text-[12px] text-info hover:underline'
 
-/** Plain doors for someone who does not know where to begin. */
-function StartHere() {
+function BotRow({
+  title,
+  text,
+  checked,
+  disabled,
+  onChange,
+}: {
+  title: string
+  text: string
+  checked: boolean
+  disabled: boolean
+  onChange: (value: boolean) => void
+}) {
   return (
-    <nav aria-label="Ne yapmak istiyorsunuz?" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-      {START_ACTIONS.map(({ to, icon: Icon, title, text }) => (
-        <Link
-          key={title}
-          to={to}
-          className="surface surface-interactive group flex min-w-0 flex-col gap-4 p-5"
-        >
-          <span className="flex size-9 items-center justify-center rounded-full bg-info/[0.08] text-info ring-1 ring-info/15">
-            <Icon size={16} strokeWidth={1.6} aria-hidden />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="flex items-center gap-1.5 text-[15px] font-medium text-ink">
-              {title}
-              <ArrowRight
-                size={14}
-                strokeWidth={1.75}
-                className="text-ink-3 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-info"
-                aria-hidden
-              />
-            </span>
-            <span className="mt-1.5 block text-[13px] leading-relaxed text-ink-3">{text}</span>
-          </span>
-        </Link>
-      ))}
-    </nav>
+    <div className="flex items-start justify-between gap-4 py-2.5 first:pt-0 last:pb-0">
+      <div className="min-w-0">
+        <div className="text-[13px] font-medium">
+          {title} <span className={`font-normal ${checked ? 'text-up' : 'text-ink-3'}`}>{checked ? 'açık' : 'kapalı'}</span>
+        </div>
+        <p className="text-[12px] text-ink-2">{text}</p>
+      </div>
+      <Toggle label={title} checked={checked} disabled={disabled} onChange={onChange} />
+    </div>
   )
 }
 
-function BotStatus({
-  profile,
+/** The two bots are separate switches on the server, so both are shown side by side. */
+function Bots({
+  risk,
   hasKey,
-  onChange,
+  onRiskChange,
 }: {
-  profile: RiskProfile
+  risk: RiskProfile
   hasKey: boolean
-  onChange: (profile: RiskProfile) => void
+  onRiskChange: (profile: RiskProfile) => void
 }) {
+  const { bot, setBot } = useSession()
   const { busy, error, run } = useAction()
-  const stopped = profile.kill_switch_active
-  const on = profile.auto_trade_enabled && !stopped
+  const stopped = risk.kill_switch_active
 
-  const toggle = async (next: boolean) => {
-    const { kill_switch_active: _active, kill_switch_at: _at, ...rest } = profile
+  const toggleEvents = async (next: boolean) => {
+    const { kill_switch_active: _active, kill_switch_at: _at, ...rest } = risk
     const saved = await run(() => api.saveRisk({ ...rest, auto_trade_enabled: next }))
-    if (saved) onChange(saved)
+    if (saved) onRiskChange(saved)
+  }
+  const toggleNews = async (next: boolean) => {
+    if (!bot) return
+    const saved = await run(() =>
+      api.saveBotSettings({
+        news_trading_enabled: next,
+        min_news_impact: bot.min_news_impact,
+        approval_mode: bot.approval_mode,
+        approval_above_margin_usd: Number(bot.approval_above_margin_usd),
+        approval_above_leverage: bot.approval_above_leverage,
+      }),
+    )
+    if (saved) setBot(saved)
   }
 
-  const title = stopped ? 'Bot acil durumda durduruldu' : on ? 'Bot çalışıyor' : 'Bot kapalı'
-  const detail = stopped
-    ? 'Yeni işlem açılmıyor. Bot Ayarları sayfasından serbest bırakabilirsiniz.'
-    : on
-      ? 'Onaylanan sinyallerde borsa hesabınızda otomatik işlem açar.'
-      : 'Sinyalleri izler ama işlem açmaz. Açmak için düğmeyi kullanın.'
-
   return (
-    <section
-      className={`rounded-lg border p-4 ${
-        stopped ? 'border-down/50 bg-down/10' : on ? 'border-up/40 bg-up/5' : 'border-line bg-panel'
-      }`}
+    <Panel
+      title="Botlar"
+      aside={
+        <Link to="/autopilot" className={more}>
+          Ayrıntılar
+        </Link>
+      }
     >
-      <div className="flex items-center gap-3">
-        {stopped ? (
-          <OctagonAlert size={26} className="shrink-0 text-down" aria-hidden />
-        ) : (
-          <Bot size={26} className={`shrink-0 ${on ? 'text-up' : 'text-ink-3'}`} aria-hidden />
-        )}
-        <div className="min-w-0 flex-1">
-          <h2 className="text-[15px] font-bold">{title}</h2>
-          <p className="text-xs text-ink-2">{detail}</p>
-        </div>
-        {!stopped && (
-          <Toggle
-            label="Otomatik işlem"
-            checked={profile.auto_trade_enabled}
-            disabled={busy || (!hasKey && !profile.auto_trade_enabled)}
-            onChange={(value) => void toggle(value)}
-          />
-        )}
+      <div className="divide-y divide-line">
+        <BotRow
+          title="Haber botu"
+          text={
+            bot?.approval_mode === 'auto'
+              ? 'Güçlü haberlerde kendisi işlem açar.'
+              : bot?.approval_mode === 'always'
+                ? 'Güçlü haberlerde işlemi önce size sorar.'
+                : 'Sınırınızı aşan işlemleri size sorar.'
+          }
+          checked={Boolean(bot?.news_trading_enabled) && !stopped}
+          disabled={busy || stopped || !bot || (!hasKey && !bot.news_trading_enabled)}
+          onChange={(value) => void toggleNews(value)}
+        />
+        <BotRow
+          title="Olay botu"
+          text="Kilit açılımı, DAO kararı ve büyük transferlerde, fiyat onayından sonra işlem açar."
+          checked={risk.auto_trade_enabled && !stopped}
+          disabled={busy || stopped || (!hasKey && !risk.auto_trade_enabled)}
+          onChange={(value) => void toggleEvents(value)}
+        />
       </div>
-      {!hasKey && !stopped && (
-        <p className="mt-2 text-xs text-warn">
-          Botu açmadan önce bir borsa hesabı bağlayın.{' '}
-          <Link to="/bot?tab=keys" className="underline">
-            Borsa bağla
-          </Link>
-        </p>
-      )}
       {error && (
-        <div className="mt-2">
+        <div className="mt-3">
           <ErrorNote message={error} />
         </div>
       )}
-    </section>
+    </Panel>
   )
 }
 
-function FirstSteps({ alerts, positions }: { alerts: number | null; positions: number | null }) {
-  const [hidden, setHidden] = useState(firstStepsDismissed)
-  if (hidden || alerts === null || positions === null) return null
-  const steps = firstSteps({ visited: hasVisitedCoins(), alerts, positions })
-  const left = steps.filter((step) => !step.done).length
-  if (!left) return null
+function Setup({ hasKey, positions }: { hasKey: boolean; positions: number }) {
+  const { bot } = useSession()
+  const steps = setupSteps({ hasKey, botOn: Boolean(bot?.news_trading_enabled), positions })
+  if (steps.every((step) => step.done)) return null
+  return (
+    <Panel title="Kurulum">
+      <ol className="space-y-3">
+        {steps.map((step, index) => (
+          <li key={step.title} className="flex gap-3 text-[13px]">
+            <span className="num w-4 shrink-0 text-ink-3">
+              {step.done ? <Check size={15} className="mt-0.5 text-up" aria-label="Tamamlandı" /> : `${index + 1}.`}
+            </span>
+            {step.done ? (
+              <span className="text-ink-3">{step.title}</span>
+            ) : (
+              <span className="min-w-0">
+                <Link to={step.to} className="font-medium text-info hover:underline">
+                  {step.title}
+                </Link>
+                <span className="block text-[12px] text-ink-2">{step.text}</span>
+              </span>
+            )}
+          </li>
+        ))}
+      </ol>
+    </Panel>
+  )
+}
+
+function OpenPosition({
+  position,
+  mark,
+  onClosed,
+}: {
+  position: Position
+  mark: ReturnType<typeof useLiveMarks>[string] | undefined
+  onClosed: (closed: Position, fraction: number) => void
+}) {
+  return (
+    <li className="py-3 first:pt-0 last:pb-0">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <DirectionBadge direction={position.direction} />
+        <Link to={`/trade?symbol=${position.symbol.split('/')[0]}`} className="text-[14px] font-semibold hover:underline">
+          {position.symbol.split('/')[0]}
+        </Link>
+        <span className="num text-[12px] text-ink-3">{position.leverage}x</span>
+        <LivePnl mark={mark} />
+        <span className="ml-auto">
+          <ClosePositionButton position={position} onClosed={onClosed} />
+        </span>
+      </div>
+      <div className="num mt-1.5 flex flex-wrap gap-x-4 text-[12px] text-ink-2">
+        <span>Giriş {price(position.entry_price)}</span>
+        <span>
+          Zarar durdur {price(position.stop_price)} <Hint text={GLOSSARY.stop} />
+        </span>
+        {position.tp1_price && (
+          <span>
+            Kâr al {price(position.tp1_price)}
+            {position.tp2_price ? ` / ${price(position.tp2_price)}` : ''} <Hint text={GLOSSARY.takeProfit} />
+          </span>
+        )}
+      </div>
+    </li>
+  )
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/** The day's strongest headlines the model has read, strongest first; the newest wins a tie. */
+export function strongest(items: NewsItem[], now: number, count = 6): NewsItem[] {
+  return items
+    .filter((item) => item.read_by_ai && item.impact !== null && now - Date.parse(newsTime(item)) < DAY_MS)
+    .sort((a, b) => (b.impact ?? 0) - (a.impact ?? 0) || newsTime(b).localeCompare(newsTime(a)))
+    .slice(0, count)
+}
+
+function TopNews() {
+  const news = useResource(() => api.news({ limit: 100, min_impact: 40 }))
+  const items = strongest(news.data ?? [], Date.now())
   return (
     <Panel
-      title={`İlk adımlar · ${steps.length - left}/${steps.length}`}
+      title="Günün en etkili haberleri"
       aside={
-        <button
-          type="button"
-          onClick={() => {
-            dismissFirstSteps()
-            setHidden(true)
-          }}
-          className="text-xs text-ink-3 hover:text-ink"
-        >
-          Gizle
-        </button>
+        <Link to="/news" className={more}>
+          Tüm haberler
+        </Link>
       }
     >
-      <ol className="space-y-3">
-        {steps.map((step, index) => (
-          <li key={step.title} className="flex items-start gap-3">
-            {step.done ? (
-              <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-up" aria-label="Tamamlandı" />
-            ) : (
-              <Circle size={18} className="mt-0.5 shrink-0 text-ink-3" aria-hidden />
-            )}
-            <div className="min-w-0 flex-1">
-              <div className={`text-[13px] font-semibold ${step.done ? 'text-ink-2 line-through' : ''}`}>
-                {index + 1}. {step.title}
+      {news.loading && !news.data && <Loading />}
+      <ErrorNote message={news.error} />
+      {news.data && !items.length && <Empty>Son 24 saatte orta ya da yüksek etkili haber yok.</Empty>}
+      <ul className="divide-y divide-line">
+        {items.map((item) => {
+          const link = safeUrl(item.url)
+          return (
+            <li key={item.id} className="py-2.5 first:pt-0 last:pb-0">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-ink-3">
+                {item.main_coin && <span className="font-semibold text-ink">{item.main_coin}</span>}
+                <span className="num">{relativeTime(newsTime(item))}</span>
+                <span className="ml-auto flex items-center gap-3">
+                  <ImpactBadge impact={item.impact} />
+                  <NewsDirectionBadge direction={item.direction} />
+                </span>
               </div>
-              <div className="text-xs text-ink-2">{step.text}</div>
-            </div>
-            {!step.done && (
-              <Link
-                to={step.to}
-                className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-info hover:underline"
-              >
-                {step.action}
-                <ArrowRight size={12} aria-hidden />
-              </Link>
-            )}
-          </li>
-        ))}
-      </ol>
-    </Panel>
-  )
-}
-
-function SetupGuide({ hasKey, profile }: { hasKey: boolean; profile: RiskProfile }) {
-  const steps = [
-    {
-      done: hasKey,
-      title: 'Borsa hesabınızı bağlayın',
-      text: 'Yalnızca alım-satım yetkili bir API anahtarı. Para çekme yetkisi olan anahtarlar reddedilir.',
-      to: '/bot?tab=keys',
-      action: 'Borsa bağla',
-    },
-    {
-      done: false,
-      title: 'Risk profilinizi seçin',
-      text: 'Temkinli, Dengeli ya da Agresif. Ayrıntıları sonra da değiştirebilirsiniz.',
-      to: '/bot?tab=risk',
-      action: 'Profil seç',
-    },
-    {
-      done: false,
-      title: 'Sinyalleri izleyin',
-      text: 'Botun hangi olaya ne dediğini ve neden işlem açtığını ya da açmadığını görün.',
-      to: '/signals',
-      action: 'Sinyallere git',
-    },
-    {
-      done: profile.auto_trade_enabled,
-      title: 'Hazır olunca botu açın',
-      text: 'Yukarıdaki düğmeyle. Acil durumda tek tıkla her şeyi kapatabilirsiniz.',
-      to: null,
-      action: null,
-    },
-  ]
-  if (hasKey && profile.auto_trade_enabled) return null
-  return (
-    <Panel title="Başlarken">
-      <ol className="space-y-3">
-        {steps.map((step, index) => (
-          <li key={step.title} className="flex items-start gap-3">
-            {step.done ? (
-              <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-up" aria-label="Tamamlandı" />
-            ) : (
-              <Circle size={18} className="mt-0.5 shrink-0 text-ink-3" aria-hidden />
-            )}
-            <div className="min-w-0 flex-1">
-              <div className={`text-[13px] font-semibold ${step.done ? 'text-ink-2 line-through' : ''}`}>
-                {index + 1}. {step.title}
-              </div>
-              <div className="text-xs text-ink-2">{step.text}</div>
-            </div>
-            {step.to && !step.done && (
-              <Link
-                to={step.to}
-                className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-info hover:underline"
-              >
-                {step.action}
-                <ArrowRight size={12} aria-hidden />
-              </Link>
-            )}
-          </li>
-        ))}
-      </ol>
-    </Panel>
-  )
-}
-
-function HowItWorks() {
-  const steps = [
-    { icon: FileSearch, title: 'Olayı yakalar', text: 'Kilit açılımı, DAO kararı, balina transferi, audit bulgusu.' },
-    { icon: Brain, title: 'Yapay zekâ yorumlar', text: 'Proje belgelerini okur, olumlu mu olumsuz mu değerlendirir.' },
-    { icon: TrendingUp, title: 'Fiyat onayını bekler', text: 'Fiyat aynı yönde en az %2 hareket etmeden işlem yok.' },
-    { icon: ShieldCheck, title: 'Riskle işlem açar', text: 'Sermayenin en fazla %2’si, zarar durdur ve kâr al ile birlikte.' },
-  ]
-  return (
-    <Panel title="Bot nasıl karar veriyor?">
-      <ol className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {steps.map(({ icon: Icon, title, text }, index) => (
-          <li key={title} className="rounded-md border border-line p-3">
-            <div className="mb-1 flex items-center gap-2 text-[13px] font-semibold">
-              <Icon size={15} className="text-info" aria-hidden />
-              {index + 1}. {title}
-            </div>
-            <p className="text-xs text-ink-2">{text}</p>
-          </li>
-        ))}
-      </ol>
+              <p className="mt-0.5 text-[13.5px] leading-snug wrap-anywhere">
+                {link ? (
+                  <a href={link} target="_blank" rel="noopener noreferrer" className="hover:text-info hover:underline">
+                    {item.summary_tr || item.title}
+                    <span className="sr-only"> (yeni sekmede açılır)</span>
+                  </a>
+                ) : (
+                  item.summary_tr || item.title
+                )}
+              </p>
+            </li>
+          )
+        })}
+      </ul>
     </Panel>
   )
 }
@@ -324,159 +262,131 @@ export function HomePage({
 }) {
   const pnl = useResource(api.pnl)
   const positions = useResource(api.positions)
-  const signals = useResource(() => api.signals())
+  const signals = useResource(() => api.signals(5))
   const keys = useResource(api.exchangeKeys)
-  const alerts = useResource(api.alerts)
+  const key = keys.data?.find((item) => item.is_active) ?? null
+  const account = useResource(() => (key ? api.exchangeAccount(key.id) : Promise.resolve(null)), [key?.id])
 
   const open = positions.data?.filter((position) => position.status === 'open') ?? []
   const marks = useLiveMarks(open.length > 0)
   const [closedNote, setClosedNote] = useState<string | null>(null)
-  const waiting = signals.data?.filter((signal) => signal.status === 'awaiting_confirmation').length ?? 0
-  const hasKey = Boolean(keys.data?.length)
   const total = pnl.data ? Number(pnl.data.total_realized_usd) : 0
+  const floating = account.data?.positions.reduce((sum, item) => sum + Number(item.unrealized_pnl ?? 0), 0) ?? 0
+  const tone = (value: number) => (value > 0 ? 'up' : value < 0 ? 'down' : undefined)
+  const balance = (value: string | number | null | undefined) =>
+    account.data ? usd(value ?? null) : key && account.loading ? '…' : '—'
 
   return (
     <>
-      <PageHeader
-        eyebrow={new Date().toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' })}
-        title={greeting(new Date().getHours())}
-        description="Botunuzun durumu, piyasanın nabzı ve son kararlar, tek bakışta."
-      >
-        <MarketStrip enabled={system?.real_prices !== false} />
-      </PageHeader>
+      <PageHeader title="Özet" />
       <ModeNotice mode={system?.execution_mode} realPrices={system?.real_prices} />
 
       <div className="space-y-4">
-        <StartHere />
-        <FirstSteps
-          alerts={alerts.data ? alerts.data.length : null}
-          positions={positions.data ? positions.data.length : null}
-        />
-        {risk ? (
-          <BotStatus profile={risk} hasKey={hasKey} onChange={onRiskChange} />
-        ) : (
-          <Loading />
-        )}
-
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatRow>
           <Stat
-            label="Toplam kâr/zarar"
-            value={pnl.data ? signedUsd(total) : '—'}
-            tone={total > 0 ? 'up' : total < 0 ? 'down' : undefined}
-            hint="İşlem ücretleri düşülmüş"
+            label="Bakiye"
+            value={balance(account.data?.equity_usdt)}
+            hint={account.data ? `${usd(account.data.available_usdt)} kullanılabilir` : key ? undefined : 'Borsa bağlı değil'}
           />
-          <Stat label="Açık işlem" value={open.length} />
+          <Stat
+            label="Açık kâr/zarar"
+            value={account.data ? signedUsd(floating) : balance(null)}
+            tone={account.data ? tone(floating) : undefined}
+            hint={account.data ? `Borsada ${account.data.positions.length} pozisyon` : undefined}
+          />
+          <Stat
+            label="Gerçekleşen kâr/zarar"
+            value={pnl.data ? signedUsd(total) : '—'}
+            tone={tone(total)}
+            hint="Uygulamanın işlemleri, ücretler düşülmüş"
+          />
           <Stat
             label="Başarı oranı"
             value={pnl.data?.closed_trades ? percent(pnl.data.win_rate, 0) : '—'}
             hint={pnl.data ? `${pnl.data.closed_trades} kapanan işlem` : undefined}
           />
-          <Stat label="Onay bekleyen sinyal" value={waiting} />
-        </div>
+        </StatRow>
 
-        {risk && !keys.loading && <SetupGuide hasKey={hasKey} profile={risk} />}
+        <ErrorNote message={keys.error ?? account.error} />
+        {key && account.data && (
+          <VenuePositions keyId={key.id} positions={account.data.positions} onChanged={() => void account.reload()} />
+        )}
 
-        <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
-          <Panel
-            title="Son kararlar"
-            aside={
-              <Link to="/signals" className="text-xs text-info hover:underline">
-                Tüm sinyaller
-              </Link>
-            }
-          >
-            {signals.loading && <Loading />}
-            <ErrorNote message={signals.error} />
-            {!signals.loading && !signals.data?.length && <Empty>Henüz sinyal yok.</Empty>}
-            <ul className="divide-y divide-line">
-              {signals.data?.slice(0, 5).map((signal) => (
-                <li key={signal.id} className="py-2.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <DirectionBadge direction={signal.direction} />
-                    <span className="num text-[13px] font-semibold">{signal.token_symbol}</span>
-                    <span className="text-xs text-ink-3">{relativeTime(signal.created_at)}</span>
-                    <span className="ml-auto">
-                      <StatusLabel status={signal.status} direction={signal.direction} />
-                    </span>
-                  </div>
-                  <p className="mt-1 text-xs text-ink-2">{plainSummary(signal)}</p>
-                </li>
-              ))}
-            </ul>
-          </Panel>
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+          <div className="min-w-0 space-y-4">
+            <Panel
+              title={open.length ? `Açık işlemler (${open.length})` : 'Açık işlemler'}
+              aside={
+                <Link to="/history" className={more}>
+                  Tüm işlemler
+                </Link>
+              }
+            >
+              {positions.loading && !positions.data && <Loading />}
+              <ErrorNote message={positions.error} />
+              {closedNote && (
+                <p className="mb-2 text-[13px]" role="status">
+                  {closedNote}
+                </p>
+              )}
+              {positions.data && !open.length && (
+                <Empty>
+                  Uygulamanın açtığı işlem yok.{' '}
+                  <Link to="/trade" className="text-info hover:underline">
+                    Elle işlem aç
+                  </Link>
+                </Empty>
+              )}
+              <ul className="divide-y divide-line">
+                {open.map((position) => (
+                  <OpenPosition
+                    key={position.id}
+                    position={position}
+                    mark={marks[position.id]}
+                    onClosed={(closed, fraction) => {
+                      setClosedNote(closedMessage(closed, fraction))
+                      void positions.reload()
+                      void pnl.reload()
+                      void account.reload()
+                    }}
+                  />
+                ))}
+              </ul>
+            </Panel>
+            <TopNews />
+          </div>
 
-          <Panel
-            title="Açık işlemler"
-            aside={
-              <Link to="/history" className="text-xs text-info hover:underline">
-                Tüm işlemler
-              </Link>
-            }
-          >
-            {positions.loading && <Loading />}
-            <ErrorNote message={positions.error} />
-            {closedNote && (
-              <p className="mb-2 text-xs font-semibold text-ink" role="status">
-                {closedNote}
-              </p>
+          <div className="min-w-0 space-y-4">
+            {keys.data && positions.data && <Setup hasKey={Boolean(key)} positions={positions.data.length} />}
+            {risk ? <Bots risk={risk} hasKey={Boolean(key)} onRiskChange={onRiskChange} /> : <Loading />}
+            <BotActivityPanel />
+            {Boolean(signals.data?.length) && (
+              <Panel
+                title="Son olay sinyalleri"
+                aside={
+                  <Link to="/signals" className={more}>
+                    Tümü
+                  </Link>
+                }
+              >
+                <ul className="divide-y divide-line">
+                  {signals.data?.slice(0, 4).map((signal) => (
+                    <li key={signal.id} className="py-2 first:pt-0 last:pb-0">
+                      <div className="flex items-center gap-2 text-[12px]">
+                        <span className="text-[13px] font-semibold">{signal.token_symbol}</span>
+                        <span className="text-ink-3">{relativeTime(signal.created_at)}</span>
+                        <span className="ml-auto">
+                          <StatusLabel status={signal.status} direction={signal.direction} />
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-[12px] text-ink-2">{plainSummary(signal)}</p>
+                    </li>
+                  ))}
+                </ul>
+              </Panel>
             )}
-            {!positions.loading && !open.length && (
-              <Empty>
-                Açık işlem yok. Bot onaylanan bir sinyal bulunca ya da siz{' '}
-                <Link to="/trade" className="text-info underline">
-                  İşlem
-                </Link>{' '}
-                sayfasından elle açınca burada görünür.
-              </Empty>
-            )}
-            <ul className="divide-y divide-line">
-              {open.map((position) => (
-                <li key={position.id} className="py-2.5 text-xs">
-                  <div className="flex items-center gap-2">
-                    <DirectionBadge direction={position.direction} />
-                    <span className="num text-[13px] font-semibold">{position.symbol}</span>
-                    <span className="text-ink-3">{position.venue}</span>
-                    <span className="num ml-auto text-ink-2">giriş {price(position.entry_price)}</span>
-                  </div>
-                  <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                    <Link
-                      to={`/trade?symbol=${position.symbol.split('/')[0]}`}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-info hover:underline"
-                    >
-                      <CandlestickChart size={13} aria-hidden />
-                      Grafiği aç
-                    </Link>
-                    <LivePnl mark={marks[position.id]} />
-                    <span className="ml-auto">
-                      <ClosePositionButton
-                        position={position}
-                        onClosed={(closed, fraction) => {
-                          setClosedNote(closedMessage(closed, fraction))
-                          void positions.reload()
-                          void pnl.reload()
-                        }}
-                      />
-                    </span>
-                  </div>
-                  <div className="num mt-1 flex flex-wrap gap-x-4 text-ink-2">
-                    <span>
-                      Zarar durdur {price(position.stop_price)} <Hint text={GLOSSARY.stop} />
-                    </span>
-                    {position.tp1_price && (
-                      <span>
-                        Kâr al {price(position.tp1_price)}
-                        {position.tp2_price ? ` / ${price(position.tp2_price)}` : ''}{' '}
-                        <Hint text={GLOSSARY.takeProfit} />
-                      </span>
-                    )}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </Panel>
+          </div>
         </div>
-
-        <HowItWorks />
       </div>
     </>
   )

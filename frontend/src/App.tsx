@@ -2,6 +2,7 @@ import {
   Activity,
   Bot,
   CandlestickChart,
+  CircleUser,
   Compass,
   House,
   LineChart,
@@ -14,8 +15,8 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
 } from 'lucide-react'
-import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from 'react'
-import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Link, Navigate, NavLink, Route, Routes } from 'react-router-dom'
 import {
   api,
   ApiError,
@@ -23,13 +24,14 @@ import {
   SESSION_EXPIRED,
   setToken,
   type AccountEnvironment,
+  type BotSettings,
   type RiskProfile,
   type SystemInfo,
 } from './lib/api'
 import { environmentOf } from './lib/bot'
 import { KEYS_CHANGED, SessionContext } from './lib/session'
-import { Landscape } from './components/Landscape'
 import { Logo, LogoMark } from './components/Logo'
+import { MarketStrip } from './components/MarketStrip'
 import { Splash, useSplash } from './components/Splash'
 import { EnvironmentBadge, Loading } from './components/ui'
 import { FeedPage } from './pages/Feed'
@@ -59,18 +61,8 @@ const AutopilotPage = lazy(() =>
 
 type NavItem = { to: string; label: string; icon: LucideIcon }
 
-// The loading screen plays in full once per browser tab; a reload only flashes it.
-const SPLASH_SEEN = 'sentipeggio.splash-seen'
-const SPLASH_FIRST_MS = 2200
-const SPLASH_AGAIN_MS = 900
-
-function splashMinimum(): number {
-  try {
-    return sessionStorage.getItem(SPLASH_SEEN) ? SPLASH_AGAIN_MS : SPLASH_FIRST_MS
-  } catch {
-    return SPLASH_FIRST_MS
-  }
-}
+// Long enough not to flicker; a slow start keeps it up until the data is there.
+const SPLASH_MS = 350
 
 // What most people need, in the order they meet it.
 const NAV_MAIN: NavItem[] = [
@@ -115,7 +107,7 @@ function ToggleTip({ children }: { children: string }) {
     <RailTip>
       <span className="flex items-center gap-2">
         {children}
-        <kbd className="rounded-md bg-white/[0.07] px-1.5 py-px font-sans text-[10.5px] text-ink-3 ring-1 ring-white/10">{SHORTCUT}</kbd>
+        <kbd className="rounded-sm border border-line px-1 font-sans text-[11px] text-ink-2">{SHORTCUT}</kbd>
       </span>
     </RailTip>
   )
@@ -126,7 +118,7 @@ function RailTip({ children }: { children: ReactNode }) {
   return (
     <span
       aria-hidden
-      className="pointer-events-none absolute left-full top-1/2 z-40 ml-3 hidden -translate-x-1 -translate-y-1/2 whitespace-nowrap rounded-lg bg-raised/95 px-2.5 py-1.5 text-[12px] font-normal text-ink opacity-0 shadow-[0_10px_30px_-12px_rgb(0_0_0/0.8)] ring-1 ring-white/10 backdrop-blur-md transition-all duration-200 group-hover:translate-x-0 group-hover:opacity-100 group-focus-visible:translate-x-0 group-focus-visible:opacity-100 md:block"
+      className="pointer-events-none absolute left-full top-1/2 z-40 ml-2 hidden -translate-y-1/2 whitespace-nowrap rounded-md border border-line bg-raised px-2 py-1 text-[12px] font-normal text-ink md:group-hover:block md:group-focus-visible:block"
     >
       {children}
     </span>
@@ -143,17 +135,17 @@ function NavItems({ items, collapsed }: { items: NavItem[]; collapsed: boolean }
           end={to === '/'}
           aria-label={collapsed ? label : undefined}
           className={({ isActive }) =>
-            `group relative flex shrink-0 items-center gap-3 whitespace-nowrap rounded-xl px-3 py-2 text-[13.5px] ${
+            `group relative flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-md px-2.5 py-1.5 text-[13px] ${
               collapsed ? 'md:justify-center md:px-0' : ''
             } ${
               isActive
-                ? 'bg-gradient-to-r from-info/[0.17] via-info/[0.06] to-transparent font-medium text-ivory shadow-[inset_0_0_0_1px_rgb(207_178_124/0.16)]'
-                : 'text-ink-2 hover:bg-white/[0.04] hover:text-ink'
+                ? 'bg-raised font-medium text-ivory'
+                : 'text-ink-2 hover:bg-raised/60 hover:text-ink'
             }`
           }
         >
-          <Icon size={16} strokeWidth={1.6} className="shrink-0 text-ink-3 group-aria-[current=page]:text-info" aria-hidden />
-          <span className={collapsed ? 'md:hidden' : 'rail-label'}>{label}</span>
+          <Icon size={16} strokeWidth={1.75} className="shrink-0 text-ink-3 group-aria-[current=page]:text-info" aria-hidden />
+          <span className={collapsed ? 'md:hidden' : ''}>{label}</span>
           {collapsed && <RailTip>{label}</RailTip>}
         </NavLink>
       ))}
@@ -161,15 +153,30 @@ function NavItems({ items, collapsed }: { items: NavItem[]; collapsed: boolean }
   )
 }
 
+/** What the bots are doing right now, on every page. */
+function BotState({ bot, risk }: { bot: BotSettings | null; risk: RiskProfile | null }) {
+  if (!bot || !risk) return null
+  const running = [bot.news_trading_enabled && 'haber', risk.auto_trade_enabled && 'olay'].filter(Boolean)
+  const [dot, text] = risk.kill_switch_active
+    ? ['bg-down', 'Botlar acil durdurmada']
+    : running.length
+      ? ['bg-up', running.length === 2 ? 'İki bot da açık' : `Bot açık (${running[0]})`]
+      : ['bg-ink-3', 'Bot kapalı']
+  return (
+    <Link to="/autopilot" className="inline-flex items-center gap-1.5 whitespace-nowrap text-[12px] text-ink-2 hover:underline">
+      <span className={`size-2 rounded-[1px] ${dot}`} aria-hidden />
+      {text}
+    </Link>
+  )
+}
+
 export default function App() {
-  // Keys the page wrapper, so each page settles in when the route changes.
-  const location = useLocation()
   const [authenticated, setAuthenticated] = useState(() => Boolean(getToken()))
   const [system, setSystem] = useState<SystemInfo | null>(null)
   const [email, setEmail] = useState('')
   const [risk, setRisk] = useState<RiskProfile | null>(null)
   const [environment, setEnvironment] = useState<AccountEnvironment | null>(null)
-  const [minimum, setMinimum] = useState(splashMinimum)
+  const [bot, setBotState] = useState<BotSettings | null>(null)
   const [collapsed, setCollapsed] = useState(storedCollapsed)
   const toggleSidebar = useCallback(() => {
     setCollapsed((current) => {
@@ -193,29 +200,25 @@ export default function App() {
   }, [authenticated, toggleSidebar])
 
   const ready = system !== null && risk !== null && environment !== null && email !== ''
-  const splash = useSplash(authenticated, ready, minimum, 6000)
+  const splash = useSplash(authenticated, ready, SPLASH_MS, 6000)
 
-  useEffect(() => {
-    if (splash !== 'done' || !authenticated) return
-    try {
-      sessionStorage.setItem(SPLASH_SEEN, '1')
-    } catch {
-      // Private windows may refuse storage; the screen then plays in full each time.
-    }
-  }, [splash, authenticated])
+  const setBot = useCallback((settings: BotSettings) => {
+    setBotState(settings)
+    setEnvironment(settings.environment)
+  }, [])
 
   // The bot settings carry the server's view of the active key; the key list is the fallback.
   const refreshEnvironment = useCallback(() => {
     api
       .botSettings()
-      .then((settings) => setEnvironment(settings.environment))
+      .then(setBot)
       .catch(() =>
         api
           .exchangeKeys()
           .then((keys) => setEnvironment(environmentOf(keys)))
           .catch(() => undefined),
       )
-  }, [])
+  }, [setBot])
 
   const refreshRisk = useCallback(() => {
     api.risk().then(setRisk).catch(() => undefined)
@@ -248,14 +251,13 @@ export default function App() {
     return () => window.removeEventListener(KEYS_CHANGED, refreshEnvironment)
   }, [authenticated, refreshRisk, refreshEnvironment])
 
+  const session = useMemo(() => ({ system, environment, bot, setBot }), [system, environment, bot, setBot])
+
   if (!authenticated) {
     return (
       <LoginPage
         system={system}
-        onAuthenticated={() => {
-          setMinimum(SPLASH_FIRST_MS)
-          setAuthenticated(true)
-        }}
+        onAuthenticated={() => setAuthenticated(true)}
       />
     )
   }
@@ -265,140 +267,124 @@ export default function App() {
     setAuthenticated(false)
     setEnvironment(null)
     setRisk(null)
+    setBotState(null)
     setEmail('')
   }
 
-  const badge = <EnvironmentBadge mode={system?.execution_mode} environment={environment} />
+  // The emergency switch turns both bots off on the server, so read that back.
+  const riskChanged = (profile: RiskProfile) => {
+    setRisk(profile)
+    refreshEnvironment()
+  }
 
   return (
-    <SessionContext.Provider value={{ system, environment }}>
-    <Landscape ambient />
-    {splash !== 'done' && <Splash phase={splash} />}
-    <div className="relative flex min-h-full flex-col md:flex-row">
-      <aside
-        className={`sticky top-0 z-30 border-b border-white/[0.05] bg-base/70 backdrop-blur-xl transition-[width] duration-300 ease-[cubic-bezier(0.2,0.7,0.2,1)] md:top-3 md:m-3 md:mr-0 md:flex md:h-[calc(100vh-1.5rem)] md:shrink-0 md:flex-col md:rounded-[22px] md:border-b-0 md:bg-panel/50 md:shadow-[inset_0_1px_0_rgb(255_255_255/0.06),0_0_0_1px_rgb(255_255_255/0.05),0_24px_56px_-30px_rgb(0_0_0/0.85)] ${
-          collapsed ? 'md:w-[76px]' : 'md:w-60'
-        }`}
-      >
-        <div className={`flex items-center justify-between gap-2 px-5 pb-5 pt-6 ${collapsed ? 'md:justify-center md:px-0' : 'md:pl-5 md:pr-3'}`}>
-          <span className={collapsed ? 'flex md:hidden' : 'rail-label flex'}>
-            <Logo size={24} />
-          </span>
-          {collapsed ? (
-            <button
-              type="button"
-              onClick={toggleSidebar}
-              aria-label="Menüyü aç"
-              aria-expanded={false}
-              className="group relative hidden size-11 items-center justify-center rounded-xl hover:bg-white/[0.05] md:flex"
-            >
-              <LogoMark size={30} decorative className="transition duration-200 group-hover:scale-75 group-hover:opacity-0 group-focus-visible:scale-75 group-focus-visible:opacity-0" />
-              <PanelLeftOpen
-                size={18}
-                strokeWidth={1.6}
-                aria-hidden
-                className="absolute scale-75 text-ivory opacity-0 transition duration-200 group-hover:scale-100 group-hover:opacity-100 group-focus-visible:scale-100 group-focus-visible:opacity-100"
-              />
-              <ToggleTip>Menüyü aç</ToggleTip>
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={toggleSidebar}
-              aria-label="Menüyü daralt"
-              aria-expanded
-              className="rail-label group relative hidden size-8 items-center justify-center rounded-lg text-ink-3 hover:bg-white/[0.05] hover:text-ivory md:flex"
-            >
-              <PanelLeftClose size={17} strokeWidth={1.6} aria-hidden />
-              <ToggleTip>Menüyü daralt</ToggleTip>
-            </button>
-          )}
-          <span className="md:hidden">{badge}</span>
-        </div>
-        <nav aria-label="Ana menü" className={`flex gap-1 overflow-x-auto px-2 pb-2 [scrollbar-width:none] md:flex-1 md:flex-col md:overflow-visible [&::-webkit-scrollbar]:hidden ${collapsed ? 'md:px-3' : ''}`}>
-          <NavItems items={NAV_MAIN} collapsed={collapsed} />
-          <span aria-hidden className="mx-1 my-2 w-px shrink-0 bg-line md:hidden" />
-          {collapsed ? (
-            <span aria-hidden className="mx-auto my-4 hidden h-px w-6 bg-white/10 md:block" />
-          ) : (
-            <span className="eyebrow rail-label hidden whitespace-nowrap px-3 pb-1.5 pt-6 md:block">Gelişmiş</span>
-          )}
-          <NavItems items={NAV_ADVANCED} collapsed={collapsed} />
-        </nav>
-        <div
-          className={`mx-3 mb-3 hidden items-center gap-3 rounded-2xl bg-white/[0.03] md:flex ${
-            collapsed ? 'flex-col p-2' : 'p-3'
+    <SessionContext.Provider value={session}>
+      {splash !== 'done' && <Splash phase={splash} />}
+      <div className="flex min-h-full flex-col md:flex-row">
+        <aside
+          className={`z-30 border-b border-line bg-panel md:sticky md:top-0 md:flex md:h-screen md:shrink-0 md:flex-col md:border-b-0 md:border-r ${
+            collapsed ? 'md:w-14' : 'md:w-52'
           }`}
         >
-          <span
-            title={collapsed ? email : undefined}
-            aria-hidden
-            className="flex size-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-ivory to-info text-[13px] font-semibold uppercase text-[#0b0b0c] shadow-[0_6px_18px_-8px_rgb(207_178_124/0.7)]"
+          <div className={`flex h-12 items-center justify-between gap-2 px-4 ${collapsed ? 'md:justify-center md:px-0' : 'md:pr-2'}`}>
+            <span className={collapsed ? 'flex md:hidden' : 'flex'}>
+              <Logo />
+            </span>
+            {collapsed ? (
+              <button
+                type="button"
+                onClick={toggleSidebar}
+                aria-label="Menüyü aç"
+                aria-expanded={false}
+                className="group relative hidden size-9 items-center justify-center rounded-md hover:bg-raised md:flex"
+              >
+                <LogoMark size={20} decorative className="group-hover:hidden group-focus-visible:hidden" />
+                <PanelLeftOpen size={17} strokeWidth={1.75} aria-hidden className="hidden text-ink group-hover:block group-focus-visible:block" />
+                <ToggleTip>Menüyü aç</ToggleTip>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={toggleSidebar}
+                aria-label="Menüyü daralt"
+                aria-expanded
+                className="group relative hidden size-8 items-center justify-center rounded-md text-ink-3 hover:bg-raised hover:text-ink md:flex"
+              >
+                <PanelLeftClose size={16} strokeWidth={1.75} aria-hidden />
+                <ToggleTip>Menüyü daralt</ToggleTip>
+              </button>
+            )}
+            <button type="button" onClick={signOut} className="text-[12px] text-ink-2 hover:text-ink md:hidden">
+              Çıkış yap
+            </button>
+          </div>
+          <nav
+            aria-label="Ana menü"
+            className="flex gap-0.5 overflow-x-auto px-2 pb-2 no-scrollbar md:flex-1 md:flex-col md:overflow-visible md:pt-1"
           >
-            {email.charAt(0) || '·'}
-          </span>
-          {collapsed ? (
+            <NavItems items={NAV_MAIN} collapsed={collapsed} />
+            <span aria-hidden className="mx-1 my-1.5 w-px shrink-0 bg-line md:mx-2.5 md:my-2.5 md:h-px md:w-auto" />
+            <NavItems items={NAV_ADVANCED} collapsed={collapsed} />
+          </nav>
+          <div className="hidden border-t border-line p-2 md:block">
+            <Link
+              to="/bot?tab=account"
+              aria-label={`Hesap: ${email}`}
+              className="group relative flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[12px] text-ink-2 hover:bg-raised/60 hover:text-ink"
+            >
+              <CircleUser size={16} strokeWidth={1.75} className="shrink-0 text-ink-3" aria-hidden />
+              {collapsed ? <RailTip>{email}</RailTip> : <span className="truncate" title={email}>{email}</span>}
+            </Link>
             <button
               type="button"
               onClick={signOut}
               aria-label="Çıkış yap"
-              className="group relative flex size-8 items-center justify-center rounded-full text-ink-3 hover:bg-white/[0.05] hover:text-ink"
+              className="group relative flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[12px] text-ink-2 hover:bg-raised/60 hover:text-ink"
             >
-              <LogOut size={14} aria-hidden />
-              <RailTip>Çıkış yap</RailTip>
+              <LogOut size={16} strokeWidth={1.75} className="shrink-0 text-ink-3" aria-hidden />
+              {collapsed ? <RailTip>Çıkış yap</RailTip> : 'Çıkış yap'}
             </button>
-          ) : (
-            <div className="rail-label min-w-0 flex-1">
-              <div className="truncate text-[12px] text-ink" title={email}>
-                {email}
-              </div>
-              <button
-                type="button"
-                onClick={signOut}
-                className="mt-0.5 inline-flex items-center gap-1 text-[11.5px] text-ink-3 hover:text-ink"
-              >
-                <LogOut size={12} aria-hidden />
-                Çıkış yap
-              </button>
-            </div>
-          )}
-        </div>
-      </aside>
-
-      <div className="min-w-0 flex-1">
-        <div className="sticky top-0 z-20 hidden items-center justify-end gap-4 bg-gradient-to-b from-base/85 via-base/60 to-transparent px-10 pb-4 pt-5 backdrop-blur-md md:flex">
-          <span className="text-[12px] text-ink-3">Yapay zekâ: {system?.llm_provider ?? '—'}</span>
-          {badge}
-        </div>
-        {risk?.kill_switch_active && (
-          <div
-            role="status"
-            className="mx-4 mt-4 flex items-center gap-2 rounded-md border border-down/40 bg-down/10 px-3 py-2 text-[13px] font-semibold text-down md:mx-6"
-          >
-            <ShieldAlert size={16} aria-hidden />
-            Acil durum anahtarı aktif: yeni pozisyon açılmıyor.
           </div>
-        )}
-        <main className="mx-auto max-w-[1240px] p-4 md:px-10 md:pb-12 md:pt-2">
-          <Suspense fallback={<Loading />}>
-            <div key={location.pathname} className="page-enter">
-            <Routes>
-              <Route path="/" element={<HomePage system={system} risk={risk} onRiskChange={setRisk} />} />
-              <Route path="/news" element={<NewsPage />} />
-              <Route path="/autopilot" element={<AutopilotPage risk={risk} onEnvironment={setEnvironment} />} />
-              <Route path="/coins" element={<CoinsPage system={system} risk={risk} />} />
-              <Route path="/signals" element={<FeedPage system={system} />} />
-              <Route path="/trade" element={<TradePage system={system} risk={risk} />} />
-              <Route path="/token" element={<TokenXrayPage />} />
-              <Route path="/bot" element={<BotSettingsPage onRiskChange={setRisk} />} />
-              <Route path="/history" element={<HistoryPage />} />
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
+        </aside>
+
+        <div className="min-w-0 flex-1">
+          <div className="sticky top-0 z-20 flex min-h-12 flex-wrap items-center justify-between gap-x-6 gap-y-1 border-b border-line bg-base px-4 py-2 md:px-6">
+            <MarketStrip enabled={system !== null && system.real_prices !== false} />
+            <div className="flex items-center gap-4">
+              <BotState bot={bot} risk={risk} />
+              <EnvironmentBadge mode={system?.execution_mode} environment={environment} />
             </div>
-          </Suspense>
-        </main>
+          </div>
+          {risk?.kill_switch_active && (
+            <p role="status" className="flex items-center gap-2 border-b border-down/40 bg-down/12 px-4 py-2 text-[13px] font-medium text-down md:px-6">
+              <ShieldAlert size={15} aria-hidden />
+              Acil durum anahtarı açık: yeni işlem açılmıyor.
+              <Link to="/bot" className="underline">
+                Ayarlara git
+              </Link>
+            </p>
+          )}
+          <main className="mx-auto max-w-[1360px] px-4 pb-10 pt-5 md:px-6">
+            <Suspense fallback={<Loading />}>
+              <Routes>
+                <Route path="/" element={<HomePage system={system} risk={risk} onRiskChange={setRisk} />} />
+                <Route path="/news" element={<NewsPage />} />
+                <Route path="/autopilot" element={<AutopilotPage risk={risk} />} />
+                <Route path="/coins" element={<CoinsPage system={system} risk={risk} />} />
+                <Route path="/signals" element={<FeedPage system={system} />} />
+                <Route path="/trade" element={<TradePage system={system} risk={risk} />} />
+                <Route path="/token" element={<TokenXrayPage />} />
+                <Route
+                  path="/bot"
+                  element={<BotSettingsPage email={email} onRiskChange={riskChanged} onAccountDeleted={signOut} />}
+                />
+                <Route path="/history" element={<HistoryPage />} />
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Routes>
+            </Suspense>
+          </main>
+        </div>
       </div>
-    </div>
     </SessionContext.Provider>
   )
 }

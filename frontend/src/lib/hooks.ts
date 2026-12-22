@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, type PositionMark } from './api'
+import { explain } from './format'
 
 export interface Resource<T> {
   data: T | null
@@ -55,7 +56,9 @@ export function useAction() {
       return await action()
     } catch (cause) {
       const failure = cause as Error & { code?: string }
-      setError(failure.code ?? failure.message ?? 'Beklenmeyen hata')
+      // A code the panel has words for wins; otherwise the server's own message is shown.
+      const known = failure.code && explain(failure.code) !== failure.code
+      setError((known ? failure.code : failure.message) || 'Beklenmeyen hata')
       return undefined
     } finally {
       setBusy(false)

@@ -46,14 +46,14 @@ export function LiveBadge({ status, at }: { status: LiveStatus; at: number | nul
   if (status === 'live') {
     return (
       <span className="flex items-center gap-1.5 text-[11px] font-semibold text-up" role="status">
-        <span className="live-dot size-1.5 rounded-full bg-up" aria-hidden />
+        <span className="size-2 rounded-[1px] bg-up" aria-hidden />
         Canlı{at ? ` · ${tickAge(at, now)}` : ''}
       </span>
     )
   }
   return (
     <span className="flex items-center gap-1.5 text-[11px] text-ink-3" role="status">
-      <span className="size-1.5 rounded-full bg-ink-3" aria-hidden />
+      <span className="size-2 rounded-[1px] bg-ink-3" aria-hidden />
       {status === 'connecting' ? 'Canlı fiyata bağlanıyor' : 'Canlı fiyat bekleniyor'}
     </span>
   )

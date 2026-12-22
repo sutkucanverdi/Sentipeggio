@@ -90,6 +90,15 @@ export function sourceHealth(source: NewsSource): { state: SourceHealth; text: s
   return { state: 'ok', text: 'Çalışıyor' }
 }
 
+/** The server's short error code in words. */
+export function sourceProblem(error: string): string {
+  if (error === 'HTTP 429') return 'Site çok sık soruldu diyor; bir süre ara verildi (HTTP 429).'
+  if (error === 'HTTP 403') return 'Site isteği reddetti; bir süre ara verildi (HTTP 403).'
+  if (/^HTTP \d+$/.test(error)) return `Site hata verdi (${error}); yeniden denenecek.`
+  if (/Timeout/.test(error)) return 'Site zamanında yanıt vermedi; yeniden denenecek.'
+  return `Haber alınamadı (${error}); yeniden denenecek.`
+}
+
 export const SOURCE_KIND: Record<NewsSource['kind'], string> = {
   rss: 'RSS',
   binance: 'Binance duyuruları',

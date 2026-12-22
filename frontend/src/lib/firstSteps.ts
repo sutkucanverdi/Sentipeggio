@@ -1,59 +1,29 @@
-// Small per-browser memory for the "first steps" card. Storage can be blocked (private
-// windows, strict settings), so every access is guarded and the card still works without it.
-
-const VISITED = 'sentipeggio.first.coins'
-const DISMISSED = 'sentipeggio.first.dismissed'
-
-function read(key: string): boolean {
-  try {
-    return localStorage.getItem(key) === '1'
-  } catch {
-    return false
-  }
-}
-
-function write(key: string): void {
-  try {
-    localStorage.setItem(key, '1')
-  } catch {
-    // Nothing to do: the card simply shows the step as not done yet.
-  }
-}
-
-export const markCoinsVisited = () => write(VISITED)
-export const hasVisitedCoins = () => read(VISITED)
-export const dismissFirstSteps = () => write(DISMISSED)
-export const firstStepsDismissed = () => read(DISMISSED)
-
-export interface FirstStep {
+export interface SetupStep {
   title: string
   text: string
   to: string
-  action: string
   done: boolean
 }
 
-export function firstSteps(state: { visited: boolean; alerts: number; positions: number }): FirstStep[] {
+/** What still stands between a new account and a working bot, in order. */
+export function setupSteps(state: { hasKey: boolean; botOn: boolean; positions: number }): SetupStep[] {
   return [
     {
-      title: 'Bir coin inceleyin',
-      text: 'Fiyatına, önümüzdeki 7 günün senaryolarına ve haberlere bakın.',
-      to: '/coins',
-      action: 'Coin İncele',
-      done: state.visited,
+      title: 'Binance test hesabını bağlayın',
+      text: 'Fiyatlar gerçek, para sanal. Para çekme yetkisi olan anahtarlar kabul edilmez.',
+      to: '/bot?tab=keys',
+      done: state.hasKey,
     },
     {
-      title: 'Bir fiyat alarmı kurun',
-      text: 'Fiyat istediğiniz seviyeye gelince size haber verilsin.',
-      to: '/coins',
-      action: 'Alarm kur',
-      done: state.alerts > 0,
+      title: 'Haber botunu açın',
+      text: 'İsterseniz her işlemi önce size sorar.',
+      to: '/autopilot',
+      done: state.botOn,
     },
     {
-      title: 'İlk işleminizi test hesabında açın',
-      text: 'Binance test hesabında fiyat gerçek, para sanal. Zarar sınırı otomatik kurulur.',
-      to: '/coins',
-      action: 'İşlem aç',
+      title: 'Elle bir deneme işlemi açın',
+      text: 'Zarar durdur ve kâr al emirleri kendiliğinden kurulur.',
+      to: '/trade',
       done: state.positions > 0,
     },
   ]

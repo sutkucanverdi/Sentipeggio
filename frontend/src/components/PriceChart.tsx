@@ -14,10 +14,10 @@ import {
 import { RefreshCw } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { api, type CandleSet, type Order, type Position, type Timeframe } from '../lib/api'
-import { price } from '../lib/format'
+import { percent, price, priceDecimals } from '../lib/format'
 import { mergeLive, type Bar, type LiveTick } from '../lib/livePrices'
 import { ErrorNote, Loading } from './ui'
-import { PALETTE } from '../lib/theme'
+import { CHART_FONT, PALETTE } from '../lib/theme'
 
 const TIMEFRAMES: { key: Timeframe; label: string }[] = [
   { key: '15m', label: '15 dk' },
@@ -96,7 +96,7 @@ export default function PriceChart({
       layout: {
         background: { type: ColorType.Solid, color: 'transparent' },
         textColor: PALETTE.ink2,
-        fontFamily: 'Geist Variable, sans-serif',
+        fontFamily: CHART_FONT,
         fontSize: 11,
       },
       grid: { vertLines: { color: PALETTE.raised }, horzLines: { color: PALETTE.line } },
@@ -155,6 +155,11 @@ export default function PriceChart({
       low: Number(candle.low),
       close: Number(candle.close),
     }))
+    // The axis needs as many decimals as the price has: two would print ADA as 0,12.
+    const decimals = priceDecimals(bars.at(-1)?.close ?? 0)
+    target.applyOptions({
+      priceFormat: { type: 'custom', formatter: price, minMove: 10 ** -decimals },
+    })
     target.setData(bars.map((bar) => ({ ...bar, time: (bar.time + LOCAL_OFFSET) as UTCTimestamp })))
     liveBar.current = bars.at(-1) ?? null
     setLiveClose(null)
@@ -220,8 +225,8 @@ export default function PriceChart({
         {lastClose !== null && <span className="num text-[15px]">{price(lastClose)}</span>}
         {change !== null && (
           <span className={`num text-xs ${change >= 0 ? 'text-up' : 'text-down'}`}>
-            {change >= 0 ? '+' : ''}
-            {(change * 100).toFixed(2).replace('.', ',')}%
+            {change >= 0 ? '+' : '−'}
+            {percent(Math.abs(change), 2)} <span className="text-ink-3">bu grafikte</span>
           </span>
         )}
         <span className="ml-auto flex items-center gap-1" role="group" aria-label="Zaman aralığı">

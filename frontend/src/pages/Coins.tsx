@@ -11,7 +11,7 @@ import {
   TrendingUp,
   type LucideIcon,
 } from 'lucide-react'
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Empty, ErrorNote, Hint, Loading, ModeNotice, PageHeader, Panel, Tabs } from '../components/ui'
 import {
@@ -30,7 +30,6 @@ import { useLivePrices, type LiveTick } from '../lib/livePrices'
 import { FlashOnChange, LiveBadge } from '../components/LivePrice'
 import { AlertsPanel, DcaPanel } from '../components/CoinTools'
 import { PositionsTable } from '../components/PositionsTable'
-import { markCoinsVisited } from '../lib/firstSteps'
 import { useSession } from '../lib/session'
 import { ManualTrade } from './Trade'
 
@@ -126,10 +125,10 @@ function CoinPicker({
               aria-checked={active}
               onClick={() => onSelect(card.symbol)}
               title={card.name}
-              className={`min-w-0 rounded-2xl border px-3.5 py-3 text-left ${
+              className={`min-w-0 rounded-md border px-3 py-2 text-left ${
                 active
-                  ? 'border-info/45 bg-info/[0.07] shadow-[0_10px_30px_-18px_rgb(207_178_124/0.45)]'
-                  : 'border-white/[0.05] bg-white/[0.025] hover:border-white/[0.1] hover:bg-white/[0.045]'
+                  ? 'border-info bg-info/10'
+                  : 'border-line bg-panel hover:border-ink-3/60'
               }`}
             >
               <span className="flex items-baseline justify-between gap-1">
@@ -181,14 +180,14 @@ function OddsBars({ odds }: { odds: Odds }) {
               <span className={`num font-semibold ${top ? 'text-ink' : 'text-ink-2'}`}>{percent(value, 0)}</span>
             </div>
             <div
-              className="h-2 overflow-hidden rounded-full bg-raised"
+              className="h-2 overflow-hidden bg-raised"
               role="meter"
               aria-label={`${style.label} olasılığı`}
               aria-valuenow={Math.round(value * 100)}
               aria-valuemin={0}
               aria-valuemax={100}
             >
-              <div className={`h-full rounded-full ${style.bar}`} style={{ width: `${Math.round(value * 100)}%` }} />
+              <div className={`h-full ${style.bar}`} style={{ width: `${Math.round(value * 100)}%` }} />
             </div>
           </li>
         )
@@ -411,7 +410,6 @@ export function CoinsPage({ system, risk }: { system: SystemInfo | null; risk: R
     ? cards.data.some((card) => card.symbol === requested)
     : /^[A-Z0-9]{2,10}$/.test(requested)
   const symbol = known ? requested : 'BTC'
-  useEffect(() => markCoinsVisited(), [])
   const { environment } = useSession()
   const outlook = useResource(() => api.outlook(symbol), [symbol])
   const keys = useResource(api.exchangeKeys)
@@ -458,8 +456,8 @@ export function CoinsPage({ system, risk }: { system: SystemInfo | null; risk: R
             >
               <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
                 <div>
-                  <div className="eyebrow">Fiyat</div>
-                  <FlashOnChange value={nowPrice} className="display mt-1.5 block text-[52px] leading-none">
+                  <div className="text-[12px] text-ink-2">Fiyat</div>
+                  <FlashOnChange value={nowPrice} className="num mt-0.5 block text-[30px] font-semibold leading-tight text-ivory">
                     ${price(nowPrice)}
                   </FlashOnChange>
                 </div>
@@ -471,9 +469,9 @@ export function CoinsPage({ system, risk }: { system: SystemInfo | null; risk: R
                   ] as const
                 ).map(([label, value]) => (
                   <div key={label}>
-                    <div className="eyebrow">{label}</div>
+                    <div className="text-[12px] text-ink-2">{label}</div>
                     <div
-                      className={`num mt-1.5 text-[17px] font-medium ${
+                      className={`num mt-0.5 text-[16px] font-medium ${
                         value === null ? 'text-ink-3' : value >= 0 ? 'text-up' : 'text-down'
                       }`}
                     >

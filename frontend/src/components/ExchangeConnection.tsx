@@ -25,10 +25,10 @@ import {
   type KeyEnvironment,
 } from '../lib/api'
 import { ENVIRONMENT_BADGE, WIZARD_STEPS, wizardIssues, type WizardState, type WizardStep } from '../lib/bot'
-import { dateTime, explain, price, signedUsd, usd } from '../lib/format'
+import { amount, dateTime, explain, price, signedUsd, usd } from '../lib/format'
 import { useAction, useResource } from '../lib/hooks'
 import { announceKeysChanged, useSession } from '../lib/session'
-import { Button, Chip, Empty, ErrorNote, Field, Panel } from './ui'
+import { Button, Chip, Empty, ErrorNote, Field, Hint, Panel } from './ui'
 import { Select } from './Select'
 
 const TESTNET_URL = 'https://demo.binance.com/en/my/settings/api-management'
@@ -85,7 +85,7 @@ function AccountSummary({ account }: { account: ExchangeAccount }) {
                   <span className={position.side.toLowerCase().includes('short') || position.side.toLowerCase() === 'sell' ? 'text-down' : 'text-up'}>
                     {position.side}
                   </span>
-                  <span className="num text-ink-2">{String(position.contracts)} adet</span>
+                  <span className="num text-ink-2">{amount(position.contracts)} adet</span>
                   <span className="num text-ink-2">giriş {price(position.entry_price)}</span>
                   <span className={`num ml-auto font-semibold ${pnl > 0 ? 'text-up' : pnl < 0 ? 'text-down' : 'text-ink-2'}`}>
                     {signedUsd(position.unrealized_pnl)}
@@ -167,7 +167,10 @@ function SavedKey({ item, onDeleted }: { item: ExchangeKey; onDeleted: () => voi
           {item.label} · {item.key_preview}
         </span>
         <span className={`text-xs ${item.permissions.verified ? 'text-up' : 'text-warn'}`}>
-          {item.permissions.verified ? 'Doğrulandı' : 'Doğrulanmadı'}
+          {item.permissions.verified ? 'Yetkileri doğrulandı' : 'Yetkileri okunamıyor'}
+          {!item.permissions.verified && (
+            <Hint text="Bağlantı çalışıyor. Test ortamı anahtarın yetkilerini bildirmediği için para çekme yetkisi ayrıca denetlenemiyor; test hesabında sanal para olduğundan sorun değildir." />
+          )}
         </span>
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -237,7 +240,7 @@ function Stepper({ current }: { current: WizardStep }) {
         return (
           <li key={step} className="flex min-w-0 flex-1 items-center gap-1.5" aria-current={active ? 'step' : undefined}>
             <span
-              className={`num flex size-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
+              className={`num flex size-6 shrink-0 items-center justify-center rounded-sm text-[11px] font-bold ${
                 done ? 'bg-up text-[color:var(--color-base)]' : active ? 'bg-info text-[color:var(--color-base)]' : 'bg-raised text-ink-3'
               }`}
             >
@@ -299,7 +302,7 @@ function Choice({
 function Instruction({ n, children }: { n: number; children: ReactNode }) {
   return (
     <li className="flex items-start gap-2.5">
-      <span className="num mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-raised text-[11px] font-bold text-ink-2">
+      <span className="num mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-sm bg-raised text-[11px] font-bold text-ink-2">
         {n}
       </span>
       <span className="min-w-0 text-[13px] leading-relaxed text-ink-2">{children}</span>

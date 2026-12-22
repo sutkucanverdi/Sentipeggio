@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import type { DcaResult } from '../lib/api'
-import { firstSteps } from '../lib/firstSteps'
 import { money } from '../lib/format'
 import { alertSentence, dcaStory, parsePrice } from './CoinTools'
 
@@ -68,12 +67,5 @@ describe('dcaStory', () => {
     const story = dcaStory({ ...base, value: 30000, profit: 5000, profit_pct: 0.2, frequency: 'week' }, 'ETH')
     expect(story).toContain('her hafta')
     expect(story).toContain('(%20,0 kâr)')
-  })
-})
-
-describe('firstSteps', () => {
-  it('marks each step from what the user has done', () => {
-    const steps = firstSteps({ visited: true, alerts: 0, positions: 2 })
-    expect(steps.map((step) => step.done)).toEqual([true, false, true])
   })
 })

@@ -132,8 +132,8 @@ describe('price', () => {
 describe('amount', () => {
   it('uses three decimals', () => {
     expect(amount('1.23456')).toBe('1,235')
-    expect(amount(1000)).toBe('1.000,000')
-    expect(amount(0)).toBe('0,000')
+    expect(amount(1000)).toBe('1.000')
+    expect(amount(0)).toBe('0')
   })
 
   it('shows a dash for an unparseable amount', () => {

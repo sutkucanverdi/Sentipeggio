@@ -112,6 +112,8 @@ export interface ExchangeKey {
 
 export interface AccountPosition {
   symbol: string
+  /** False: it exists on the exchange but this app did not open it and does not manage it. */
+  tracked: boolean
   side: string
   contracts: string | number
   entry_price: string | number | null
@@ -311,6 +313,8 @@ export interface NewsItem {
   fetched_at: string
   coins: string[]
   analyzed: boolean
+  /** False when simple word rules scored it because the model could not be reached. */
+  read_by_ai: boolean
   impact: number | null
   direction: NewsDirection | null
   main_coin: string | null
@@ -346,6 +350,23 @@ export interface BotSettings {
   kill_switch_active: boolean
   environment: AccountEnvironment
   live_trading_available: boolean
+}
+
+/** How many headlines reached each of the bot's gates; every count is part of the one before. */
+export interface BotActivity {
+  hours: number
+  collected: number
+  read_by_ai: number
+  fresh: number
+  directional: number
+  tradable: number
+  above_threshold: number
+  decisions: number
+  executed: number
+  best_impact: number | null
+  min_impact: number
+  last_collected_at: string | null
+  last_read_at: string | null
 }
 
 export interface BotSettingsInput {
@@ -646,6 +667,9 @@ export const api = {
     post<{ access_token: string }>('/auth/login', { email, password }),
   register: (email: string, password: string) =>
     post<{ access_token: string }>('/auth/register', { email, password }),
+  changePassword: (current_password: string, new_password: string) =>
+    post<{ access_token: string }>('/auth/password', { current_password, new_password }),
+  deleteAccount: (password: string) => post<void>('/auth/delete-account', { password }),
   me: () => request<{ id: string; email: string }>('/auth/me'),
 
   signals: (limit = 60) => request<Signal[]>(`/signals?limit=${limit}`),
@@ -695,11 +719,14 @@ export const api = {
   deleteExchangeKey: (id: string) => request<void>(`/exchange-keys/${id}`, { method: 'DELETE' }),
   exchangeAccount: (id: string) =>
     request<ExchangeAccount>(`/exchange-keys/${encodeURIComponent(id)}/account`),
+  closeVenuePosition: (id: string, symbol: string) =>
+    post<void>(`/exchange-keys/${encodeURIComponent(id)}/positions/close`, { symbol }),
 
   news: (query: NewsQuery = {}) => request<NewsItem[]>(`/news${queryString(query)}`),
   newsSources: () => request<NewsSource[]>('/news/sources'),
 
   botSettings: () => request<BotSettings>('/bot/settings'),
+  botActivity: (hours = 24) => request<BotActivity>(`/bot/activity?hours=${hours}`),
   saveBotSettings: (body: BotSettingsInput) =>
     request<BotSettings>('/bot/settings', { method: 'PUT', body: JSON.stringify(body) }),
   decisions: (query: { status?: DecisionStatus; limit?: number } = {}) =>

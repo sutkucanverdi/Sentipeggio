@@ -1,22 +1,12 @@
 import { useEffect, useState } from 'react'
-import { Emblem } from './Emblem'
-import { Landscape } from './Landscape'
-import { Logo } from './Logo'
-
-const STEPS = [
-  'Piyasaya bağlanılıyor',
-  'Fiyatlar alınıyor',
-  'Haberler okunuyor',
-  'Bot durumu kontrol ediliyor',
-]
-const STEP_MS = 620
+import { LogoMark } from './Logo'
 
 export type SplashPhase = 'showing' | 'leaving' | 'done'
 
 /**
- * Whether the loading screen is up. It stays at least ``minimum`` milliseconds so the
- * animation is seen, leaves once ``ready``, and never outstays ``limit`` should a
- * request hang.
+ * Whether the loading screen is up. It stays at least ``minimum`` milliseconds so it
+ * does not flicker, leaves once ``ready``, and never outstays ``limit`` should a request
+ * hang.
  */
 export function useSplash(active: boolean, ready: boolean, minimum: number, limit = 8000): SplashPhase {
   const [phase, setPhase] = useState<SplashPhase>(active ? 'showing' : 'done')
@@ -47,7 +37,7 @@ export function useSplash(active: boolean, ready: boolean, minimum: number, limi
 
   useEffect(() => {
     if (phase !== 'leaving') return
-    const timer = window.setTimeout(() => setPhase('done'), 750)
+    const timer = window.setTimeout(() => setPhase('done'), 160)
     return () => window.clearTimeout(timer)
   }, [phase])
 
@@ -55,37 +45,16 @@ export function useSplash(active: boolean, ready: boolean, minimum: number, limi
 }
 
 export function Splash({ phase }: { phase: SplashPhase }) {
-  const [step, setStep] = useState(0)
-  const leaving = phase === 'leaving'
-
-  useEffect(() => {
-    const timer = window.setInterval(() => setStep((current) => Math.min(current + 1, STEPS.length - 1)), STEP_MS)
-    return () => window.clearInterval(timer)
-  }, [])
-
   if (phase === 'done') return null
-  const message = leaving ? 'Hazır' : STEPS[step]
-
   return (
     <div
       role="status"
-      aria-live="polite"
-      aria-label={message}
-      className={`splash fixed inset-0 z-50 flex flex-col items-center justify-center ${leaving ? 'splash-leave' : ''}`}
+      aria-label="Yükleniyor"
+      className={`fixed inset-0 z-50 flex items-center justify-center bg-base transition-opacity duration-150 ${
+        phase === 'leaving' ? 'pointer-events-none opacity-0' : ''
+      }`}
     >
-      <Landscape />
-      <div className="absolute inset-0 bg-base/35" />
-
-      <div className="relative flex flex-col items-center">
-        <Emblem />
-        <Logo size={34} className="mt-9" />
-        <span key={message} className="splash-message mt-4 h-5 text-[13px] tracking-[0.02em] text-ink/75">
-          {message}
-        </span>
-        <span className="mt-6 h-px w-44 overflow-hidden rounded-full bg-white/10">
-          <span className={`splash-progress block h-full bg-gradient-to-r from-transparent via-info to-ivory ${leaving ? 'splash-progress-done' : ''}`} />
-        </span>
-      </div>
+      <LogoMark size={44} decorative playing />
     </div>
   )
 }

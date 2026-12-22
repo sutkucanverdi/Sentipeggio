@@ -20,6 +20,7 @@ const item = (patch: Partial<NewsItem> = {}): NewsItem => ({
   fetched_at: '2026-11-29T10:01:00Z',
   coins: ['BTC'],
   analyzed: true,
+  read_by_ai: true,
   impact: 72,
   direction: 'long',
   main_coin: 'BTC',

@@ -14,8 +14,8 @@ export function PositionsTable({ positions, empty = 'Pozisyon yok.' }: { positio
             <th className="pb-2 font-medium">Yön</th>
             <th className="pb-2 text-right font-medium">Kâr/zarar</th>
             <th className="pb-2 text-right font-medium">Giriş</th>
-            <th className="hidden pb-2 text-right font-medium sm:table-cell">Stop</th>
-            <th className="hidden pb-2 text-right font-medium md:table-cell">Marjin</th>
+            <th className="hidden pb-2 text-right font-medium sm:table-cell">Zarar durdur</th>
+            <th className="hidden pb-2 text-right font-medium md:table-cell">Teminat</th>
             <th className="hidden pb-2 pl-4 font-medium sm:table-cell">Durum</th>
           </tr>
         </thead>
@@ -24,7 +24,7 @@ export function PositionsTable({ positions, empty = 'Pozisyon yok.' }: { positio
             const pnl = Number(position.realized_pnl_usd)
             const open = position.status === 'open'
             const status = open
-              ? `Açık${position.tp1_filled ? ' · TP1 alındı' : ''}`
+              ? `Açık${position.tp1_filled ? ' · ilk kâr alındı' : ''}`
               : closeReason(position.close_reason)
             return (
               <tr key={position.id} className="border-t border-line">

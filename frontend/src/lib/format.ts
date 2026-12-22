@@ -41,19 +41,24 @@ export function compactUsd(value: string | number | null | undefined): string {
   }).format(parsed)}`
 }
 
+/** How many decimals a price of this size is shown with. */
+export function priceDecimals(value: number): number {
+  const size = Math.abs(value)
+  if (size >= 100) return 2
+  // Tokens far below one dollar keep four significant digits instead of printing as 0,0000.
+  return size > 0 && size < 0.1 ? Math.min(12, 3 - Math.floor(Math.log10(size))) : 4
+}
+
 export function price(value: string | number | null | undefined): string {
   const parsed = finite(value)
   if (parsed === null) return DASH
-  const size = Math.abs(parsed)
-  if (size >= 100) return number(2).format(parsed)
-  // Tokens far below one dollar keep four significant digits instead of printing as 0,0000.
-  const digits = size > 0 && size < 0.1 ? Math.min(12, 3 - Math.floor(Math.log10(size))) : 4
-  return number(4, digits).format(parsed)
+  const digits = priceDecimals(parsed)
+  return number(Math.min(4, digits), digits).format(parsed)
 }
 
 export function amount(value: string | number): string {
   const parsed = finite(value)
-  return parsed === null ? DASH : number(3).format(parsed)
+  return parsed === null ? DASH : number(0, 3).format(parsed)
 }
 
 export function percent(ratio: string | number | null | undefined, digits = 1): string {
@@ -111,6 +116,11 @@ const REASONS: Record<string, string> = {
   permissions_unverifiable: 'Bu borsada para çekme yetkisi doğrulanamıyor, anahtar güvenlik için reddedildi.',
   validation_failed: 'Anahtar şu anda doğrulanamadı, tekrar deneyin.',
   kill_switch: 'Acil durum anahtarı açık; yeni işlem açılamaz. Bot Ayarları sayfasından serbest bırakın.',
+  venue_position_exists:
+    'Borsa hesabınızda bu coin için uygulamanın açmadığı bir pozisyon var. Karışmasınlar diye yeni işlem açılmadı; önce İşlemlerim sayfasından onu kapatın.',
+  position_tracked: 'Bu işlemi uygulama yönetiyor; listedeki kendi Kapat düğmesini kullanın.',
+  wrong_password: 'Mevcut parola hatalı.',
+  open_trades: 'Açık işleminiz ya da bekleyen emriniz var. Önce onları kapatın.',
   duplicate_position: 'Bu token için zaten açık bir işleminiz var.',
   max_positions: 'Aynı anda açabileceğiniz işlem sayısına ulaştınız (Bot Ayarları → Risk).',
   daily_loss_limit: 'Günlük zarar limitine ulaşıldı; bugün yeni işlem açılmaz.',

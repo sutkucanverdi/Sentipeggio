@@ -8,11 +8,13 @@ import {
   PageHeader,
   Panel,
   Stat,
+  StatRow,
 } from '../components/ui'
+import { VenuePositions } from '../components/VenuePositions'
 import { api, type Order, type PnlSummary } from '../lib/api'
 import { amount, dateTime, percent, price, signedUsd, usd } from '../lib/format'
 import { useResource } from '../lib/hooks'
-import { PALETTE } from '../lib/theme'
+import { CHART_FONT, PALETTE } from '../lib/theme'
 
 function PnlChart({ curve }: { curve: PnlSummary['curve'] }) {
   const container = useRef<HTMLDivElement>(null)
@@ -25,7 +27,7 @@ function PnlChart({ curve }: { curve: PnlSummary['curve'] }) {
       layout: {
         background: { type: ColorType.Solid, color: 'transparent' },
         textColor: PALETTE.ink2,
-        fontFamily: 'Geist Variable, sans-serif',
+        fontFamily: CHART_FONT,
         fontSize: 11,
       },
       grid: { vertLines: { visible: false }, horzLines: { color: PALETTE.line } },
@@ -35,11 +37,11 @@ function PnlChart({ curve }: { curve: PnlSummary['curve'] }) {
     const series = chart.addSeries(BaselineSeries, {
       baseValue: { type: 'price', price: 0 },
       topLineColor: PALETTE.up,
-      topFillColor1: 'rgba(0,245,160,0.22)',
-      topFillColor2: 'rgba(0,245,160,0.02)',
+      topFillColor1: `${PALETTE.up}33`,
+      topFillColor2: `${PALETTE.up}0a`,
       bottomLineColor: PALETTE.down,
-      bottomFillColor1: 'rgba(255,68,112,0.02)',
-      bottomFillColor2: 'rgba(255,68,112,0.22)',
+      bottomFillColor1: `${PALETTE.down}0a`,
+      bottomFillColor2: `${PALETTE.down}33`,
       lineWidth: 2,
       priceLineVisible: false,
     })
@@ -64,7 +66,7 @@ function PnlChart({ curve }: { curve: PnlSummary['curve'] }) {
 
 const ROLE: Record<Order['role'], string> = {
   entry: 'Giriş',
-  stop_loss: 'Stop-loss',
+  stop_loss: 'Zarar durdur',
   take_profit: 'Kâr al',
   close: 'Kapatma',
 }
@@ -102,7 +104,7 @@ function OrdersTable({ orders }: { orders: Order[] }) {
               <td className="num py-1.5">{order.symbol.split(':')[0]}</td>
               <td className="py-1.5">{ROLE[order.role]}</td>
               <td className={`py-1.5 text-xs font-semibold ${order.side === 'buy' ? 'text-up' : 'text-down'}`}>
-                {order.side === 'buy' ? 'ALIŞ' : 'SATIŞ'}
+                {order.side === 'buy' ? 'Alış' : 'Satış'}
               </td>
               <td className="num py-1.5 text-right">{amount(order.amount)}</td>
               <td className="num py-1.5 text-right">{price(order.avg_fill_price ?? order.trigger_price)}</td>
@@ -119,6 +121,9 @@ export function HistoryPage() {
   const pnl = useResource(api.pnl)
   const positions = useResource(api.positions)
   const orders = useResource(api.orders)
+  const keys = useResource(api.exchangeKeys)
+  const key = keys.data?.find((item) => item.is_active) ?? null
+  const account = useResource(() => (key ? api.exchangeAccount(key.id) : Promise.resolve(null)), [key?.id])
   const [view, setView] = useState<'open' | 'closed'>('open')
 
   const data = pnl.data
@@ -128,15 +133,15 @@ export function HistoryPage() {
   return (
     <>
       <PageHeader
-        title="İşlem Geçmişi ve PnL"
-        description="Gerçekleşen kazanç, başarı oranı ve tüm emirler. Mock ortamdaki rakamlar simülasyondur."
+        title="İşlemlerim"
+        description="Uygulamanın açtığı işlemlerin sonucu ve gönderdiği tüm emirler."
       />
       <ErrorNote message={pnl.error ?? positions.error ?? orders.error} />
       {pnl.loading && !data && <Loading />}
 
       {data && (
         <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <StatRow>
             <Stat
               label="Net gerçekleşen"
               value={signedUsd(total)}
@@ -145,7 +150,7 @@ export function HistoryPage() {
             />
             <Stat
               label="Başarı oranı"
-              value={percent(data.win_rate)}
+              value={data.closed_trades ? percent(data.win_rate) : '—'}
               hint={`${data.wins} kazanç / ${data.losses} kayıp`}
             />
             <Stat
@@ -154,7 +159,12 @@ export function HistoryPage() {
               hint={`Ort. ${signedUsd(data.average_win_usd)} / ${signedUsd(data.average_loss_usd)}`}
             />
             <Stat label="Maks. düşüş" value={usd(data.max_drawdown_usd)} hint={`${data.open_positions} açık pozisyon`} />
-          </div>
+          </StatRow>
+
+          <ErrorNote message={account.error} />
+          {key && account.data && (
+            <VenuePositions keyId={key.id} positions={account.data.positions} onChanged={() => void account.reload()} />
+          )}
 
           <Panel title="Kümülatif net kazanç (USD)">
             <PnlChart curve={data.curve} />

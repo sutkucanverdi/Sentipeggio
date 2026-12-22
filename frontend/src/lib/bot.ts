@@ -165,8 +165,8 @@ export function wizardIssues(step: WizardStep, state: WizardState): string[] {
 }
 
 export const ENVIRONMENT_BADGE: Record<KeyEnvironment | 'none', { label: string; tone: Tone }> = {
-  testnet: { label: 'TESTNET · SANAL PARA', tone: 'warn' },
-  live: { label: 'CANLI · GERÇEK PARA', tone: 'down' },
+  testnet: { label: 'Test hesabı · sanal para', tone: 'warn' },
+  live: { label: 'Canlı hesap · gerçek para', tone: 'down' },
   none: { label: 'Borsa bağlı değil', tone: 'muted' },
 }
 

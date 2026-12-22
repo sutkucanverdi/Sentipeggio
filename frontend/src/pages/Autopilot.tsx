@@ -1,28 +1,19 @@
 import {
   ArrowRight,
-  Bot,
   CandlestickChart,
   CheckCircle2,
   ChevronRight,
   Clock3,
   ExternalLink,
   FileText,
-  Hand,
   KeyRound,
-  OctagonAlert,
   Save,
-  Scale,
-  ShieldCheck,
-  Sparkles,
-  Zap,
-  type LucideIcon,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   Button,
   Chip,
-  EnvironmentBadge,
   ErrorNote,
   ImpactBadge,
   PageHeader,
@@ -34,7 +25,6 @@ import {
 import {
   api,
   type AccountEnvironment,
-  type ApprovalMode,
   type BotDecision,
   type BotReport,
   type BotSettings,
@@ -62,6 +52,7 @@ import { dateTime, explain, percent, relativeTime, usd } from '../lib/format'
 import { safeUrl } from '../lib/news'
 import { useAction, useNow, useResource } from '../lib/hooks'
 import { useSession } from '../lib/session'
+import { BotActivityPanel } from '../components/BotActivity'
 import { Select } from '../components/Select'
 
 const POLL_MS = 15000
@@ -100,7 +91,6 @@ function StatusHeader({
   settings: BotSettings
   onSaved: (settings: BotSettings) => void
 }) {
-  const { system } = useSession()
   const { busy, error, run } = useAction()
   const env = settings.environment
   const stopped = settings.kill_switch_active
@@ -132,34 +122,11 @@ function StatusHeader({
       : 'Bot haberleri okuyor ama işlem açmıyor. Başlatmak için düğmeyi açın.'
 
   return (
-    <section
-      className={`rounded-lg border p-4 ${
-        stopped ? 'border-down/50 bg-down/10' : on ? 'border-up/40 bg-up/5' : 'border-line bg-panel'
-      }`}
-    >
-      <div className="flex items-start gap-3">
-        {stopped ? (
-          <OctagonAlert size={28} className="mt-0.5 shrink-0 text-down" aria-hidden />
-        ) : (
-          <Bot size={28} className={`mt-0.5 shrink-0 ${on ? 'text-up' : 'text-ink-3'}`} aria-hidden />
-        )}
-        <div className="min-w-0 flex-1">
-          <h2 className="text-[16px] font-bold">{title}</h2>
-          <p className="mt-0.5 text-xs text-ink-2">{detail}</p>
-          <div className="mt-2.5 flex flex-wrap items-center gap-2">
-            <EnvironmentBadge mode={system?.execution_mode ?? 'testnet'} environment={env} />
-            {stopped ? (
-              <Link to="/bot">
-                <Chip tone="down" icon={OctagonAlert}>
-                  Acil durum anahtarı aktif
-                </Chip>
-              </Link>
-            ) : (
-              <Chip tone="muted" icon={ShieldCheck}>
-                Acil durum anahtarı kapalı
-              </Chip>
-            )}
-          </div>
+    <section className={`surface border-l-[3px] p-4 ${stopped ? 'border-l-down' : on ? 'border-l-up' : 'border-l-ink-3'}`}>
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <h2 className="text-[15px] font-semibold">{title}</h2>
+          <p className="mt-0.5 text-[13px] text-ink-2">{detail}</p>
         </div>
         {!stopped && (
           <Toggle
@@ -208,8 +175,6 @@ function StatusHeader({
 
 // Approval setting -----------------------------------------------------------------------
 
-const MODE_ICON: Record<ApprovalMode, LucideIcon> = { auto: Zap, always: Hand, threshold: Scale }
-
 function ApprovalPanel({
   settings,
   onSaved,
@@ -252,7 +217,6 @@ function ApprovalPanel({
       <div role="radiogroup" aria-label="Onay ayarı" className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         {APPROVAL_MODES.map(({ key, title, text }) => {
           const selected = draft.mode === key
-          const Icon = MODE_ICON[key]
           return (
             <button
               key={key}
@@ -265,7 +229,6 @@ function ApprovalPanel({
               }`}
             >
               <span className="flex items-center gap-1.5 text-[13px] font-semibold">
-                <Icon size={15} className={selected ? 'text-info' : 'text-ink-3'} aria-hidden />
                 {title}
                 {selected && <CheckCircle2 size={14} className="ml-auto text-info" aria-hidden />}
               </span>
@@ -386,11 +349,11 @@ function LimitsPanel({ risk }: { risk: RiskProfile | null }) {
       }
     >
       {risk ? (
-        <dl className="grid grid-cols-2 gap-2">
+        <dl className="divide-y divide-line">
           {rows.map(([label, value]) => (
-            <div key={label} className="min-w-0 rounded-md border border-line px-3 py-2">
-              <dt className="text-[11px] text-ink-2">{label}</dt>
-              <dd className="num mt-0.5 text-[17px] font-semibold">{value}</dd>
+            <div key={label} className="flex items-baseline justify-between gap-3 py-1.5 text-[13px]">
+              <dt className="text-ink-2">{label}</dt>
+              <dd className="num font-semibold">{value}</dd>
             </div>
           ))}
         </dl>
@@ -499,10 +462,7 @@ function PendingCard({
         <ArticleLine decision={decision} />
       </div>
       {decision.reasoning_tr && (
-        <p className="mt-2 flex items-start gap-1.5 text-[13px] leading-relaxed text-ink">
-          <Sparkles size={14} className="mt-0.5 shrink-0 text-info" aria-hidden />
-          <span className="min-w-0 wrap-anywhere">{decision.reasoning_tr}</span>
-        </p>
+        <p className="mt-2 text-[13px] leading-relaxed text-ink wrap-anywhere">{decision.reasoning_tr}</p>
       )}
 
       {confirming ? (
@@ -569,7 +529,7 @@ function LogItem({ decision, now }: { decision: BotDecision; now: number }) {
   return (
     <li className="relative pb-4 pl-5 last:pb-0">
       <span className="absolute left-[5px] top-2 bottom-0 w-px bg-line" aria-hidden />
-      <span className={`absolute left-0 top-1.5 size-[11px] rounded-full border-2 border-panel ${DOT[status.tone]}`} aria-hidden />
+      <span className={`absolute left-0 top-1.5 size-[11px] rounded-sm border-2 border-panel ${DOT[status.tone]}`} aria-hidden />
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <Chip tone={status.tone}>{status.label}</Chip>
         <span className="num text-[13px] font-semibold">{baseSymbol(decision.symbol)}</span>
@@ -651,7 +611,7 @@ function DecisionLog({
       )}
       <ErrorNote message={error} />
       {decisions && shown.length === 0 && (
-        <p className="py-6 text-center text-[13px] text-ink-3">
+        <p className="py-3 text-[13px] text-ink-3">
           {all.length
             ? 'Bot son haberlerin hiçbirinde işlem düşünmedi; atlanan kararları yukarıdan görebilirsiniz.'
             : 'Henüz karar yok. Bot açıkken her önemli haber için ne düşündüğü burada görünür.'}
@@ -783,7 +743,7 @@ function TrackRecordPanel() {
   usePolling(record.reload, 60_000)
   const data = record.data
   return (
-    <Panel title="Bot ne kadar isabetli?" aside={<Scale size={15} className="text-ink-3" aria-hidden />}>
+    <Panel title="Bot ne kadar isabetli?">
       <ErrorNote message={record.error} />
       {record.loading && !data && <Skeleton className="h-28 w-full" />}
       {data && (
@@ -846,7 +806,7 @@ function ReportsPanel() {
       {reports.loading && !reports.data && <Skeleton className="h-24 w-full" />}
       <ErrorNote message={reports.error ?? error} />
       {reports.data && !latest && (
-        <p className="py-6 text-center text-[13px] text-ink-3">
+        <p className="py-3 text-[13px] text-ink-3">
           Henüz rapor yok. Bot her gün son 24 saatin özetini yazar; isterseniz şimdi bir tane oluşturun.
         </p>
       )}
@@ -884,10 +844,8 @@ function ReportsPanel() {
 
 export function AutopilotPage({
   risk,
-  onEnvironment,
 }: {
   risk: RiskProfile | null
-  onEnvironment: (environment: AccountEnvironment) => void
 }) {
   const now = useNow(1000)
   const settings = useResource(api.botSettings)
@@ -897,9 +855,10 @@ export function AutopilotPage({
   usePolling(pending.reload)
   usePolling(log.reload)
 
+  const { setBot } = useSession()
   useEffect(() => {
-    if (settings.data) onEnvironment(settings.data.environment)
-  }, [settings.data, onEnvironment])
+    if (settings.data) setBot(settings.data)
+  }, [settings.data, setBot])
 
   const saved = (next: BotSettings) => settings.setData(next)
   const waiting = (pending.data ?? []).filter((decision) => decision.status === 'awaiting_approval')
@@ -919,7 +878,7 @@ export function AutopilotPage({
 
           <Panel
             title={`Onay bekleyenler${waiting.length ? ` · ${waiting.length}` : ''}`}
-            className={waiting.length ? 'border-warn/40' : ''}
+            className={waiting.length ? 'border-warn/60' : ''}
           >
             {note && (
               <p role="status" className="mb-3 rounded-md bg-raised px-3 py-2 text-xs font-semibold">
@@ -929,7 +888,7 @@ export function AutopilotPage({
             <ErrorNote message={pending.error} />
             {pending.loading && !pending.data && <Skeleton className="h-28 w-full" />}
             {pending.data && waiting.length === 0 && (
-              <p className="py-4 text-center text-[13px] text-ink-3">
+              <p className="py-2 text-[13px] text-ink-3">
                 Onayınızı bekleyen işlem yok.
                 {settings.data.approval_mode === 'auto' && ' Tam otomatik modda bot size sormadan işlem açar.'}
               </p>
@@ -956,7 +915,10 @@ export function AutopilotPage({
               settings={settings.data}
               onSaved={saved}
             />
-            <LimitsPanel risk={risk} />
+            <div className="space-y-4">
+              <BotActivityPanel />
+              <LimitsPanel risk={risk} />
+            </div>
           </div>
 
           <TrackRecordPanel />

@@ -183,8 +183,8 @@ export function DcaPanel({ symbol }: { symbol: string }) {
   const data = result.data
 
   const chip = (active: boolean) =>
-    `num rounded-full border px-3 py-1 text-[12px] font-medium transition-colors ${
-      active ? 'border-ivory bg-ivory text-[#0b0b0c]' : 'border-line text-ink-2 hover:border-ink-3/50 hover:text-ink'
+    `num rounded-md border px-2.5 py-1 text-[12px] font-medium ${
+      active ? 'border-info bg-info/12 text-ink' : 'border-line text-ink-2 hover:border-ink-3/50 hover:text-ink'
     }`
 
   return (
