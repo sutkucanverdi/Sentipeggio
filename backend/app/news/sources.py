@@ -66,6 +66,13 @@ BINANCE_CATALOGS: tuple[tuple[int, str], ...] = ((48, "listings"), (161, "delist
 CRYPTOPANIC_URL = "https://cryptopanic.com/api/developer/v2/posts/"
 
 
+# A source that keeps failing is asked less and less often, up to this long apart.
+MAX_BACKOFF = timedelta(hours=2)
+# "Too many requests" and "forbidden" mean the site wants fewer calls, so wait longer.
+REFUSED_BACKOFF = timedelta(minutes=15)
+FAILURE_BACKOFF = timedelta(minutes=1)
+
+
 class SourceError(RuntimeError):
     pass
 
@@ -88,6 +95,23 @@ class NewsSource(Protocol):
     kind: SourceKind
 
     async def fetch(self, client: httpx.AsyncClient) -> list[RawArticle]: ...
+
+
+def _retry_after(response: httpx.Response, now: datetime) -> timedelta | None:
+    """What the site itself asks for: seconds or an HTTP date."""
+    value = response.headers.get("retry-after", "").strip()
+    if value.isdigit():
+        return timedelta(seconds=min(int(value), int(MAX_BACKOFF.total_seconds())))
+    until = _date(value)
+    return until - now if until is not None and until > now else None
+
+
+def backoff(exc: Exception, failures: int, now: datetime) -> timedelta:
+    """How long to leave a source alone after its ``failures``-th failure in a row."""
+    base = FAILURE_BACKOFF
+    if isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code in (403, 429):
+        base = max(REFUSED_BACKOFF, _retry_after(exc.response, now) or REFUSED_BACKOFF)
+    return min(base * 2 ** min(failures - 1, 10), MAX_BACKOFF)
 
 
 def host_of(url: str) -> str:
@@ -282,6 +306,8 @@ class SourceHealth:
     last_ok_at: datetime | None = None
     last_error: str | None = None
     items_24h: int = 0
+    failures: int = 0
+    retry_at: datetime | None = None
 
     def as_dict(self) -> dict:
         return {
@@ -314,16 +340,31 @@ class SourceRegistry:
 
     async def _fetch_one(self, client: httpx.AsyncClient, source: NewsSource) -> list[RawArticle]:
         entry = self.health[source.name]
+        if entry.retry_at is not None and self.clock() < entry.retry_at:
+            return []
         try:
             items = await source.fetch(client)
         except Exception as exc:  # one broken source must never stop the others
+            now = self.clock()
+            entry.failures += 1
+            wait = backoff(exc, entry.failures, now)
+            entry.retry_at = now + wait
             entry.last_error = type(exc).__name__
-            # Class name only: httpx error messages contain the full URL.
-            logger.warning("news source %s failed: %s", source.name, type(exc).__name__)
+            if isinstance(exc, httpx.HTTPStatusError):
+                entry.last_error = f"HTTP {exc.response.status_code}"
+            # Never the message: httpx error messages contain the full URL.
+            logger.warning(
+                "news source %s failed: %s; next try in %d min",
+                source.name,
+                entry.last_error,
+                wait.total_seconds() // 60,
+            )
             return []
         now = self.clock()
         entry.last_ok_at = now
         entry.last_error = None
+        entry.failures = 0
+        entry.retry_at = None
         since = now - timedelta(hours=24)
         entry.items_24h = sum(
             1 for item in items if item.published_at is not None and item.published_at >= since

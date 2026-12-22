@@ -22,9 +22,9 @@ async def current_user(
     session: SessionDep,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
 ) -> User:
-    user_id = decode_token(credentials.credentials) if credentials else None
-    user = await session.get(User, user_id) if user_id else None
-    if user is None or not user.is_active:
+    claims = decode_token(credentials.credentials) if credentials else None
+    user = await session.get(User, claims[0]) if claims else None
+    if user is None or not user.is_active or user.token_version != claims[1]:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "authentication required")
     return user
 
@@ -76,6 +76,15 @@ class SlidingWindowLimiter:
         self._hits[key] = hits
         return True
 
+    def full(self, key: str, now: float | None = None) -> bool:
+        """Whether the key has used up its limit, without counting this look."""
+        now = time.monotonic() if now is None else now
+        recent = [hit for hit in self._hits.get(key, ()) if now - hit < self.window]
+        return len(recent) >= self.limit
+
+    def forget(self, key: str) -> None:
+        self._hits.pop(key, None)
+
     def _sweep(self, now: float) -> None:
         """Drop clients with no hit left in the window, at most once per window."""
         if self._next_sweep is not None and now < self._next_sweep:
@@ -90,6 +99,8 @@ class SlidingWindowLimiter:
 
 
 login_limiter = SlidingWindowLimiter(limit=10)
+# Wrong passwords per account, whatever address they come from.
+failed_logins = SlidingWindowLimiter(limit=10, window_seconds=900)
 
 
 def client_ip(request: Request) -> str:

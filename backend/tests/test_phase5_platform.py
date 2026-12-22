@@ -10,7 +10,7 @@ import httpx
 import pytest
 from sqlalchemy import select
 
-from app.api.deps import SlidingWindowLimiter, login_limiter
+from app.api.deps import SlidingWindowLimiter, failed_logins, login_limiter
 from app.api.routes import signal_updates, summarize_pnl
 from app.core.config import get_settings
 from app.core.crypto import get_cipher
@@ -73,6 +73,7 @@ def clean_runtime():
     reset_mock_exchanges()
     runtime.get_market_data.cache_clear()
     login_limiter.reset()
+    failed_logins.reset()
     app.state.rate_limiter.reset()
     yield
     reset_mock_exchanges()
@@ -181,7 +182,7 @@ class TestAuth:
 
     def test_token_roundtrip_and_tamper(self):
         token = create_token("user-1")
-        assert decode_token(token) == "user-1"
+        assert decode_token(token) == ("user-1", 0)
         assert decode_token(token[:-3] + "abc") is None
 
     async def test_register_login_me(self, client):

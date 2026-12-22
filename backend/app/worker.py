@@ -65,44 +65,53 @@ def _run(job):  # noqa: ANN001, ANN202
     return asyncio.run(wrapper())
 
 
-def _is_mock() -> bool:
-    """Mock venues live in the API process; a worker would only see empty copies."""
-    return get_settings().execution_mode is ExecutionMode.MOCK
+SKIPPED = "skipped: the API process runs the jobs (RUN_INLINE_WORKER=true or mock mode)"
+
+
+def _api_runs_jobs() -> bool:
+    """True when this worker must stay idle.
+
+    The per-user trading lock lives inside one process. Two processes running the jobs
+    could open the same trade twice, so the worker works only once the API's own loop is
+    switched off. Mock venues exist only in the API process as well.
+    """
+    current = get_settings()
+    return current.run_inline_worker or current.execution_mode is ExecutionMode.MOCK
 
 
 @celery_app.task(name="sentipeggio.tick")
 def tick() -> dict:
-    if _is_mock():
-        return {"skipped": "mock mode runs inside the API process"}
+    if _api_runs_jobs():
+        return {"skipped": SKIPPED}
     result = _run(run_tick)
     return {"confirmed": result.confirmed, "managed": result.managed}
 
 
 @celery_app.task(name="sentipeggio.poll_sources")
 def poll() -> int:
-    if _is_mock():
+    if _api_runs_jobs():
         return 0
     return _run(lambda factory: poll_sources(factory, get_settings()))
 
 
 @celery_app.task(name="sentipeggio.news_and_bot")
 def news() -> str:
-    if _is_mock():
-        return "skipped: mock mode runs inside the API process"
+    if _api_runs_jobs():
+        return SKIPPED
     _run(news_and_bot)
     return "ok"
 
 
 @celery_app.task(name="sentipeggio.news_outcomes")
 def outcomes() -> int:
-    return 0 if _is_mock() else _run(update_news_outcomes)
+    return 0 if _api_runs_jobs() else _run(update_news_outcomes)
 
 
 @celery_app.task(name="sentipeggio.daily_reports")
 def reports() -> int:
-    return 0 if _is_mock() else _run(daily_reports)
+    return 0 if _api_runs_jobs() else _run(daily_reports)
 
 
 @celery_app.task(name="sentipeggio.forecasts")
 def forecasts() -> int:
-    return 0 if _is_mock() else _run(daily_forecasts)
+    return 0 if _api_runs_jobs() else _run(daily_forecasts)

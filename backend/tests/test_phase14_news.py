@@ -261,7 +261,7 @@ class TestSources:
         health = {entry["name"]: entry for entry in registry.describe()}
         assert health["down.com"]["last_error"] == "ConnectTimeout"
         assert health["broken.com"]["last_error"] == "FeedError"
-        assert health["error.com"]["last_error"] == "HTTPStatusError"
+        assert health["error.com"]["last_error"] == "HTTP 500"
         assert health["ok.com"]["last_error"] is None
         assert health["ok.com"]["last_ok_at"] is not None
         assert health["ok.com"]["items_24h"] == 1
@@ -287,7 +287,7 @@ class TestSources:
             assert TOKEN not in str(record.args)
             assert record.exc_info is None
         assert "cryptopanic" in caplog.text
-        assert registry.health["cryptopanic"].last_error == "HTTPStatusError"
+        assert registry.health["cryptopanic"].last_error == "HTTP 403"
         assert TOKEN not in repr(registry)
         assert TOKEN not in json.dumps(registry.describe(), default=str)
 
@@ -755,7 +755,7 @@ class TestApi:
         assert body[1]["direction"] == "long"
         assert set(body[1]) == {
             "id", "source", "title", "url", "summary", "published_at", "fetched_at", "coins",
-            "analyzed", "impact", "direction", "main_coin", "summary_tr",
+            "analyzed", "read_by_ai", "impact", "direction", "main_coin", "summary_tr",
         }  # fmt: skip
 
         btc = await http.get("/api/v1/news", params={"coin": "btc"}, headers=headers)

@@ -15,7 +15,14 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.api.deps import CurrentUser, OperatorUser, SessionDep, limit_login, registration_open
+from app.api.deps import (
+    CurrentUser,
+    OperatorUser,
+    SessionDep,
+    failed_logins,
+    limit_login,
+    registration_open,
+)
 from app.api.schemas import (
     AccountPositionOut,
     CandleOut,
@@ -62,6 +69,7 @@ from app.api.schemas import (
     UnlockOut,
     UrlDocumentIn,
     UserOut,
+    VenuePositionIn,
 )
 from app.core.config import ExecutionMode, get_settings
 from app.core.constants import TESTNET_CHAIN_IDS
@@ -71,6 +79,7 @@ from app.core.security import (
     create_token,
     hash_password,
     verify_password,
+    weak_password,
 )
 from app.db.base import utcnow
 from app.db.session import get_session_factory
@@ -123,8 +132,10 @@ from app.services.notifications import (
 from app.services.orchestrator import (
     LIVE_DISABLED_MESSAGE,
     ManualLevels,
+    has_open_trades,
     is_pending_entry,
     seal_credentials,
+    user_lock,
 )
 from app.services.price_sync import sync_real_prices
 from app.services.runtime import (
@@ -191,6 +202,11 @@ async def _profile(session: AsyncSession, user_id: str) -> RiskProfile:
     dependencies=[Depends(limit_login), Depends(registration_open)],
 )
 async def register(body: Credentials, session: SessionDep) -> TokenResponse:
+    problem = weak_password(body.password.get_secret_value(), body.email)
+    if problem:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, {"code": "weak_password", "message": problem}
+        )
     user = User(
         email=body.email.lower(), password_hash=hash_password(body.password.get_secret_value())
     )
@@ -210,13 +226,21 @@ async def register(body: Credentials, session: SessionDep) -> TokenResponse:
 
 @router.post("/auth/login", response_model=TokenResponse, dependencies=[Depends(limit_login)])
 async def login(body: Credentials, session: SessionDep) -> TokenResponse:
-    user = await session.scalar(select(User).where(User.email == body.email.lower()))
+    email = body.email.lower()
+    if failed_logins.full(email):
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            "Bu hesap için çok fazla hatalı deneme yapıldı. 15 dakika sonra tekrar deneyin.",
+        )
+    user = await session.scalar(select(User).where(User.email == email))
     valid = verify_password(
         body.password.get_secret_value(), user.password_hash if user else DUMMY_PASSWORD_HASH
     )
     if user is None or not valid or not user.is_active:
+        failed_logins.allow(email)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "E-posta ya da parola hatalı.")
-    return TokenResponse(access_token=create_token(user.id))
+    failed_logins.forget(email)
+    return TokenResponse(access_token=create_token(user.id, user.token_version))
 
 
 @router.get("/auth/me", response_model=UserOut)
@@ -631,8 +655,9 @@ async def exchange_account(
     key = await session.get(UserExchangeKey, key_id)
     if key is None or key.user_id != user.id:
         raise _not_found("key")
+    orchestrator = build_orchestrator(session)
     try:
-        overview = await build_orchestrator(session).account_overview(key)
+        overview = await orchestrator.account_overview(key)
     except (RiskViolation, LiveTradingDisabled) as exc:
         raise _live_disabled() from exc
     except ExchangeSafetyError as exc:
@@ -652,14 +677,41 @@ async def exchange_account(
         raise HTTPException(
             status.HTTP_502_BAD_GATEWAY, {"code": code, "message": message}
         ) from exc
+    tracked = await orchestrator.tracked_symbols(user.id, key.id)
     return ExchangeAccountOut(
         exchange=key.exchange,
         environment=key.environment,
         equity_usdt=overview["equity"],
         available_usdt=overview["available"],
-        positions=[AccountPositionOut(**p) for p in overview["positions"]],
+        positions=[
+            AccountPositionOut(**p, tracked=p["symbol"] in tracked) for p in overview["positions"]
+        ],
         checked_at=utcnow(),
     )
+
+
+@router.post("/exchange-keys/{key_id}/positions/close", status_code=status.HTTP_204_NO_CONTENT)
+async def close_venue_position(
+    key_id: str, body: VenuePositionIn, session: SessionDep, user: CurrentUser
+) -> None:
+    """Close a position the exchange reports but the app does not manage."""
+    key = await session.get(UserExchangeKey, key_id)
+    if key is None or key.user_id != user.id:
+        raise _not_found("key")
+    try:
+        closed = await build_orchestrator(session).close_venue_position(key, body.symbol)
+    except RiskViolation as exc:
+        raise _risk_error(exc) from exc
+    except (BaseError, ExchangeSafetyError) as exc:
+        raise HTTPException(
+            status.HTTP_502_BAD_GATEWAY,
+            {
+                "code": "exchange_unavailable",
+                "message": "Borsa kapatma isteğini onaylamadı. Pozisyonu borsada kontrol edin.",
+            },
+        ) from exc
+    if not closed:
+        raise _not_found("position")
 
 
 @router.delete("/exchange-keys/{key_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -667,9 +719,20 @@ async def delete_exchange_key(key_id: str, session: SessionDep, user: CurrentUse
     key = await session.get(UserExchangeKey, key_id)
     if key is None or key.user_id != user.id:
         raise _not_found("key")
-    await session.delete(key)
-    _audit(session, user.id, "exchange_key_deleted", {"exchange": key.exchange.value})
-    await session.commit()
+    async with user_lock(user.id):
+        # Without its key a trade can no longer be watched, protected or closed from here.
+        if await has_open_trades(session, user.id, key.id):
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                {
+                    "code": "open_trades",
+                    "message": "Bu bağlantıyla açılmış işleminiz ya da bekleyen emriniz var. "
+                    "Önce onları kapatın.",
+                },
+            )
+        await session.delete(key)
+        _audit(session, user.id, "exchange_key_deleted", {"exchange": key.exchange.value})
+        await session.commit()
 
 
 @router.get("/dex-wallets", response_model=list[DexWalletOut])

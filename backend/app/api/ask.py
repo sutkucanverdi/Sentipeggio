@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
-from app.api.deps import CurrentUser, SessionDep
+from app.api.deps import CurrentUser, SessionDep, SlidingWindowLimiter
 from app.intelligence.embeddings import EmbeddingError
 from app.intelligence.qa import AnswererUnavailable, answer_question
 from app.models import DocumentChunk, Token
@@ -17,6 +17,8 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1")
 
 SNIPPET_CHARS = 240
+# Each question costs an embedding and an answer call on the server owner's Gemini key.
+ask_limiter = SlidingWindowLimiter(limit=30, window_seconds=3600)
 # Chunks are searchable only with the embedding model they were stored with.
 STALE_DOCUMENTS_MESSAGE = (
     "Bu token için belge var, ancak farklı bir yapay zekâ ayarıyla eklenmiş ve şu an "
@@ -52,11 +54,16 @@ def _snippet(content: str) -> str:
 
 @router.post("/tokens/{symbol}/ask", response_model=AskResponse)
 async def ask_documents(
-    symbol: str, body: AskRequest, session: SessionDep, _user: CurrentUser
+    symbol: str, body: AskRequest, session: SessionDep, user: CurrentUser
 ) -> AskResponse:
     question = body.question.strip()
     if len(question) < 3:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "question is too short")
+    if not ask_limiter.allow(user.id):
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            "Bir saatte en fazla 30 soru sorulabilir. Biraz sonra tekrar deneyin.",
+        )
     token = await session.scalar(select(Token).where(Token.symbol == symbol.upper()).limit(1))
     if token is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "token not found")

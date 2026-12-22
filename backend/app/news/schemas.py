@@ -6,6 +6,7 @@ from typing import Literal
 from pydantic import BaseModel
 
 from app.models import NewsArticle
+from app.news.analyzer import FALLBACK_MODEL
 
 
 class NewsOut(BaseModel):
@@ -18,6 +19,9 @@ class NewsOut(BaseModel):
     fetched_at: datetime
     coins: list[str]
     analyzed: bool
+    # False when word rules scored it because the model could not be reached. The bot never
+    # trades on such a reading, so the panel must not show it as the model's opinion.
+    read_by_ai: bool
     impact: int | None
     direction: Literal["long", "short", "neutral"] | None
     main_coin: str | None
@@ -45,6 +49,8 @@ def news_out(article: NewsArticle) -> NewsOut:
         fetched_at=article.fetched_at,
         coins=[str(coin) for coin in (article.coins or [])],
         analyzed=article.analyzed_at is not None,
+        read_by_ai=article.analyzed_at is not None
+        and article.analysis_model != FALLBACK_MODEL,
         impact=article.impact,
         direction=direction,  # type: ignore[arg-type]
         main_coin=article.main_coin,

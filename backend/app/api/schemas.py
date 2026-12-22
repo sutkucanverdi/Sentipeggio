@@ -187,6 +187,8 @@ class ExchangeKeyOut(ORMModel):
 
 class AccountPositionOut(BaseModel):
     symbol: str
+    # False: it exists on the exchange but the app did not open it and does not manage it.
+    tracked: bool = True
     side: str | None
     contracts: Decimal
     entry_price: Decimal | None
@@ -200,6 +202,10 @@ class ExchangeAccountOut(BaseModel):
     available_usdt: Decimal
     positions: list[AccountPositionOut]
     checked_at: datetime
+
+
+class VenuePositionIn(BaseModel):
+    symbol: str = Field(min_length=1, max_length=64)
 
 
 class DexWalletIn(BaseModel):

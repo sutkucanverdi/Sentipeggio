@@ -30,6 +30,9 @@ GEMINI_BATCH = 10
 FALLBACK_BATCH = 50
 SUMMARY_LIMIT = 400
 MAX_AGE = timedelta(hours=48)
+# Headlines the keyword rules had to read are read again by Gemini while they can still
+# matter for a trade; the bot itself ignores news older than two hours.
+RETRY_AGE = timedelta(hours=2)
 _SYMBOL = re.compile(r"^[A-Z0-9]{1,15}$")
 _SPACE = re.compile(r"\s+")
 
@@ -299,10 +302,32 @@ class NewsAnalyzer:
         )
         return list(rows.all())
 
+    async def second_look(self, session: AsyncSession, limit: int) -> list[NewsArticle]:
+        """Recent articles only the keyword rules have read, least recently tried first."""
+        rows = await session.scalars(
+            select(NewsArticle)
+            .where(
+                NewsArticle.analyzed_at.is_not(None),
+                NewsArticle.analysis_model == FALLBACK_MODEL,
+                func.coalesce(NewsArticle.published_at, NewsArticle.fetched_at)
+                >= utcnow() - RETRY_AGE,
+            )
+            .order_by(NewsArticle.analyzed_at, NewsArticle.id)
+            .limit(limit)
+        )
+        return list(rows.all())
+
     async def analyze_pending(self, session: AsyncSession) -> int:
-        """Analyses one batch and returns how many articles got a reading."""
+        """Analyses one batch and returns how many articles got a reading.
+
+        New articles come first. Room left in a Gemini batch goes to articles that only
+        the keyword rules could read, for example while Gemini was down.
+        """
         limit = GEMINI_BATCH if self.gemini else FALLBACK_BATCH
         articles = await self.pending(session, limit)
+        fresh = len(articles)
+        if self.gemini is not None and fresh < limit:
+            articles += await self.second_look(session, limit - fresh)
         if not articles:
             return 0
         readings: dict[int, Analysis] = {}
@@ -317,6 +342,10 @@ class NewsAnalyzer:
             reading = readings.get(position)
             if reading is not None:
                 _apply(article, reading, model)
+            elif position >= fresh:
+                # Still unread by Gemini: keep the old reading and move it back in line.
+                if model != FALLBACK_MODEL:
+                    article.analyzed_at = utcnow()
             else:
                 _apply(article, fallback_analysis(article), FALLBACK_MODEL)
         await session.commit()

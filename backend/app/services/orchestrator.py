@@ -98,6 +98,28 @@ def user_lock(user_id: str) -> asyncio.Lock:
     return lock
 
 
+async def has_open_trades(session: AsyncSession, user_id: str, key_id: str | None = None) -> bool:
+    """Open positions or resting entries of a user, optionally of one exchange key only."""
+    positions = select(Position.id).where(
+        Position.user_id == user_id, Position.status == PositionStatus.OPEN
+    )
+    if key_id is not None:
+        positions = positions.where(Position.credential_id == key_id)
+    if await session.scalar(positions.limit(1)):
+        return True
+    waiting = await session.scalars(
+        select(TradeOrder).where(
+            TradeOrder.user_id == user_id,
+            TradeOrder.role == OrderRole.ENTRY,
+            TradeOrder.status == OrderStatus.OPEN,
+        )
+    )
+    return any(
+        is_pending_entry(order) and key_id in (None, (order.meta or {}).get("key_id"))
+        for order in waiting.all()
+    )
+
+
 def key_context(user_id: str, exchange: str, field: str) -> str:
     return f"exchange-key:{user_id}:{exchange}:{field}"
 
@@ -405,6 +427,35 @@ class ExecutionOrchestrator:
             return await executor.account_overview()
         finally:
             await executor.close()
+
+    async def tracked_symbols(self, user_id: str, key_id: str) -> set[str]:
+        """Markets where the app itself manages an open position on this key."""
+        return {p.symbol for p in await self._open_cex_positions(user_id, key_id)}
+
+    async def close_venue_position(self, key: UserExchangeKey, symbol: str) -> bool:
+        """Close a position that exists on the exchange but not in the app.
+
+        False when the exchange holds nothing on that market any more.
+        """
+        if not self.environment_allowed(key):
+            raise RiskViolation("live_disabled", LIVE_DISABLED_MESSAGE)
+        async with user_lock(key.user_id):
+            if symbol in await self.tracked_symbols(key.user_id, key.id):
+                raise RiskViolation("position_tracked", "close this trade from the trades page")
+            executor = self._executor(key)
+            try:
+                closing = await executor.close_market(symbol)
+            finally:
+                await executor.close()
+            if closing is None:
+                return False
+            self._audit(
+                key.user_id,
+                "venue_position_closed",
+                {"symbol": symbol, "contracts": str(closing.filled)},
+            )
+            await self.session.commit()
+            return True
 
     async def _execute_cex(
         self, signal: SignalEvent, profile: RiskProfile, token: Token, key: UserExchangeKey
@@ -1379,6 +1430,8 @@ class ExecutionOrchestrator:
         profile.kill_switch_active = True
         profile.kill_switch_at = utcnow()
         profile.auto_trade_enabled = False
+        # Both bots stay off after the release until someone turns them on again.
+        profile.news_trading_enabled = False
         await self.session.commit()
 
         closed: list[str] = []

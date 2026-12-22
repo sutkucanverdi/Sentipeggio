@@ -521,6 +521,11 @@ class CexExecutor:
         try:
             await with_retry(self.client.load_markets)
             tick, step, contract_size = self._tick_and_step(request.symbol)
+            if await self.live_contracts(request.symbol) > _ZERO:
+                # One-way accounts net orders together: this entry would add to, shrink or
+                # flip a position the app does not manage, and its bracket would not fit.
+                result.reason = "venue_position_exists"
+                return result
             result.equity = await self.fetch_equity(request.quote_currency)
             book = await with_retry(lambda: self.client.fetch_order_book(request.symbol, 50))
             reference = (Decimal(str(book["bids"][0][0])) + Decimal(str(book["asks"][0][0]))) / 2
@@ -640,6 +645,9 @@ class CexExecutor:
         try:
             await with_retry(self.client.load_markets)
             tick, step, contract_size = self._tick_and_step(symbol)
+            if await self.live_contracts(symbol) > _ZERO:
+                result.reason = "venue_position_exists"
+                return result
             result.equity = await self.fetch_equity(request.quote_currency)
             price = Decimal(self.client.price_to_precision(symbol, limit_price))
             book = await with_retry(lambda: self.client.fetch_order_book(symbol, 5))

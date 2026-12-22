@@ -28,6 +28,8 @@ class User(IdMixin, TimestampMixin, Base):
     email: Mapped[str] = mapped_column(String(320), unique=True, index=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Raised on a password change; a session token carrying an older number is refused.
+    token_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
     risk_profile: Mapped["RiskProfile"] = relationship(
         back_populates="user", uselist=False, cascade="all, delete-orphan"

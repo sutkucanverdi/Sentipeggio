@@ -507,7 +507,7 @@ class TestAccountEndpoint:
         assert D(body["equity_usdt"]) == D(10_000) and D(body["available_usdt"]) == D(10_000)
         assert body["positions"] == [
             {"symbol": SYMBOL, "side": "long", "contracts": "0.01", "entry_price": "95000",
-             "unrealized_pnl": "12.5"}
+             "unrealized_pnl": "12.5", "tracked": False}
         ]
 
     @pytest.mark.parametrize(

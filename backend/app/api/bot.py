@@ -11,12 +11,14 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import CurrentUser, SessionDep, SlidingWindowLimiter
+from app.autotrader.activity import bot_activity
 from app.autotrader.jobs import build_report_writer, get_bot_service
 from app.autotrader.reports import ReportWriter, generate_report
 from app.autotrader.service import BotService, DecisionConflict, DecisionNotFound
 from app.autotrader.track import track_report
 from app.core.config import get_settings
 from app.core.constants import HARD_MAX_LEVERAGE
+from app.db.base import utcnow
 from app.models import BotDecision, BotReport, NewsArticle, RiskProfile, UserExchangeKey
 
 router = APIRouter(prefix="/api/v1")
@@ -140,6 +142,22 @@ class TrackRecordOut(BaseModel):
     recent: list[TrackRecentOut]
     recorded: int
     pending: int
+
+
+class ActivityOut(BaseModel):
+    hours: int
+    collected: int
+    read_by_ai: int
+    fresh: int
+    directional: int
+    tradable: int
+    above_threshold: int
+    decisions: int
+    executed: int
+    best_impact: int | None
+    min_impact: int
+    last_collected_at: datetime | None
+    last_read_at: datetime | None
 
 
 # --- helpers -----------------------------------------------------------------------------
@@ -292,6 +310,18 @@ async def reject_decision(
     decision_id: str, session: SessionDep, user: CurrentUser, service: BotServiceDep
 ) -> DecisionOut:
     return await _act("reject", decision_id, session, user.id, service)
+
+
+# --- activity ----------------------------------------------------------------------------
+@router.get("/bot/activity", response_model=ActivityOut)
+async def get_activity(
+    session: SessionDep,
+    user: CurrentUser,
+    hours: Annotated[int, Query(ge=1, le=168)] = 24,
+) -> ActivityOut:
+    """How many headlines reached each of the bot's gates, so silence can be explained."""
+    activity = await bot_activity(session, await _profile(session, user.id), utcnow(), hours)
+    return ActivityOut(**asdict(activity))
 
 
 # --- track record ------------------------------------------------------------------------
