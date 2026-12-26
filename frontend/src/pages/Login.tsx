@@ -5,6 +5,7 @@ import { Scenery } from '../components/Scenery'
 import { ScenePicker } from '../components/ScenePicker'
 import { api, setToken, type SystemInfo } from '../lib/api'
 import { useAction } from '../lib/hooks'
+import { SOURCE_URL } from '../lib/source'
 import { useScene } from '../lib/useScene'
 
 const MIN_PASSWORD = 10
@@ -156,7 +157,10 @@ export function LoginPage({
         <p className="on-sky max-w-[560px] text-center text-[12.5px] leading-relaxed text-white/80 md:text-left">
           {system?.execution_mode === 'mock' ? 'Demo ortamı: para ve borsa sahtedir. ' : ''}
           Yatırım danışmanı değildir. Bot önce sanal parayla çalışır; gerçek hesap, siz iki ayrı kilidi açmadan
-          kullanılmaz.
+          kullanılmaz.{' '}
+          <a href={SOURCE_URL} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-white">
+            Kaynak kodu
+          </a>
         </p>
         <ScenePicker time={time} picked={picked} onPick={pick} />
       </footer>

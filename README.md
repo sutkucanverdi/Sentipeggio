@@ -155,6 +155,8 @@ Sentipeggio, [GNU Affero Genel Kamu Lisansı v3.0](LICENSE) (AGPL-3.0) ile lisan
 - Değiştirdiğiniz bir sürümü başkalarına dağıtırsanız **ya da başkalarına internet üzerinden hizmet olarak sunarsanız**, değiştirdiğiniz kaynak kodu da aynı lisansla paylaşmanız gerekir.
 - Yazılım "olduğu gibi" sunulur; hiçbir garanti verilmez.
 
-Bağlayıcı olan, [LICENSE](LICENSE) dosyasındaki lisans metninin kendisidir.
+Bağlayıcı olan, [LICENSE](LICENSE) dosyasındaki lisans metninin kendisidir. Panelde kullanılan yazı tipleri ve kütüphaneler kendi lisanslarıyla gelir: [bildirimler](frontend/public/notices.txt).
+
+Sentipeggio bağımsız bir projedir; Binance, Google, TradingView ya da haber kaynaklarıyla bir bağı yoktur. Adı geçen markalar sahiplerine aittir.
 
 Copyright © 2026 sutkucanverdi

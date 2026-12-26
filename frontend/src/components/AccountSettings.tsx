@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { api, setToken } from '../lib/api'
 import { useAction } from '../lib/hooks'
+import { NOTICES_URL, PACKAGE_LICENSES_URL, SOURCE_URL } from '../lib/source'
 import { Button, ErrorNote, Field, Panel } from './ui'
 
 function PasswordForm({ email }: { email: string }) {
@@ -113,6 +114,29 @@ function DeleteAccount({ onDeleted }: { onDeleted: () => void }) {
   )
 }
 
+function About() {
+  const link = 'text-info hover:underline'
+  return (
+    <Panel title="Hakkında">
+      <p className="max-w-xl text-[13px] text-ink-2">
+        Sentipeggio açık kaynaktır ve GNU AGPL v3.0 lisansıyla, hiçbir garanti verilmeden sunulur. Binance, Google ya da
+        haber siteleriyle bir bağı yoktur.
+      </p>
+      <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
+        <a href={SOURCE_URL} target="_blank" rel="noreferrer" className={link}>
+          Kaynak kodu
+        </a>
+        <a href={NOTICES_URL} target="_blank" rel="noreferrer" className={link}>
+          Lisans bildirimleri
+        </a>
+        <a href={PACKAGE_LICENSES_URL} target="_blank" rel="noreferrer" className={link}>
+          Kullanılan paketler
+        </a>
+      </p>
+    </Panel>
+  )
+}
+
 export function AccountSettings({ email, onDeleted }: { email: string; onDeleted: () => void }) {
   return (
     <div className="space-y-4">
@@ -124,6 +148,7 @@ export function AccountSettings({ email, onDeleted }: { email: string; onDeleted
       </Panel>
       <PasswordForm email={email} />
       <DeleteAccount onDeleted={onDeleted} />
+      <About />
     </div>
   )
 }

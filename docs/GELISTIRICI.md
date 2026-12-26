@@ -90,6 +90,12 @@ Görselleri yeniden çizmek için `python tools/scene/serve.py KLASÖR` çalış
 
 Yazı tipleri IBM Plex ve Instrument Serif'tir (SIL Open Font License 1.1); npm paketlerinden derlemeye girer, dışarıdan yüklenmez.
 
+## Lisans bildirimleri
+
+Derleme, pakete giren JavaScript kütüphanelerinin lisanslarını `licenses.txt` dosyasına yazar. Ayrıca bildirim isteyenler (yazı tipleri, TradingView Lightweight Charts) `frontend/public/notices.txt` içindedir; böyle bir bağımlılık eklerseniz orayı da güncelleyin. Grafiklerdeki TradingView logosu kütüphanenin lisans koşuludur, kaldırmayın.
+
+Uygulamayı değiştirip başkalarına internet üzerinden sunuyorsanız AGPL, onlara kendi sürümünüzün kaynak kodunu göstermenizi ister: `frontend/src/lib/source.ts` içindeki adresi kendi deponuzla değiştirin.
+
 ## Docker
 
 Kullanıcılar için en kolay yol kök dizindeki başlatma betiğidir (`start.ps1` / `start.sh`): ilk çalıştırmada `backend/.env` dosyasını rastgele üretilmiş gizli anahtarlarla oluşturur, Gemini anahtarını sorar, `docker compose up -d --build` çalıştırır ve paneli açar. Elle:

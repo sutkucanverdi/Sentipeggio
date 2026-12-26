@@ -43,4 +43,6 @@ A young project. On Binance Demo Trading the connection, balances and entry orde
 
 [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md) · [Architecture](docs/ARCHITECTURE.md) · [Developer guide](docs/GELISTIRICI.md) (all in Turkish; issues in English are welcome)
 
-Licensed under the [GNU AGPL v3.0](LICENSE). Copyright © 2026 sutkucanverdi
+Licensed under the [GNU AGPL v3.0](LICENSE). Copyright © 2026 sutkucanverdi. Fonts and libraries in the panel keep their own licences: [notices](frontend/public/notices.txt).
+
+Sentipeggio is an independent project, not affiliated with or endorsed by Binance, Google, TradingView or any news source. Trademarks belong to their owners.
