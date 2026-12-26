@@ -67,7 +67,7 @@ Gereksinimler: Python 3.11+, Node 20+.
 cd backend
 python -m venv .venv
 .venv/Scripts/pip install -r requirements.txt   # Linux/macOS: .venv/bin/pip
-cp .env.example .env
+cp .env.example .env                            # içinde EXECUTION_MODE=mock yapın
 .venv/Scripts/python -m app.seed
 .venv/Scripts/python -m uvicorn app.main:app --port 8000
 ```
