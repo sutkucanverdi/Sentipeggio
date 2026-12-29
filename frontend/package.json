@@ -12,23 +12,23 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@fontsource-variable/ibm-plex-sans": "^5.3.1",
-    "@fontsource/instrument-serif": "^5.3.1",
-    "lightweight-charts": "^5.2.1",
-    "lucide-react": "^1.70.0",
+    "@fontsource-variable/ibm-plex-sans": "^6.0.0",
+    "@fontsource/instrument-serif": "^6.0.0",
+    "lightweight-charts": "^5.4.0",
+    "lucide-react": "^1.96.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-router-dom": "^7.18.5",
-    "recharts": "^3.10.1"
+    "react-router-dom": "^7.18.8",
+    "recharts": "^3.11.3"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
-    "@types/react": "^19.3.0",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
     "tailwindcss": "^4.3.5",
-    "typescript": "^7.0.2",
-    "vite": "^8.3.7",
-    "vitest": "^5.1.0"
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
   }
 }
